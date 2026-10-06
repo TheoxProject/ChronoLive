@@ -121,8 +121,8 @@ URL_CLASSEMENT_PUBLIC = (
 # DETECTION COUREUR
 # ------------------------------------------------------------
 
-YOLO_MODELE_DETECTION = "yolo26n.pt"
+YOLO_MODELE_DETECTION = "yolo26s.pt"
 
 YOLO_DETECTION_IMGSZ = 640
 
-YOLO_DETECTION_CONF = 0.35
+YOLO_DETECTION_CONF = 0.4

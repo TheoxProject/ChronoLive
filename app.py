@@ -33,7 +33,7 @@ from flask import (
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from werkzeug.serving import make_server
+from werkzeug.serving import make_server, WSGIRequestHandler
 
 from config import (
     PORT_PRIVE,
@@ -128,6 +128,29 @@ logging.getLogger(
     FiltreDashboard()
 )
 
+# Filtre certaine requêtes 
+class ChronoLiveRequestHandler(WSGIRequestHandler):
+
+    def log_request(self, code="-", size="-"):
+
+        if (
+            self.command == "POST"
+            and self.path == "/detection_coureur/frame"
+            and str(code).startswith("204")
+        ):
+            return
+
+        if (
+            self.command == "GET"
+            and self.path == "/detection_coureur/status"
+            and str(code).startswith("200")
+        ):
+            return
+
+        super().log_request(
+            code,
+            size
+        )
 
 # ------------------------------------------------------------
 # ROUTES PUBLIQUES
@@ -867,6 +890,7 @@ def lancer_serveur(
         port,
         app,
         threaded=True,
+        request_handler=ChronoLiveRequestHandler
     )
 
     serveur.serve_forever()

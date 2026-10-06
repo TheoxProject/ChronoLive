@@ -1,4 +1,4 @@
-
+html
 <!DOCTYPE html>
 <html lang="fr">
 
@@ -527,6 +527,8 @@ async function demarrerCamera() {
 
         /* --------------------------------------------------
            Démarrage de la caméra choisie.
+
+           On demande la résolution maximale souhaitée.
         -------------------------------------------------- */
 
         stream =
@@ -753,35 +755,63 @@ async function envoyerFrame() {
     try {
 
         /*
-         * Pour l'étape 1, on conserve une largeur
-         * maximale de 1280 pixels pour limiter le
-         * débit réseau.
+         * ==================================================
+         * IMAGE CARREE A RESOLUTION MAXIMALE
+         *
+         * On prend le plus grand carré possible dans
+         * l'image native de la caméra.
+         *
+         * Exemple :
+         *
+         * 1920 × 1080 -> 1080 × 1080
+         * 1080 × 1920 -> 1080 × 1080
+         *
+         * Ainsi, le passage portrait <-> paysage ne
+         * change jamais la résolution envoyée au PC.
+         * ==================================================
          */
 
-        const largeurMax =
-            1280;
+
+        const largeurSource =
+            video.videoWidth;
 
 
-        const ratio =
+        const hauteurSource =
+            video.videoHeight;
+
+
+        const tailleCarree =
             Math.min(
-                1,
-                largeurMax /
-                video.videoWidth
+                largeurSource,
+                hauteurSource
             );
 
+
+        const sourceX =
+            (
+                largeurSource -
+                tailleCarree
+            ) / 2;
+
+
+        const sourceY =
+            (
+                hauteurSource -
+                tailleCarree
+            ) / 2;
+
+
+        /*
+         * Canvas à résolution maximale :
+         * aucune réduction supplémentaire.
+         */
 
         canvas.width =
-            Math.round(
-                video.videoWidth *
-                ratio
-            );
+            tailleCarree;
 
 
         canvas.height =
-            Math.round(
-                video.videoHeight *
-                ratio
-            );
+            tailleCarree;
 
 
         const contexte =
@@ -790,14 +820,30 @@ async function envoyerFrame() {
             );
 
 
+        /*
+         * Recadrage centré.
+         */
+
         contexte.drawImage(
             video,
+
+            sourceX,
+            sourceY,
+            tailleCarree,
+            tailleCarree,
+
             0,
             0,
-            canvas.width,
-            canvas.height
+            tailleCarree,
+            tailleCarree
         );
 
+
+        /*
+         * Compression JPEG.
+         *
+         * La résolution n'est pas réduite ici.
+         */
 
         const blob =
             await new Promise(
@@ -883,7 +929,7 @@ function boucleCapture() {
     captureInterval =
         setInterval(
             envoyerFrame,
-            125
+            10
         );
 
 }
@@ -905,3 +951,4 @@ startButton.addEventListener(
 </body>
 
 </html>
+
