@@ -465,4 +465,7 @@ MODULE_SPEC = ModuleSpec(
     nav_label="Résultats / exports",
     nav_endpoint="resultats.page_resultats",
     nav_order=40,
+    display_name="Résultats / Exports",
+    description="Consultation des classements finaux (scratch, catégories, sexe) et exports PDF, PNG, Excel et CSV.",
+    icon="trophy",
 )

@@ -131,3 +131,10 @@ def parse_disabled_modules(raw_value: str) -> frozenset[str]:
 DISABLED_MODULES = parse_disabled_modules(
     os.getenv("CHRONOLIVE_DISABLED_MODULES", "")
 )
+
+MODULES_STATE_FILE = Path(
+    os.getenv(
+        "CHRONOLIVE_MODULES_STATE_FILE",
+        str(BASE_DIR / "modules_state.json"),
+    )
+)

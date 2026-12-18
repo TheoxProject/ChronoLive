@@ -36,9 +36,11 @@ from sqlalchemy.orm import sessionmaker
 from werkzeug.serving import make_server
 
 from collections.abc import Iterable
+from pathlib import Path
 
 from config import (
     DISABLED_MODULES,
+    MODULES_STATE_FILE,
     PORT_PRIVE,
     PORT_PUBLIC,
     URL_CLASSEMENT_PUBLIC,
@@ -114,6 +116,14 @@ ENDPOINTS_GESTION_COURSES = {
     "enregistrer_modification_course",
 }
 
+ENDPOINTS_ACCES_TOUJOURS_PRIVE = {
+    "controle.controle",
+    "controle.controle_data",
+    "controle.toggle_module",
+}
+
+_UNSET = object()
+
 
 # ------------------------------------------------------------
 # OUTIL : RECHERCHE D'UNE COURSE
@@ -142,12 +152,19 @@ def trouver_course(
 def create_app(
     disabled_modules: Iterable[str] | None = None,
     extra_optional_paths: Iterable[str] = (),
+    state_file: Path | None | object = _UNSET,
 ) -> Flask:
     """Create and configure a ChronoLive Flask application instance."""
 
     flask_app = Flask(__name__)
     event_bus = EventBus()
-    registry = ModuleRegistry(event_bus)
+    resolved_state_file = (
+        MODULES_STATE_FILE if state_file is _UNSET else state_file
+    )
+    registry = ModuleRegistry(
+        event_bus,
+        state_file=resolved_state_file,  # type: ignore[arg-type]
+    )
     bind_app_core(flask_app, registry, event_bus)
 
     resolved_disabled = (
@@ -158,8 +175,6 @@ def create_app(
         disabled_modules=resolved_disabled,
         extra_optional_paths=extra_optional_paths,
     )
-
-    public_endpoints = registry.get_public_endpoints()
 
     @flask_app.context_processor
     def inject_module_context():
@@ -177,10 +192,10 @@ def create_app(
         endpoint = request.endpoint
 
         # ----------------------------------------------------
-        # ROUTES PUBLIQUES
+        # ROUTES PUBLIQUES (dynamiques selon modules actifs)
         # ----------------------------------------------------
 
-        if endpoint in public_endpoints:
+        if endpoint in registry.get_public_endpoints():
 
             if not base_est_initialisee():
 
@@ -221,6 +236,21 @@ def create_app(
                 "Accès interdit.<br><br>"
                 "Cette page est réservée au PC de course.",
                 403,
+            )
+
+        # ----------------------------------------------------
+        # ROUTES TOUJOURS ACCESSIBLES SUR PORT PRIVÉ
+        # ----------------------------------------------------
+
+        if endpoint in ENDPOINTS_ACCES_TOUJOURS_PRIVE:
+
+            return
+
+        if registry.is_endpoint_disabled(endpoint):
+
+            return (
+                "Ce module optionnel est actuellement désactivé.",
+                503,
             )
 
         # ----------------------------------------------------
@@ -855,7 +885,8 @@ if __name__ == "__main__":
 
     registry = app.extensions["chronolive_registry"]
     summary = registry.get_summary()
-    public_enabled = bool(ENDPOINTS_PUBLICS)
+    has_public_listener = registry.has_any_registered_public_endpoints()
+    public_enabled = bool(registry.get_public_endpoints())
 
     serveur_prive = threading.Thread(
         target=lancer_serveur,
@@ -867,7 +898,7 @@ if __name__ == "__main__":
     )
     serveur_prive.start()
 
-    if public_enabled:
+    if has_public_listener:
         serveur_public = threading.Thread(
             target=lancer_serveur,
             args=(
@@ -911,6 +942,10 @@ if __name__ == "__main__":
     print(
         f"      Optionnels : {', '.join(summary['optional']) or 'aucun'}"
     )
+    if summary.get("standby"):
+        print(
+            f"      En veille  : {', '.join(summary['standby'])}"
+        )
     if summary["disabled"]:
         print(
             f"      Désactivés : {', '.join(summary['disabled'])}"

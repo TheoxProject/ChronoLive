@@ -219,7 +219,11 @@ def _handle_ranking_updated(**_payload):
 
 def _register_live_ranking(app, event_bus):
     """Subscribe live ranking updates to the core event bus."""
-    event_bus.subscribe("ranking_updated", _handle_ranking_updated)
+    event_bus.subscribe(
+        "ranking_updated",
+        _handle_ranking_updated,
+        owner="classement_live",
+    )
 
 
 def _get_live_ranking_status():
@@ -242,4 +246,7 @@ MODULE_SPEC = ModuleSpec(
     capabilities=frozenset({"live_ranking"}),
     on_register=_register_live_ranking,
     get_status=_get_live_ranking_status,
+    display_name="Classement Live",
+    description="Diffusion du classement public en temps réel via Server-Sent Events (SSE) sur le port 5000.",
+    icon="radio",
 )

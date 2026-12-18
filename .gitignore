@@ -194,6 +194,7 @@ detection/models/
 # ChronoLive — fichiers locaux / diagnostics
 kernel.errors.txt
 database_save/
+modules_state.json
 
 # OS
 .DS_Store

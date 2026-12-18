@@ -11,6 +11,7 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 EventListener = Callable[..., None]
+OwnerFilter = Callable[[str], bool]
 
 
 class EventBus:
@@ -18,28 +19,59 @@ class EventBus:
 
     def __init__(self) -> None:
         self._lock = threading.RLock()
-        self._listeners: dict[str, list[EventListener]] = defaultdict(list)
+        self._listeners: dict[str, list[tuple[EventListener, str | None]]] = defaultdict(list)
+        self._owner_filter: OwnerFilter | None = None
 
-    def subscribe(self, event_name: str, callback: EventListener) -> None:
-        """Register a listener for ``event_name`` if not already subscribed."""
+    def set_owner_filter(self, predicate: OwnerFilter | None) -> None:
+        """Register an optional predicate deciding whether an owner's listeners are active."""
         with self._lock:
+            self._owner_filter = predicate
+
+    def subscribe(
+        self,
+        event_name: str,
+        callback: EventListener,
+        *,
+        owner: str | None = None,
+    ) -> None:
+        """Register a listener for ``event_name`` with an optional owning module name."""
+        with self._lock:
+            entry = (callback, owner)
             listeners = self._listeners[event_name]
-            if callback not in listeners:
-                listeners.append(callback)
+            if entry not in listeners:
+                listeners.append(entry)
 
     def unsubscribe(self, event_name: str, callback: EventListener) -> None:
-        """Remove a listener from ``event_name`` if present."""
+        """Remove all listener entries matching ``callback`` from ``event_name``."""
         with self._lock:
             listeners = self._listeners.get(event_name)
-            if listeners and callback in listeners:
-                listeners.remove(callback)
+            if listeners:
+                self._listeners[event_name] = [
+                    (cb, owner)
+                    for cb, owner in listeners
+                    if cb != callback
+                ]
 
     def emit(self, event_name: str, **payload: Any) -> None:
-        """Invoke all listeners subscribed to ``event_name`` without failing the caller."""
+        """Invoke active listeners subscribed to ``event_name`` without failing the caller."""
         with self._lock:
             listeners = list(self._listeners.get(event_name, ()))
+            owner_filter = self._owner_filter
 
-        for callback in listeners:
+        for callback, owner in listeners:
+            if owner is not None and owner_filter is not None:
+                try:
+                    if not owner_filter(owner):
+                        continue
+                except Exception:
+                    logger.warning(
+                        "Owner filter failed for event '%s' (%s)",
+                        event_name,
+                        owner,
+                        exc_info=True,
+                    )
+                    continue
+
             try:
                 callback(**payload)
             except Exception:

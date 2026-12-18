@@ -1087,4 +1087,7 @@ MODULE_SPEC = ModuleSpec(
     nav_label="Chronométrage",
     nav_endpoint="chronometrage.chronometrage",
     nav_order=20,
+    display_name="Chronométrage",
+    description="Enregistrement des arrivées manuelles et arrivées manquées, association aux dossards et gestion des statuts.",
+    icon="timer",
 )

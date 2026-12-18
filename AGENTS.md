@@ -12,7 +12,7 @@ ChronoLive: cycling race timing & live results web app (Flask + SQLite) plus a s
 - **Flask smoke check:** `python -c "import app; print(sorted(app.app.blueprints.keys()))"`
 
 ## Non-Obvious Architecture & Invariants
-- **Core + optional module registry (`core/`):** `core/registry.py` (`ModuleRegistry`) always loads required core modules (`dashboard`, `inscription`, `chronometrage`, `resultats`) and auto-discovers optional `MODULE_SPEC` modules under `modules/` (disableable via `CHRONOLIVE_DISABLED_MODULES`); `core/events.py` (`EventBus`) decouples core notifications (e.g., `"ranking_updated"`) from optional listeners, and `auto_timing` capability controls the chronometrage UI switch.
+- **Core + optional module registry (`core/`):** `core/registry.py` (`ModuleRegistry`) always loads required core modules (`dashboard`, `inscription`, `chronometrage`, `resultats`, `controle`) and auto-discovers optional `MODULE_SPEC` modules under `modules/` (disableable at boot via `CHRONOLIVE_DISABLED_MODULES` or hot-toggled from `/controle` with local persistence in gitignored `modules_state.json`); `core/events.py` (`EventBus`) decouples core notifications (e.g., `"ranking_updated"`) from optional listeners with owner-based filtering, and `auto_timing` capability controls the chronometrage UI switch.
 - **Two decoupled processes:** `app.py` (Flask) and `detection/` (WebSocket + YOLO/OpenVINO + EasyOCR + Tkinter) run independently; `detection/` does not write to SQLite yet.
 - **Dual-port isolation (`app.py:proteger_routes`):** `PORT_PRIVE` (`5001`, `127.0.0.1`) serves operator pages; `PORT_PUBLIC` (`5000`, `0.0.0.0`, exposed via Tailscale Funnel) serves ONLY `ENDPOINTS_PUBLICS` (`classement_live.*` + SSE).
 - **One SQLite DB per race:** Stored in gitignored `courses/*.db`, bound once at startup via `database.initialiser_base()`. Models (`Course`, `Coureur`, `Arrivee`) have no `course_id`; changing races requires restarting `app.py`.
@@ -27,7 +27,8 @@ ChronoLive: cycling race timing & live results web app (Flask + SQLite) plus a s
 - **AI identity & commits:** Act as **Nyx**, the user's AI developer, and explicitly attribute AI commits (e.g., `Co-authored-by: Nyx (AI Developer) <nyx@ai.local>`).
 
 ## Hard Boundaries
-- **Never commit:** `*.pt`, `*.onnx`, `*_openvino_model/`, `detection/models/`, `*.db`, `*.sqlite*`, or `kernel.errors.txt`.
+- **Explicit approval before edits:** Never start editing files, modifying repository state, or applying code/config changes without the user's explicit approval first.
+- **Never commit:** `*.pt`, `*.onnx`, `*_openvino_model/`, `detection/models/`, `*.db`, `*.sqlite*`, `modules_state.json`, or `kernel.errors.txt`.
 - **Never import** `ultralytics`, `easyocr`, or OpenVINO inside `app.py` or `modules/` (core app must start cleanly with only root `requirements.txt`).
 - **Never hardcode** personal hostnames, Tailscale URLs, IPs, or secrets — use env vars (`CHRONOLIVE_*`).
 - **Never expose** operator or write routes on `PORT_PUBLIC` (`5000`).

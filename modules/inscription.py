@@ -722,5 +722,8 @@ MODULE_SPEC = ModuleSpec(
     nav_label="Inscriptions",
     nav_endpoint="inscription.inscription",
     nav_order=10,
+    display_name="Inscriptions",
+    description="Gestion des coureurs, attribution des dossards, catégories FFC et heures de départ.",
+    icon="users",
 )
 

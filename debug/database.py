@@ -100,4 +100,7 @@ MODULE_SPEC = ModuleSpec(
     name="debug_database",
     blueprint=debug_database_bp,
     required=False,
+    display_name="Debug Database",
+    description="Inspecteur brut des tables SQLite (courses, coureurs, arrivées) réservé au diagnostic sur le port privé.",
+    icon="database",
 )
