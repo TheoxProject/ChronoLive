@@ -1,0 +1,1859 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ChronoLive — Gestionnaire de modules</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            margin: 0;
+            min-height: 100%;
+            background: #060e1a;
+            color: #e2e8f0;
+            font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+
+        .mono {
+            font-family: "Cascadia Code", "Consolas", "Courier New", monospace;
+        }
+
+        /* ======================================================
+           HEADER
+        ====================================================== */
+
+        .top-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding: 12px 22px;
+            background: rgba(8, 21, 40, 0.96);
+            border-bottom: 1px solid rgba(56, 189, 248, 0.22);
+        }
+
+        .brand-group {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .brand-logo-wrap {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .brand-icon {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            background: rgba(14, 165, 233, 0.14);
+            border: 1px solid rgba(56, 189, 248, 0.42);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #38bdf8;
+            box-shadow: 0 0 16px rgba(56, 189, 248, 0.2);
+            flex-shrink: 0;
+        }
+
+        .brand-title-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .brand-name {
+            font-size: 16px;
+            font-weight: 700;
+            color: #ffffff;
+            letter-spacing: -0.02em;
+        }
+
+        .brand-tag {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 5px;
+            background: rgba(14, 165, 233, 0.15);
+            color: #7dd3fc;
+            border: 1px solid rgba(56, 189, 248, 0.32);
+        }
+
+        .brand-sub {
+            margin-top: 2px;
+            font-size: 12px;
+            color: #94a3b8;
+        }
+
+        .race-pill {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding-left: 16px;
+            border-left: 1px solid rgba(71, 85, 105, 0.7);
+            font-size: 12px;
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        .dot.green {
+            background: #34d399;
+        }
+
+        .dot.amber {
+            background: #fbbf24;
+        }
+
+        .dot.sky {
+            background: #38bdf8;
+        }
+
+        .dot.slate {
+            background: #64748b;
+        }
+
+        .dot.rose {
+            background: #fb7185;
+        }
+
+        .pulse {
+            animation: ledBlink 1.8s ease-in-out infinite;
+        }
+
+        @keyframes ledBlink {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .uptime-badge {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 12px;
+            border-radius: 8px;
+            background: rgba(16, 185, 129, 0.1);
+            border: 1px solid rgba(52, 211, 153, 0.3);
+            color: #6ee7b7;
+            font-size: 12px;
+            font-weight: 600;
+        }
+
+        .back-button {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 8px 14px;
+            border-radius: 8px;
+            background: #0f1f38;
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            color: #e0f2fe;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 600;
+            transition: background 0.16s ease, border-color 0.16s ease;
+        }
+
+        .back-button:hover {
+            background: rgba(14, 165, 233, 0.2);
+            border-color: #38bdf8;
+        }
+
+        /* ======================================================
+           MAIN GRID
+        ====================================================== */
+
+        .workspace {
+            flex: 1;
+            display: grid;
+            grid-template-columns: minmax(0, 1fr) 360px;
+            min-height: 0;
+        }
+
+        @media (max-width: 1120px) {
+            .workspace {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        /* ======================================================
+           PCB TOPOLOGY SURFACE
+        ====================================================== */
+
+        .pcb-section {
+            position: relative;
+            padding: 22px 26px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 18px;
+            background-color: #071222;
+            background-image:
+                radial-gradient(circle at 50% 48%, rgba(14, 165, 233, 0.14) 0%, rgba(7, 18, 34, 0) 56%),
+                linear-gradient(rgba(56, 189, 248, 0.045) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(56, 189, 248, 0.045) 1px, transparent 1px);
+            background-size: 100% 100%, 28px 28px, 28px 28px;
+            border-right: 1px solid rgba(56, 189, 248, 0.16);
+            overflow: hidden;
+        }
+
+        @media (max-width: 1120px) {
+            .pcb-section {
+                border-right: none;
+                border-bottom: 1px solid rgba(56, 189, 248, 0.16);
+            }
+        }
+
+        .hud-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .hud-pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            font-size: 12px;
+        }
+
+        .hud-pill {
+            padding: 5px 11px;
+            border-radius: 999px;
+            font-weight: 600;
+        }
+
+        .hud-pill.core {
+            background: rgba(14, 165, 233, 0.14);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            color: #7dd3fc;
+        }
+
+        .hud-pill.active {
+            background: rgba(16, 185, 129, 0.14);
+            border: 1px solid rgba(52, 211, 153, 0.35);
+            color: #6ee7b7;
+        }
+
+        .hud-pill.slot {
+            background: rgba(139, 92, 246, 0.14);
+            border: 1px solid rgba(167, 139, 250, 0.35);
+            color: #c4b5fd;
+        }
+
+        .hud-pill.fault {
+            background: rgba(244, 63, 94, 0.16);
+            border: 1px solid rgba(251, 113, 133, 0.45);
+            color: #fda4af;
+        }
+
+        .hud-hint {
+            font-size: 12px;
+            color: #94a3b8;
+        }
+
+        /* Topology Board */
+
+        .topology-board {
+            position: relative;
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 460px;
+            padding: 10px 0;
+        }
+
+        .pcb-svg {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        @keyframes traceFlow {
+            from { stroke-dashoffset: 36; }
+            to { stroke-dashoffset: 0; }
+        }
+
+        .trace-pulse {
+            stroke-dasharray: 6 12;
+            animation: traceFlow 1.2s linear infinite;
+        }
+
+        .topology-grid {
+            position: relative;
+            z-index: 2;
+            width: 100%;
+            max-width: 1040px;
+            display: grid;
+            grid-template-columns: 1fr 300px 1fr;
+            gap: 34px;
+            align-items: center;
+        }
+
+        @media (max-width: 900px) {
+            .topology-grid {
+                grid-template-columns: 1fr;
+                gap: 20px;
+            }
+        }
+
+        .bus-column {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+
+        .bus-title {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: rgba(125, 211, 252, 0.8);
+            padding-left: 4px;
+        }
+
+        .bus-title.right {
+            color: rgba(196, 181, 253, 0.85);
+        }
+
+        /* ======================================================
+           TECH MODULE CARDS
+        ====================================================== */
+
+        .tech-card {
+            position: relative;
+            padding: 15px 16px;
+            border-radius: 13px;
+            background: linear-gradient(155deg, rgba(15, 31, 56, 0.94), rgba(9, 20, 38, 0.97));
+            border: 1px solid rgba(56, 189, 248, 0.24);
+            cursor: pointer;
+            transition: transform 0.18s ease, border-color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
+        }
+
+        .tech-card:hover {
+            transform: translateY(-2px);
+            border-color: rgba(56, 189, 248, 0.65);
+            box-shadow: 0 8px 26px rgba(2, 12, 27, 0.55), 0 0 18px rgba(56, 189, 248, 0.16);
+        }
+
+        .tech-card.selected {
+            border-color: #38bdf8;
+            box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.6), 0 10px 28px rgba(14, 165, 233, 0.22);
+        }
+
+        .tech-card.state-standby,
+        .tech-card.state-env_disabled {
+            background: linear-gradient(155deg, rgba(15, 23, 42, 0.72), rgba(9, 15, 28, 0.82));
+            border-color: rgba(100, 116, 139, 0.34);
+            opacity: 0.78;
+        }
+
+        .tech-card.state-failed {
+            background: linear-gradient(155deg, rgba(45, 16, 28, 0.92), rgba(22, 10, 18, 0.95));
+            border-color: rgba(244, 63, 94, 0.58);
+            box-shadow: 0 0 20px rgba(244, 63, 94, 0.16);
+        }
+
+        .tech-card.state-slot {
+            background: rgba(9, 20, 38, 0.48);
+            border: 1.5px dashed rgba(148, 163, 184, 0.38);
+        }
+
+        .tech-card.state-slot:hover {
+            border-color: rgba(167, 139, 250, 0.65);
+            box-shadow: 0 0 18px rgba(139, 92, 246, 0.16);
+        }
+
+        .card-top {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .card-head {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            min-width: 0;
+        }
+
+        .card-icon {
+            width: 36px;
+            height: 36px;
+            border-radius: 9px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+
+        .card-icon.active {
+            background: rgba(16, 185, 129, 0.14);
+            border: 1px solid rgba(52, 211, 153, 0.35);
+            color: #6ee7b7;
+        }
+
+        .card-icon.standby {
+            background: rgba(100, 116, 139, 0.15);
+            border: 1px solid rgba(148, 163, 184, 0.3);
+            color: #94a3b8;
+        }
+
+        .card-icon.failed {
+            background: rgba(244, 63, 94, 0.18);
+            border: 1px solid rgba(251, 113, 133, 0.45);
+            color: #fda4af;
+        }
+
+        .card-icon.slot {
+            background: rgba(139, 92, 246, 0.12);
+            border: 1px solid rgba(167, 139, 250, 0.35);
+            color: #c4b5fd;
+        }
+
+        .card-title {
+            font-size: 14px;
+            font-weight: 700;
+            color: #ffffff;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .card-path {
+            margin-top: 2px;
+            font-size: 11px;
+            color: #94a3b8;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .card-footer {
+            margin-top: 12px;
+            padding-top: 10px;
+            border-top: 1px solid rgba(51, 65, 85, 0.6);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            font-size: 12px;
+        }
+
+        .card-status {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            font-weight: 600;
+        }
+
+        .card-status.active {
+            color: #6ee7b7;
+        }
+
+        .card-status.standby {
+            color: #94a3b8;
+        }
+
+        .card-status.failed {
+            color: #fda4af;
+        }
+
+        .card-status.slot {
+            color: #cbd5e1;
+        }
+
+        .port-chip {
+            font-size: 10px;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 5px;
+            background: rgba(15, 23, 42, 0.9);
+            border: 1px solid rgba(71, 85, 105, 0.8);
+            color: #cbd5e1;
+            flex-shrink: 0;
+        }
+
+        .port-chip.public {
+            background: rgba(16, 185, 129, 0.12);
+            border-color: rgba(16, 185, 129, 0.3);
+            color: #6ee7b7;
+        }
+
+        .port-chip.slot {
+            background: rgba(139, 92, 246, 0.15);
+            border-color: rgba(167, 139, 250, 0.32);
+            color: #ddd6fe;
+        }
+
+        .port-chip.failed {
+            background: rgba(244, 63, 94, 0.2);
+            border-color: rgba(244, 63, 94, 0.45);
+            color: #fecdd3;
+        }
+
+        /* ======================================================
+           PHYSICAL TOGGLE SWITCH
+        ====================================================== */
+
+        .hw-switch {
+            position: relative;
+            width: 44px;
+            height: 24px;
+            flex-shrink: 0;
+            display: inline-block;
+        }
+
+        .hw-switch input {
+            opacity: 0;
+            width: 0;
+            height: 0;
+        }
+
+        .hw-slider {
+            position: absolute;
+            inset: 0;
+            border-radius: 999px;
+            background: #1e293b;
+            border: 1px solid #334155;
+            cursor: pointer;
+            transition: all 0.2s ease;
+        }
+
+        .hw-slider::before {
+            content: "";
+            position: absolute;
+            width: 16px;
+            height: 16px;
+            left: 3px;
+            top: 3px;
+            border-radius: 50%;
+            background: #94a3b8;
+            transition: all 0.2s ease;
+        }
+
+        .hw-switch input:checked + .hw-slider {
+            background: rgba(16, 185, 129, 0.22);
+            border-color: #10b981;
+            box-shadow: 0 0 12px rgba(16, 185, 129, 0.35);
+        }
+
+        .hw-switch input:checked + .hw-slider::before {
+            transform: translateX(20px);
+            background: #34d399;
+        }
+
+        /* ======================================================
+           CENTRAL CORE PROCESSOR NODE
+        ====================================================== */
+
+        @keyframes corePulse {
+            0%, 100% {
+                box-shadow:
+                    0 0 0 1px rgba(56, 189, 248, 0.45),
+                    0 0 32px rgba(14, 165, 233, 0.26),
+                    inset 0 0 24px rgba(14, 165, 233, 0.14);
+            }
+            50% {
+                box-shadow:
+                    0 0 0 1px rgba(56, 189, 248, 0.8),
+                    0 0 46px rgba(14, 165, 233, 0.42),
+                    inset 0 0 30px rgba(14, 165, 233, 0.22);
+            }
+        }
+
+        @keyframes slowSpin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        .core-reactor {
+            position: relative;
+            width: 100%;
+            border-radius: 18px;
+            background: rgba(9, 24, 46, 0.96);
+            border: 1px solid rgba(56, 189, 248, 0.52);
+            padding: 20px 18px;
+            cursor: pointer;
+            animation: corePulse 3.2s ease-in-out infinite;
+            transition: transform 0.18s ease, border-color 0.2s ease;
+        }
+
+        .core-reactor.selected {
+            border-color: #7dd3fc;
+        }
+
+        .corner-tl,
+        .corner-tr,
+        .corner-bl,
+        .corner-br {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            border-color: rgba(56, 189, 248, 0.72);
+            border-style: solid;
+            border-width: 0;
+        }
+
+        .corner-tl { top: 8px; left: 8px; border-top-width: 2px; border-left-width: 2px; border-top-left-radius: 4px; }
+        .corner-tr { top: 8px; right: 8px; border-top-width: 2px; border-right-width: 2px; border-top-right-radius: 4px; }
+        .corner-bl { bottom: 8px; left: 8px; border-bottom-width: 2px; border-left-width: 2px; border-bottom-left-radius: 4px; }
+        .corner-br { bottom: 8px; right: 8px; border-bottom-width: 2px; border-right-width: 2px; border-bottom-right-radius: 4px; }
+
+        .core-header {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+        }
+
+        .core-emblem {
+            position: relative;
+            width: 64px;
+            height: 64px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 10px;
+        }
+
+        .core-ring {
+            position: absolute;
+            inset: 0;
+            width: 64px;
+            height: 64px;
+            color: rgba(56, 189, 248, 0.36);
+            animation: slowSpin 26s linear infinite;
+        }
+
+        .core-hex {
+            width: 44px;
+            height: 44px;
+            border-radius: 12px;
+            background: rgba(14, 165, 233, 0.2);
+            border: 1px solid rgba(125, 211, 252, 0.65);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #7dd3fc;
+            box-shadow: 0 0 20px rgba(56, 189, 248, 0.38);
+        }
+
+        .core-kicker {
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.2em;
+            color: #38bdf8;
+        }
+
+        .core-title {
+            margin: 3px 0 0;
+            font-size: 18px;
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        .core-lock-badge {
+            margin-top: 6px;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 9px;
+            border-radius: 999px;
+            background: rgba(14, 165, 233, 0.14);
+            border: 1px solid rgba(56, 189, 248, 0.34);
+            color: #bae6fd;
+            font-size: 10px;
+            font-weight: 700;
+        }
+
+        .core-chips-grid {
+            margin-top: 16px;
+            padding-top: 14px;
+            border-top: 1px solid rgba(56, 189, 248, 0.2);
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 8px;
+        }
+
+        .core-chip {
+            appearance: none;
+            width: 100%;
+            text-align: left;
+            padding: 8px 10px;
+            border-radius: 9px;
+            background: rgba(10, 25, 47, 0.92);
+            border: 1px solid rgba(56, 189, 248, 0.32);
+            color: #ffffff;
+            cursor: pointer;
+            transition: all 0.16s ease;
+        }
+
+        .core-chip:hover,
+        .core-chip.selected {
+            background: rgba(14, 165, 233, 0.2);
+            border-color: #38bdf8;
+            box-shadow: 0 0 16px rgba(56, 189, 248, 0.24);
+        }
+
+        .core-chip-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 6px;
+        }
+
+        .core-chip-name {
+            font-size: 12px;
+            font-weight: 700;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .core-chip-sub {
+            margin-top: 2px;
+            font-size: 10px;
+            color: #94a3b8;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Legend */
+
+        .legend-bar {
+            padding-top: 12px;
+            border-top: 1px solid rgba(56, 189, 248, 0.15);
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            font-size: 12px;
+            color: #94a3b8;
+        }
+
+        .legend-items {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 14px;
+        }
+
+        .legend-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .legend-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+        }
+
+        .legend-dot.dashed {
+            border: 1.5px dashed #a78bfa;
+            background: transparent;
+        }
+
+        /* ======================================================
+           INSPECTOR SIDEBAR
+        ====================================================== */
+
+        .inspector {
+            background: #081528;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 18px;
+        }
+
+        .inspector-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            padding-bottom: 12px;
+            border-bottom: 1px solid #1e293b;
+        }
+
+        .inspector-kicker {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: #38bdf8;
+        }
+
+        .insp-badge {
+            font-size: 10px;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 5px;
+        }
+
+        .insp-badge.core {
+            background: rgba(14, 165, 233, 0.16);
+            color: #7dd3fc;
+            border: 1px solid rgba(56, 189, 248, 0.35);
+        }
+
+        .insp-badge.active {
+            background: rgba(16, 185, 129, 0.16);
+            color: #6ee7b7;
+            border: 1px solid rgba(52, 211, 153, 0.35);
+        }
+
+        .insp-badge.standby {
+            background: #1e293b;
+            color: #cbd5e1;
+            border: 1px solid #475569;
+        }
+
+        .insp-badge.failed {
+            background: rgba(244, 63, 94, 0.2);
+            color: #fecdd3;
+            border: 1px solid rgba(251, 113, 133, 0.45);
+        }
+
+        .insp-badge.slot {
+            background: rgba(139, 92, 246, 0.16);
+            color: #ddd6fe;
+            border: 1px solid rgba(167, 139, 250, 0.38);
+        }
+
+        .insp-title {
+            margin: 14px 0 0;
+            font-size: 19px;
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        .insp-path {
+            margin-top: 3px;
+            font-size: 12px;
+            color: #94a3b8;
+        }
+
+        .insp-desc {
+            margin: 12px 0 0;
+            font-size: 13px;
+            line-height: 1.55;
+            color: #cbd5e1;
+        }
+
+        .specs-grid {
+            margin-top: 16px;
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 10px;
+        }
+
+        .spec-box {
+            padding: 10px;
+            border-radius: 9px;
+            background: rgba(15, 23, 42, 0.9);
+            border: 1px solid #1e293b;
+        }
+
+        .spec-box.full {
+            grid-column: span 2;
+        }
+
+        .spec-label {
+            font-size: 11px;
+            color: #94a3b8;
+        }
+
+        .spec-val {
+            margin-top: 3px;
+            font-size: 12px;
+            font-weight: 700;
+            color: #ffffff;
+            word-break: break-word;
+        }
+
+        .spec-val.sky {
+            color: #7dd3fc;
+        }
+
+        .spec-val.emerald {
+            color: #6ee7b7;
+        }
+
+        .tags-section {
+            margin-top: 14px;
+        }
+
+        .tags-title {
+            font-size: 11px;
+            text-transform: uppercase;
+            color: #94a3b8;
+            margin-bottom: 6px;
+        }
+
+        .tags-wrap {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .tag-chip {
+            font-size: 11px;
+            padding: 3px 8px;
+            border-radius: 5px;
+            background: #0f172a;
+            border: 1px solid #334155;
+            color: #cbd5e1;
+        }
+
+        .controls-section {
+            margin-top: 16px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .power-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            padding: 12px 14px;
+            border-radius: 10px;
+            background: rgba(15, 23, 42, 0.92);
+            border: 1px solid #1e293b;
+        }
+
+        .power-row.hidden {
+            display: none;
+        }
+
+        .power-title {
+            font-size: 12px;
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        .power-sub {
+            font-size: 11px;
+            color: #94a3b8;
+            margin-top: 2px;
+        }
+
+        .open-btn {
+            width: 100%;
+            padding: 11px 16px;
+            border-radius: 10px;
+            border: none;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            text-decoration: none;
+            transition: background 0.16s ease;
+        }
+
+        .open-btn.enabled {
+            background: #38bdf8;
+            color: #061221;
+        }
+
+        .open-btn.enabled:hover {
+            background: #7dd3fc;
+        }
+
+        .open-btn.disabled {
+            background: #1e293b;
+            color: #64748b;
+            cursor: not-allowed;
+        }
+
+        .error-banner {
+            display: none;
+            padding: 9px 12px;
+            border-radius: 8px;
+            background: rgba(244, 63, 94, 0.16);
+            border: 1px solid rgba(251, 113, 133, 0.45);
+            color: #fecdd3;
+            font-size: 12px;
+        }
+
+        .error-banner.visible {
+            display: block;
+        }
+
+        .log-panel {
+            padding-top: 12px;
+            border-top: 1px solid #1e293b;
+        }
+
+        .log-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 8px;
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            color: #94a3b8;
+        }
+
+        .log-box {
+            max-height: 145px;
+            overflow-y: auto;
+            padding: 10px;
+            border-radius: 9px;
+            background: rgba(2, 6, 17, 0.8);
+            border: 1px solid rgba(30, 41, 59, 0.9);
+            font-size: 11px;
+            line-height: 1.5;
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .log-time {
+            color: #64748b;
+        }
+
+        .log-info {
+            color: #7dd3fc;
+        }
+
+        .log-ok {
+            color: #6ee7b7;
+        }
+
+        .log-warn {
+            color: #fcd34d;
+        }
+
+        .log-err {
+            color: #fda4af;
+        }
+    </style>
+</head>
+<body>
+
+    <header class="top-header">
+        <div class="brand-group">
+            <div class="brand-logo-wrap">
+                <div class="brand-icon">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9">
+                        <rect x="6" y="6" width="12" height="12" rx="2"></rect>
+                        <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"></path>
+                        <circle cx="12" cy="12" r="2.2" fill="currentColor"></circle>
+                    </svg>
+                </div>
+                <div>
+                    <div class="brand-title-row">
+                        <span class="brand-name">ChronoLive</span>
+                        <span class="brand-tag mono">GESTIONNAIRE DE MODULES</span>
+                    </div>
+                    <div class="brand-sub">Architecture modulaire &amp; supervision temps réel · Port privé</div>
+                </div>
+            </div>
+
+            <div class="race-pill">
+                <span id="raceDot" class="dot {{ 'green' if race_loaded else 'amber' }}"></span>
+                <span id="raceLabel">{{ 'Course active' if race_loaded else 'Aucune course chargée' }}</span>
+                <span id="raceSub" class="mono" style="color:#94a3b8;">{{ '· SQLite active' if race_loaded else '· Pré-configuration' }}</span>
+            </div>
+        </div>
+
+        <div class="header-actions">
+            <div class="uptime-badge mono">
+                <span class="dot green pulse"></span>
+                <span id="uptimeDisplay">00:00:00</span>
+            </div>
+            <a id="backLink" class="back-button" href="{{ back_url }}">
+                {{ back_label }}
+            </a>
+        </div>
+    </header>
+
+    <main class="workspace">
+        <section class="pcb-section">
+            <div class="hud-bar">
+                <div class="hud-pills">
+                    <span id="badgeCoreCount" class="hud-pill core">5 Cœur verrouillés</span>
+                    <span id="badgeOptionalCount" class="hud-pill active">0 Optionnel actif</span>
+                    <span id="badgeSlotCount" class="hud-pill slot">1 Slot prêt (Auto)</span>
+                    <span id="badgeFaultCount" class="hud-pill fault" style="display:none;">0 Erreur</span>
+                </div>
+                <div class="hud-hint mono">
+                    Cliquez sur une pièce pour l'inspecter · Interrupteurs actifs à chaud
+                </div>
+            </div>
+
+            <div id="topologyBoard" class="topology-board">
+                <svg id="pcbSvg" class="pcb-svg" preserveAspectRatio="none"></svg>
+
+                <div class="topology-grid">
+                    <!-- LEFT BUS -->
+                    <div class="bus-column">
+                        <div class="bus-title mono">// Bus Diffusion &amp; Diagnostic</div>
+                        <div id="leftBusNodes" class="bus-column"></div>
+                    </div>
+
+                    <!-- CENTER CORE -->
+                    <div>
+                        <div id="node-core" class="core-reactor">
+                            <div class="corner-tl"></div>
+                            <div class="corner-tr"></div>
+                            <div class="corner-bl"></div>
+                            <div class="corner-br"></div>
+
+                            <div class="core-header">
+                                <div class="core-emblem">
+                                    <svg class="core-ring" viewBox="0 0 64 64" fill="none">
+                                        <circle cx="32" cy="32" r="29" stroke="currentColor" stroke-width="1.5" stroke-dasharray="10 6 4 6"></circle>
+                                    </svg>
+                                    <div class="core-hex">
+                                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                                            <polygon points="12 2 20 6.5 20 17.5 12 22 4 17.5 4 6.5 12 2"></polygon>
+                                            <circle cx="12" cy="12" r="3" fill="currentColor"></circle>
+                                        </svg>
+                                    </div>
+                                </div>
+
+                                <div class="core-kicker mono">Noyau Central</div>
+                                <h2 class="core-title">ChronoLive Core</h2>
+                                <div class="core-lock-badge mono">
+                                    <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                                        <rect x="3" y="11" width="18" height="11" rx="2"></rect>
+                                        <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+                                    </svg>
+                                    TOUJOURS CHARGÉ
+                                </div>
+                            </div>
+
+                            <div id="coreChipsGrid" class="core-chips-grid"></div>
+                        </div>
+                    </div>
+
+                    <!-- RIGHT BUS -->
+                    <div class="bus-column">
+                        <div class="bus-title right mono">// Bus Acquisition &amp; Extensions</div>
+                        <div id="rightBusNodes" class="bus-column"></div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="legend-bar">
+                <div class="legend-items">
+                    <span class="legend-item"><span class="legend-dot" style="background:#38bdf8;"></span> Cœur verrouillé</span>
+                    <span class="legend-item"><span class="legend-dot" style="background:#34d399;"></span> Optionnel actif</span>
+                    <span class="legend-item"><span class="legend-dot" style="background:#64748b;"></span> En veille (coupé à chaud)</span>
+                    <span class="legend-item"><span class="legend-dot" style="background:#fb7185;"></span> Erreur isolée</span>
+                    <span class="legend-item"><span class="legend-dot dashed"></span> Slot disponible</span>
+                </div>
+                <div class="mono" style="font-size:11px; color:#64748b;">
+                    EventBus · Isolation Dual-Port 5001 / 5000
+                </div>
+            </div>
+        </section>
+
+        <aside class="inspector">
+            <div>
+                <div class="inspector-head">
+                    <span class="inspector-kicker mono">Inspecteur Module</span>
+                    <span id="inspBadge" class="insp-badge core mono">CŒUR VERROUILLÉ</span>
+                </div>
+
+                <h3 id="inspTitle" class="insp-title">ChronoLive Core</h3>
+                <div id="inspPath" class="insp-path mono">core.registry · core.events</div>
+                <p id="inspDesc" class="insp-desc">
+                    Chargement de la télémétrie modulaire...
+                </p>
+
+                <div class="specs-grid">
+                    <div class="spec-box">
+                        <div class="spec-label">Type</div>
+                        <div id="inspType" class="spec-val">—</div>
+                    </div>
+                    <div class="spec-box">
+                        <div class="spec-label">Exposition</div>
+                        <div id="inspPort" class="spec-val emerald">—</div>
+                    </div>
+                    <div class="spec-box full">
+                        <div class="spec-label">Télémétrie / État</div>
+                        <div id="inspMetric" class="spec-val sky mono">—</div>
+                    </div>
+                </div>
+
+                <div class="tags-section">
+                    <div class="tags-title mono">Endpoints &amp; Capacités</div>
+                    <div id="inspTags" class="tags-wrap"></div>
+                </div>
+
+                <div class="controls-section">
+                    <div id="inspErrorBanner" class="error-banner"></div>
+
+                    <div id="inspPowerRow" class="power-row hidden">
+                        <div>
+                            <div class="power-title">Alimentation à chaud</div>
+                            <div class="power-sub">Coupe routes, SSE &amp; événements</div>
+                        </div>
+                        <label class="hw-switch">
+                            <input type="checkbox" id="inspToggle">
+                            <span class="hw-slider"></span>
+                        </label>
+                    </div>
+
+                    <button id="inspOpenBtn" type="button" class="open-btn disabled" disabled>
+                        Sélectionnez un module
+                    </button>
+                </div>
+            </div>
+
+            <div class="log-panel">
+                <div class="log-header mono">
+                    <span>Journal du noyau</span>
+                    <span class="dot sky pulse"></span>
+                </div>
+                <div id="eventLog" class="log-box mono"></div>
+            </div>
+        </aside>
+    </main>
+
+    <script>
+        const controlDataUrl = "{{ url_for('controle.controle_data') }}";
+        const toggleBaseUrl = "/controle/toggle/";
+
+        const appState = {
+            selectedKey: "core",
+            latestPayload: null,
+            nodeSideMap: [],
+            initializedLog: false,
+        };
+
+        const ICONS = {
+            radio: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M2 12a10 10 0 0 1 20 0M5 12a7 7 0 0 1 14 0M8.5 12a3.5 3.5 0 0 1 7 0"></path><circle cx="12" cy="12" r="1.4" fill="currentColor"></circle></svg>',
+            database: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="5" rx="8" ry="3"></ellipse><path d="M4 5v6c0 1.66 3.58 3 8 3s8-1.34 8-3V5"></path><path d="M4 11v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"></path></svg>',
+            camera: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path><circle cx="12" cy="13" r="4"></circle></svg>',
+            alert: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path><line x1="12" y1="9" x2="12" y2="13"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg>',
+            lock: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="11" width="18" height="11" rx="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>',
+            plus: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 5v14M5 12h14"></path></svg>',
+            module: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="4" width="16" height="16" rx="2"></rect><circle cx="12" cy="12" r="3"></circle></svg>',
+        };
+
+        function escapeHtml(value) {
+            return String(value ?? "")
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#39;");
+        }
+
+        function addLog(message, levelClass = "log-info") {
+            const box = document.getElementById("eventLog");
+            const now = new Date().toTimeString().slice(0, 8);
+            const row = document.createElement("div");
+            row.innerHTML = `<span class="log-time">[${escapeHtml(now)}]</span> <span class="${levelClass}">${escapeHtml(message)}</span>`;
+            box.prepend(row);
+            while (box.children.length > 30) {
+                box.removeChild(box.lastChild);
+            }
+        }
+
+        function getAutoDiscoveryEntry() {
+            return {
+                key: "auto_discovery",
+                name: "auto_discovery",
+                display_name: "Auto-découverte modules/",
+                module_path: "pkgutil.iter_modules(modules)",
+                description:
+                    "Tout fichier Python déposé dans modules/ exposant un MODULE_SPEC est découvert automatiquement au démarrage et isolé en cas d'erreur.",
+                icon: "plus",
+                state: "slot",
+                required: false,
+                toggleable: false,
+                enabled: false,
+                public_endpoints: [],
+                capabilities: ["auto-discovery", "MODULE_SPEC", "fault-tolerant"],
+                metrics: {},
+                error: null,
+                open_url: null,
+            };
+        }
+
+        function getCoreHubEntry(payload) {
+            const summary = payload.snapshot.summary || {};
+            const coreCount = (summary.core || []).length;
+            return {
+                key: "core",
+                name: "core",
+                display_name: "ChronoLive Core",
+                module_path: "core.registry · core.events",
+                description:
+                    "Noyau central obligatoire : charge les modules cœur, orchestre l'EventBus thread-safe et garantit l'isolation stricte entre le port privé (5001) et le port public (5000).",
+                icon: "cpu",
+                state: "core",
+                required: true,
+                toggleable: false,
+                enabled: true,
+                public_endpoints: [],
+                capabilities: ["ModuleRegistry", "EventBus", "Dual-Port Guard"],
+                metrics: { core_count: coreCount },
+                error: null,
+                open_url: payload.back_url,
+                open_label: payload.back_label,
+            };
+        }
+
+        function findSelectedEntry(payload) {
+            const key = appState.selectedKey;
+            if (key === "core") {
+                return getCoreHubEntry(payload);
+            }
+            if (key === "auto_discovery") {
+                return getAutoDiscoveryEntry();
+            }
+
+            const snap = payload.snapshot;
+            const all = [
+                ...(snap.core_modules || []),
+                ...(snap.optional_modules || []),
+                ...(snap.planned_slots || []),
+            ];
+            return all.find((item) => item.name === key) || getCoreHubEntry(payload);
+        }
+
+        function formatStatusLine(mod) {
+            if (mod.state === "active") {
+                if (mod.name === "classement_live") {
+                    const clients = Number((mod.metrics && mod.metrics.sse_clients) || 0);
+                    return `<span class="dot green pulse"></span> Actif · ${clients} SSE`;
+                }
+                return '<span class="dot green"></span> Actif · Prêt';
+            }
+            if (mod.state === "standby") {
+                return '<span class="dot slate"></span> En veille (coupé à chaud)';
+            }
+            if (mod.state === "env_disabled") {
+                return '<span class="dot slate"></span> Verrouillé par env';
+            }
+            if (mod.state === "failed") {
+                return '<span class="dot rose"></span> Erreur isolée (cœur intact)';
+            }
+            if (mod.name === "auto_discovery") {
+                return '<span class="dot slate"></span> Branchement automatique au boot';
+            }
+            return '<span class="dot slate"></span> En attente de module';
+        }
+
+        function formatRightBadge(mod, ports) {
+            if (mod.state === "failed") {
+                return '<span class="port-chip failed mono">ERREUR</span>';
+            }
+            if (mod.state === "slot") {
+                if (mod.name === "chronometrage_auto") {
+                    return '<span class="port-chip slot mono">SLOT PRÊT</span>';
+                }
+                return '<span class="port-chip mono">PLUG &amp; PLAY</span>';
+            }
+            if (mod.public_endpoints && mod.public_endpoints.length > 0) {
+                return `<span class="port-chip public mono">PORT ${escapeHtml(ports.public)}</span>`;
+            }
+            return `<span class="port-chip mono">PORT ${escapeHtml(ports.private)}</span>`;
+        }
+
+        function buildModuleCardHtml(mod, ports) {
+            const stateClass = `state-${mod.state}`;
+            const selectedClass = appState.selectedKey === mod.name ? "selected" : "";
+            const iconKey = mod.icon in ICONS ? mod.icon : "module";
+            const iconTone =
+                mod.state === "active" ? "active" :
+                mod.state === "failed" ? "failed" :
+                mod.state === "slot" ? "slot" : "standby";
+            const statusTone =
+                mod.state === "active" ? "active" :
+                mod.state === "failed" ? "failed" :
+                mod.state === "slot" ? "slot" : "standby";
+
+            const switchHtml = mod.toggleable
+                ? `
+                    <label class="hw-switch" onclick="event.stopPropagation()">
+                        <input type="checkbox" class="card-toggle-input" data-toggle-name="${escapeHtml(mod.name)}" ${mod.enabled ? "checked" : ""}>
+                        <span class="hw-slider"></span>
+                    </label>
+                `
+                : "";
+
+            return `
+                <div id="node-${escapeHtml(mod.name)}" class="tech-card ${stateClass} ${selectedClass}" data-select-module="${escapeHtml(mod.name)}">
+                    <div class="card-top">
+                        <div class="card-head">
+                            <div class="card-icon ${iconTone}">${ICONS[iconKey]}</div>
+                            <div style="min-width:0;">
+                                <div class="card-title">${escapeHtml(mod.display_name)}</div>
+                                <div class="card-path mono">${escapeHtml(mod.module_path)}</div>
+                            </div>
+                        </div>
+                        ${switchHtml}
+                    </div>
+                    <div class="card-footer">
+                        <span class="card-status ${statusTone}">${formatStatusLine(mod)}</span>
+                        ${formatRightBadge(mod, ports)}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderTopology(payload) {
+            const snap = payload.snapshot;
+            const ports = payload.ports || { private: 5001, public: 5000 };
+
+            // Header race pill
+            const raceDot = document.getElementById("raceDot");
+            const raceLabel = document.getElementById("raceLabel");
+            const raceSub = document.getElementById("raceSub");
+            if (payload.race_loaded && payload.course) {
+                raceDot.className = "dot green";
+                raceLabel.textContent = payload.course.nom;
+                raceSub.textContent = `· ${payload.course.type_course || "SQLite"} active`;
+            } else if (payload.race_loaded) {
+                raceDot.className = "dot green";
+                raceLabel.textContent = "Course active";
+                raceSub.textContent = "· SQLite active";
+            } else {
+                raceDot.className = "dot amber";
+                raceLabel.textContent = "Aucune course chargée";
+                raceSub.textContent = "· Pré-configuration";
+            }
+
+            document.getElementById("uptimeDisplay").textContent = payload.uptime || "00:00:00";
+
+            const backLink = document.getElementById("backLink");
+            if (payload.back_url) {
+                backLink.href = payload.back_url;
+                backLink.textContent = `← ${payload.back_label}`;
+            }
+
+            // HUD counts
+            const coreCount = (snap.core_modules || []).length;
+            const optActive = (snap.optional_modules || []).filter((m) => m.state === "active").length;
+            const slotCount = (snap.planned_slots || []).length;
+            const faultCount = (snap.optional_modules || []).filter((m) => m.state === "failed").length;
+
+            document.getElementById("badgeCoreCount").textContent = `${coreCount} Cœur verrouillés`;
+            document.getElementById("badgeOptionalCount").textContent =
+                `${optActive} Optionnel${optActive > 1 ? "s" : ""} actif${optActive > 1 ? "s" : ""}`;
+            const slotBadge = document.getElementById("badgeSlotCount");
+            if (slotCount > 0) {
+                slotBadge.style.display = "inline-block";
+                slotBadge.textContent = `${slotCount} Slot prêt (Auto)`;
+            } else {
+                slotBadge.style.display = "none";
+            }
+            const faultBadge = document.getElementById("badgeFaultCount");
+            if (faultCount > 0) {
+                faultBadge.style.display = "inline-block";
+                faultBadge.textContent = `${faultCount} Erreur isolée`;
+            } else {
+                faultBadge.style.display = "none";
+            }
+
+            // Core reactor chips (show the 4 operational core pages inside the core chip grid; controle itself represents the board)
+            const coreReactor = document.getElementById("node-core");
+            coreReactor.classList.toggle("selected", appState.selectedKey === "core");
+
+            const coreChips = (snap.core_modules || []).filter((m) => m.name !== "controle");
+            document.getElementById("coreChipsGrid").innerHTML = coreChips
+                .map((mod) => {
+                    const selectedClass = appState.selectedKey === mod.name ? "selected" : "";
+                    const dotColor = mod.name === "chronometrage" ? "#34d399" : "#38bdf8";
+                    const subLabel =
+                        mod.name === "chronometrage" ? "Mode manuel" :
+                        mod.name === "resultats" ? "PDF/PNG/XLS" :
+                        `/${mod.name}`;
+                    return `
+                        <button type="button" class="core-chip ${selectedClass}" data-select-module="${escapeHtml(mod.name)}">
+                            <div class="core-chip-top">
+                                <span class="core-chip-name">${escapeHtml(mod.display_name)}</span>
+                                <span class="dot" style="background:${dotColor};"></span>
+                            </div>
+                            <div class="core-chip-sub mono">${escapeHtml(subLabel)}</div>
+                        </button>
+                    `;
+                })
+                .join("");
+
+            // Split optional modules & planned slots cleanly across left and right PCB buses
+            const leftList = [];
+            const rightList = [];
+
+            const optionalModules = snap.optional_modules || [];
+            optionalModules.forEach((mod) => {
+                if (mod.state === "failed" || (mod.capabilities || []).includes("auto_timing")) {
+                    rightList.push(mod);
+                } else {
+                    leftList.push(mod);
+                }
+            });
+
+            (snap.planned_slots || []).forEach((slot) => rightList.push(slot));
+            rightList.push(getAutoDiscoveryEntry());
+
+            document.getElementById("leftBusNodes").innerHTML = leftList
+                .map((mod) => buildModuleCardHtml(mod, ports))
+                .join("");
+            document.getElementById("rightBusNodes").innerHTML = rightList
+                .map((mod) => buildModuleCardHtml(mod, ports))
+                .join("");
+
+            appState.nodeSideMap = [
+                ...leftList.map((mod, idx) => ({ mod, side: "left", index: idx, total: leftList.length })),
+                ...rightList.map((mod, idx) => ({ mod, side: "right", index: idx, total: rightList.length })),
+            ];
+
+            bindBoardInteractions();
+            renderInspector(payload);
+            requestAnimationFrame(drawPcbTraces);
+        }
+
+        function bindBoardInteractions() {
+            document.getElementById("node-core").onclick = () => {
+                appState.selectedKey = "core";
+                renderTopology(appState.latestPayload);
+            };
+
+            document.querySelectorAll("[data-select-module]").forEach((el) => {
+                el.addEventListener("click", (event) => {
+                    event.stopPropagation();
+                    appState.selectedKey = el.dataset.selectModule;
+                    renderTopology(appState.latestPayload);
+                });
+            });
+
+            document.querySelectorAll(".card-toggle-input").forEach((input) => {
+                input.addEventListener("change", (event) => {
+                    const name = event.target.dataset.toggleName;
+                    appState.selectedKey = name;
+                    handleToggleModule(name, event.target.checked);
+                });
+            });
+        }
+
+        function renderInspector(payload) {
+            const mod = findSelectedEntry(payload);
+            const ports = payload.ports || { private: 5001, public: 5000 };
+
+            const badge = document.getElementById("inspBadge");
+            if (mod.state === "core") {
+                badge.textContent = "CŒUR VERROUILLÉ";
+                badge.className = "insp-badge core mono";
+            } else if (mod.state === "active") {
+                badge.textContent = "OPTIONNEL ACTIF";
+                badge.className = "insp-badge active mono";
+            } else if (mod.state === "standby") {
+                badge.textContent = "EN VEILLE";
+                badge.className = "insp-badge standby mono";
+            } else if (mod.state === "env_disabled") {
+                badge.textContent = "DÉSACTIVÉ (ENV)";
+                badge.className = "insp-badge standby mono";
+            } else if (mod.state === "failed") {
+                badge.textContent = "ERREUR ISOLÉE";
+                badge.className = "insp-badge failed mono";
+            } else {
+                badge.textContent = "SLOT EN ATTENTE";
+                badge.className = "insp-badge slot mono";
+            }
+
+            document.getElementById("inspTitle").textContent = mod.display_name || mod.name;
+            document.getElementById("inspPath").textContent = mod.module_path || "—";
+            document.getElementById("inspDesc").textContent = mod.description || "Aucune description.";
+
+            document.getElementById("inspType").textContent =
+                mod.required ? "Cœur obligatoire" :
+                mod.state === "slot" ? "Emplacement prêt" :
+                mod.state === "failed" ? "Optionnel (isolé)" : "Optionnel (à chaud)";
+
+            const portEl = document.getElementById("inspPort");
+            if (mod.public_endpoints && mod.public_endpoints.length > 0) {
+                portEl.textContent = `Port public ${ports.public}`;
+                portEl.className = "spec-val emerald";
+            } else if (mod.state === "slot") {
+                portEl.textContent = "Non monté";
+                portEl.className = "spec-val";
+            } else {
+                portEl.textContent = `Port privé ${ports.private}`;
+                portEl.className = "spec-val sky";
+            }
+
+            const metricEl = document.getElementById("inspMetric");
+            if (mod.state === "failed") {
+                metricEl.textContent = `Erreur : ${mod.error || "échec de chargement"}`;
+            } else if (mod.state === "standby") {
+                metricEl.textContent = "Module en veille · Routes bloquées (503/403) · 0 événement";
+            } else if (mod.state === "env_disabled") {
+                metricEl.textContent = "Désactivé via CHRONOLIVE_DISABLED_MODULES";
+            } else if (mod.name === "classement_live") {
+                const clients = Number((mod.metrics && mod.metrics.sse_clients) || 0);
+                metricEl.textContent = `${clients} client${clients > 1 ? "s" : ""} SSE connecté${clients > 1 ? "s" : ""} · Écoute ranking_updated`;
+            } else if (mod.name === "core") {
+                metricEl.textContent = `${(payload.snapshot.core_modules || []).length} modules cœur actifs · EventBus opérationnel`;
+            } else if (mod.state === "slot") {
+                metricEl.textContent = mod.name === "chronometrage_auto"
+                    ? "En attente de la capacité auto_timing"
+                    : "Prêt pour tout nouveau MODULE_SPEC dans modules/";
+            } else {
+                metricEl.textContent = "Actif et relié au noyau ChronoLive";
+            }
+
+            const tags = [
+                ...(mod.public_endpoints || []),
+                ...(mod.capabilities || []).map((c) => `cap:${c}`),
+            ];
+            if (mod.nav_endpoint) {
+                tags.unshift(mod.nav_endpoint);
+            }
+            if (tags.length === 0) {
+                tags.push(mod.required ? "required=True" : "required=False");
+            }
+            document.getElementById("inspTags").innerHTML = tags
+                .map((tag) => `<span class="tag-chip mono">${escapeHtml(tag)}</span>`)
+                .join("");
+
+            const errorBanner = document.getElementById("inspErrorBanner");
+            if (mod.error && mod.state !== "slot") {
+                errorBanner.textContent = mod.error;
+                errorBanner.classList.add("visible");
+            } else {
+                errorBanner.textContent = "";
+                errorBanner.classList.remove("visible");
+            }
+
+            const powerRow = document.getElementById("inspPowerRow");
+            const inspToggle = document.getElementById("inspToggle");
+            if (mod.toggleable) {
+                powerRow.classList.remove("hidden");
+                inspToggle.checked = Boolean(mod.enabled);
+                inspToggle.onchange = (event) => {
+                    handleToggleModule(mod.name, event.target.checked);
+                };
+            } else {
+                powerRow.classList.add("hidden");
+                inspToggle.onchange = null;
+            }
+
+            const openBtn = document.getElementById("inspOpenBtn");
+            const canOpen =
+                Boolean(mod.open_url) &&
+                mod.enabled &&
+                (payload.race_loaded || mod.name === "core");
+
+            if (canOpen) {
+                openBtn.disabled = false;
+                openBtn.className = "open-btn enabled";
+                openBtn.textContent = mod.open_label || `Ouvrir ${mod.display_name} ↗`;
+                openBtn.onclick = () => {
+                    if (mod.name === "core") {
+                        window.location.href = mod.open_url;
+                    } else {
+                        window.open(mod.open_url, "_blank", "noopener,noreferrer");
+                    }
+                };
+            } else {
+                openBtn.disabled = true;
+                openBtn.className = "open-btn disabled";
+                openBtn.onclick = null;
+                if (mod.state === "standby" || mod.state === "env_disabled") {
+                    openBtn.textContent = "Module désactivé";
+                } else if (mod.state === "failed") {
+                    openBtn.textContent = "Module en erreur";
+                } else if (mod.state === "slot") {
+                    openBtn.textContent = "Module non installé";
+                } else if (!payload.race_loaded && mod.open_url) {
+                    openBtn.textContent = "Sélectionnez d'abord une course";
+                } else {
+                    openBtn.textContent = "Aucune interface dédiée";
+                }
+            }
+        }
+
+        function drawPcbTraces() {
+            const svg = document.getElementById("pcbSvg");
+            const board = document.getElementById("topologyBoard");
+            const coreEl = document.getElementById("node-core");
+            if (!svg || !board || !coreEl) return;
+
+            const boardRect = board.getBoundingClientRect();
+            const coreRect = coreEl.getBoundingClientRect();
+            const cy = coreRect.top - boardRect.top + coreRect.height / 2;
+
+            svg.setAttribute("viewBox", `0 0 ${boardRect.width} ${boardRect.height}`);
+            svg.innerHTML = "";
+
+            if (window.innerWidth <= 900) return;
+
+            appState.nodeSideMap.forEach(({ mod, side, index, total }) => {
+                const nodeEl = document.getElementById(`node-${mod.name}`);
+                if (!nodeEl) return;
+
+                const r = nodeEl.getBoundingClientRect();
+                const startX = side === "left"
+                    ? (r.right - boardRect.left)
+                    : (r.left - boardRect.left);
+                const startY = r.top - boardRect.top + r.height / 2;
+
+                const spread = total > 1 ? ((index / (total - 1)) - 0.5) * 90 : 0;
+                const endX = side === "left"
+                    ? (coreRect.left - boardRect.left)
+                    : (coreRect.right - boardRect.left);
+                const endY = cy + spread;
+
+                const midX = (startX + endX) / 2;
+                const d = `M ${startX} ${startY} L ${midX} ${startY} L ${midX} ${endY} L ${endX} ${endY}`;
+
+                let stroke = "#334155";
+                let pulseColor = null;
+                let dashed = true;
+
+                if (mod.state === "active") {
+                    stroke = "rgba(16, 185, 129, 0.35)";
+                    pulseColor = "#34d399";
+                    dashed = false;
+                } else if (mod.state === "failed") {
+                    stroke = "rgba(244, 63, 94, 0.55)";
+                    pulseColor = "#fb7185";
+                    dashed = false;
+                } else if (mod.state === "slot") {
+                    stroke = "rgba(139, 92, 246, 0.3)";
+                    dashed = true;
+                }
+
+                const basePath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                basePath.setAttribute("d", d);
+                basePath.setAttribute("fill", "none");
+                basePath.setAttribute("stroke", stroke);
+                basePath.setAttribute("stroke-width", dashed ? "1.6" : "2.4");
+                if (dashed) {
+                    basePath.setAttribute("stroke-dasharray", "5 6");
+                }
+                svg.appendChild(basePath);
+
+                if (pulseColor) {
+                    const pulsePath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                    pulsePath.setAttribute("d", d);
+                    pulsePath.setAttribute("fill", "none");
+                    pulsePath.setAttribute("stroke", pulseColor);
+                    pulsePath.setAttribute("stroke-width", "2.4");
+                    pulsePath.setAttribute("stroke-linecap", "round");
+                    pulsePath.setAttribute("class", "trace-pulse");
+                    svg.appendChild(pulsePath);
+                }
+
+                [[startX, startY], [endX, endY]].forEach(([px, py]) => {
+                    const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                    dot.setAttribute("cx", px);
+                    dot.setAttribute("cy", py);
+                    dot.setAttribute("r", "3.5");
+                    dot.setAttribute("fill", pulseColor || "#475669");
+                    svg.appendChild(dot);
+                });
+            });
+        }
+
+        async function handleToggleModule(moduleName, enabled) {
+            try {
+                const response = await fetch(`${toggleBaseUrl}${encodeURIComponent(moduleName)}`, {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ enabled }),
+                });
+                const payload = await response.json();
+                if (!response.ok || !payload.ok) {
+                    addLog(payload.error || `Impossible de basculer ${moduleName}`, "log-err");
+                    await refreshControlBoard();
+                    return;
+                }
+
+                appState.latestPayload = payload.data;
+                addLog(
+                    `${moduleName} → ${enabled ? "ACTIVÉ à chaud (piste alimentée)" : "MIS EN VEILLE (routes & bus coupés)"}`,
+                    enabled ? "log-ok" : "log-warn"
+                );
+                renderTopology(payload.data);
+            } catch (error) {
+                addLog(`Erreur réseau lors du pilotage de ${moduleName}`, "log-err");
+                await refreshControlBoard();
+            }
+        }
+
+        async function refreshControlBoard() {
+            try {
+                const response = await fetch(controlDataUrl, { cache: "no-store" });
+                if (!response.ok) {
+                    throw new Error("HTTP error");
+                }
+                const payload = await response.json();
+                appState.latestPayload = payload;
+
+                if (!appState.initializedLog) {
+                    const summary = payload.snapshot.summary || {};
+                    addLog(
+                        `Noyau prêt : ${(summary.core || []).length} cœur, ${(summary.optional || []).length} optionnel(s) actif(s)`,
+                        "log-info"
+                    );
+                    if ((summary.standby || []).length > 0) {
+                        addLog(`En veille : ${summary.standby.join(", ")}`, "log-warn");
+                    }
+                    const failedKeys = Object.keys(summary.failed || {});
+                    if (failedKeys.length > 0) {
+                        addLog(`Modules isolés : ${failedKeys.join(", ")}`, "log-err");
+                    }
+                    appState.initializedLog = true;
+                }
+
+                renderTopology(payload);
+            } catch (error) {
+                addLog("Impossible de récupérer /controle/data", "log-err");
+            }
+        }
+
+        window.addEventListener("resize", drawPcbTraces);
+        refreshControlBoard();
+        setInterval(refreshControlBoard, 2000);
+    </script>
+</body>
+</html>

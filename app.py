@@ -36,9 +36,11 @@ from sqlalchemy.orm import sessionmaker
 from werkzeug.serving import make_server
 
 from collections.abc import Iterable
+from pathlib import Path
 
 from config import (
     DISABLED_MODULES,
+    MODULES_STATE_FILE,
     PORT_PRIVE,
     PORT_PUBLIC,
     URL_CLASSEMENT_PUBLIC,
@@ -114,6 +116,14 @@ ENDPOINTS_GESTION_COURSES = {
     "enregistrer_modification_course",
 }
 
+ENDPOINTS_ACCES_TOUJOURS_PRIVE = {
+    "controle.controle",
+    "controle.controle_data",
+    "controle.toggle_module",
+}
+
+_UNSET = object()
+
 
 # ------------------------------------------------------------
 # OUTIL : RECHERCHE D'UNE COURSE
@@ -135,6 +145,56 @@ def trouver_course(
     return None
 
 
+def _get_request_port() -> int:
+    """Safely extract the local server port serving the active request."""
+    try:
+        return int(request.environ.get("SERVER_PORT", 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _is_stream_endpoint(endpoint: str | None) -> bool:
+    """Return True if the request targets an SSE streaming endpoint."""
+    return bool(endpoint and endpoint.endswith("_stream")) or request.path.endswith("/stream")
+
+
+def _render_disabled_module_page(
+    *,
+    title: str,
+    message: str,
+    badge_label: str,
+    module_name: str | None,
+    is_public: bool,
+    status_code: int = 503,
+):
+    """Render the dedicated ChronoLive unavailable-module HTML page."""
+    headers = {"Retry-After": "10"} if is_public else {}
+    controle_url = None if is_public else url_for("controle.controle")
+    back_url = None
+    back_label = None
+    if not is_public:
+        if base_est_initialisee():
+            back_url = url_for("dashboard.dashboard")
+            back_label = "Retour au Dashboard"
+        else:
+            back_url = url_for("accueil")
+            back_label = "Retour aux courses"
+
+    html = render_template(
+        "module_desactive.html",
+        title=title,
+        message=message,
+        badge_label=badge_label,
+        module_name=module_name,
+        is_public=is_public,
+        auto_refresh_seconds=10 if is_public else None,
+        controle_url=controle_url,
+        back_url=back_url,
+        back_label=back_label,
+    )
+    return html, status_code, headers
+
+
 # ------------------------------------------------------------
 # FACTORY APPLICATION FLASK
 # ------------------------------------------------------------
@@ -142,12 +202,19 @@ def trouver_course(
 def create_app(
     disabled_modules: Iterable[str] | None = None,
     extra_optional_paths: Iterable[str] = (),
+    state_file: Path | None | object = _UNSET,
 ) -> Flask:
     """Create and configure a ChronoLive Flask application instance."""
 
     flask_app = Flask(__name__)
     event_bus = EventBus()
-    registry = ModuleRegistry(event_bus)
+    resolved_state_file = (
+        MODULES_STATE_FILE if state_file is _UNSET else state_file
+    )
+    registry = ModuleRegistry(
+        event_bus,
+        state_file=resolved_state_file,  # type: ignore[arg-type]
+    )
     bind_app_core(flask_app, registry, event_bus)
 
     resolved_disabled = (
@@ -159,13 +226,12 @@ def create_app(
         extra_optional_paths=extra_optional_paths,
     )
 
-    public_endpoints = registry.get_public_endpoints()
-
     @flask_app.context_processor
     def inject_module_context():
         """Expose active module navigation and capabilities to Jinja templates."""
         return {
             "nav_modules": registry.get_nav_items(),
+            "dashboard_nav_modules": registry.get_dashboard_nav_items(),
             "module_enabled": registry.is_enabled,
             "has_capability": registry.has_capability,
             "module_summary": registry.get_summary(),
@@ -177,39 +243,85 @@ def create_app(
         endpoint = request.endpoint
 
         # ----------------------------------------------------
-        # ROUTES PUBLIQUES
+        # ROUTES PUBLIQUES (dynamiques selon modules actifs)
         # ----------------------------------------------------
 
-        if endpoint in public_endpoints:
+        if endpoint in registry.get_public_endpoints():
 
             if not base_est_initialisee():
 
-                return (
-                    "Aucune course n'est actuellement chargée.",
-                    503,
+                if _is_stream_endpoint(endpoint):
+                    return (
+                        "Aucune course n'est actuellement chargée.",
+                        503,
+                        {"Retry-After": "10"},
+                    )
+
+                return _render_disabled_module_page(
+                    title="Aucune course en cours",
+                    message=(
+                        "Aucune course n'est actuellement chargée par "
+                        "l'organisation. Le classement apparaîtra automatiquement "
+                        "dès le lancement de l'épreuve."
+                    ),
+                    badge_label="En attente de course",
+                    module_name="Classement Live",
+                    is_public=True,
                 )
 
             return
 
         # ----------------------------------------------------
-        # PORT UTILISÉ
+        # PORT UTILISÉ & MODULES OPTIONNELS EN VEILLE
         # ----------------------------------------------------
 
-        try:
+        port = _get_request_port()
+        disabled_spec = registry.get_disabled_module_for_endpoint(endpoint)
 
-            port = int(
-                request.environ.get(
-                    "SERVER_PORT",
-                    0
+        if disabled_spec is not None:
+
+            mod_display = disabled_spec.display_name or disabled_spec.name
+
+            if registry.is_registered_public_endpoint(endpoint):
+
+                if _is_stream_endpoint(endpoint):
+                    return (
+                        "Service momentanément indisponible.",
+                        503,
+                        {"Retry-After": "10"},
+                    )
+
+                if port != PORT_PRIVE:
+                    return _render_disabled_module_page(
+                        title="Classement en direct momentanément indisponible",
+                        message=(
+                            "La diffusion en direct est actuellement désactivée "
+                            "par l'organisation. La page s'actualisera "
+                            "automatiquement dès sa réactivation."
+                        ),
+                        badge_label="Diffusion en pause",
+                        module_name=mod_display,
+                        is_public=True,
+                    )
+
+            if port != PORT_PRIVE:
+                return (
+                    "Accès interdit.<br><br>"
+                    "Cette page est réservée au PC de course.",
+                    403,
                 )
+
+            return _render_disabled_module_page(
+                title=f"{mod_display} est désactivé",
+                message=(
+                    "Ce module optionnel est actuellement en veille. Vous "
+                    "pouvez le réactiver à chaud sans redémarrer ChronoLive "
+                    "depuis le Gestionnaire de modules."
+                ),
+                badge_label="Module en veille",
+                module_name=mod_display,
+                is_public=False,
             )
-
-        except (
-            TypeError,
-            ValueError
-        ):
-
-            port = 0
 
         # ----------------------------------------------------
         # TOUT LE RESTE EST PRIVÉ
@@ -222,6 +334,14 @@ def create_app(
                 "Cette page est réservée au PC de course.",
                 403,
             )
+
+        # ----------------------------------------------------
+        # ROUTES TOUJOURS ACCESSIBLES SUR PORT PRIVÉ
+        # ----------------------------------------------------
+
+        if endpoint in ENDPOINTS_ACCES_TOUJOURS_PRIVE:
+
+            return
 
         # ----------------------------------------------------
         # UNE DB EST DÉJÀ CHARGÉE
@@ -855,7 +975,8 @@ if __name__ == "__main__":
 
     registry = app.extensions["chronolive_registry"]
     summary = registry.get_summary()
-    public_enabled = bool(ENDPOINTS_PUBLICS)
+    has_public_listener = registry.has_any_registered_public_endpoints()
+    public_enabled = bool(registry.get_public_endpoints())
 
     serveur_prive = threading.Thread(
         target=lancer_serveur,
@@ -867,7 +988,7 @@ if __name__ == "__main__":
     )
     serveur_prive.start()
 
-    if public_enabled:
+    if has_public_listener:
         serveur_public = threading.Thread(
             target=lancer_serveur,
             args=(
@@ -911,6 +1032,10 @@ if __name__ == "__main__":
     print(
         f"      Optionnels : {', '.join(summary['optional']) or 'aucun'}"
     )
+    if summary.get("standby"):
+        print(
+            f"      En veille  : {', '.join(summary['standby'])}"
+        )
     if summary["disabled"]:
         print(
             f"      Désactivés : {', '.join(summary['disabled'])}"

@@ -450,4 +450,7 @@ MODULE_SPEC = ModuleSpec(
     name="dashboard",
     blueprint=dashboard_bp,
     required=True,
+    display_name="Dashboard",
+    description="Tableau de bord temps réel : suivi des départs, coureurs en course, progression et surveillance système.",
+    icon="activity",
 )

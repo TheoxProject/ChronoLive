@@ -248,10 +248,12 @@
                 <thead>
 
                     <tr>
-                        <th>ID</th>
+                        <th>Clé</th>
                         <th>Nom</th>
                         <th>Date</th>
                         <th>Lieu</th>
+                        <th>Type</th>
+                        <th>Heure départ</th>
                     </tr>
 
                 </thead>
@@ -261,16 +263,18 @@
                     {% for course in courses %}
 
                     <tr>
-                        <td>{{ formater_valeur(course.id) }}</td>
+                        <td>{{ formater_valeur(course.cle) }}</td>
                         <td>{{ formater_valeur(course.nom) }}</td>
                         <td>{{ formater_valeur(course.date) }}</td>
                         <td>{{ formater_valeur(course.lieu) }}</td>
+                        <td>{{ formater_valeur(course.type_course) }}</td>
+                        <td>{{ formater_valeur(course.heure_depart) }}</td>
                     </tr>
 
                     {% else %}
 
                     <tr>
-                        <td colspan="4" class="empty">
+                        <td colspan="6" class="empty">
                             Aucune course.
                         </td>
                     </tr>
@@ -326,7 +330,6 @@
                         <th>Heure arrivée</th>
                         <th>Temps (cs)</th>
                         <th>Statut</th>
-                        <th>Course ID</th>
                     </tr>
 
                 </thead>
@@ -395,16 +398,12 @@
                             </span>
                         </td>
 
-                        <td>
-                            {{ formater_valeur(coureur.course_id) }}
-                        </td>
-
                     </tr>
 
                     {% else %}
 
                     <tr>
-                        <td colspan="15" class="empty">
+                        <td colspan="14" class="empty">
                             Aucun coureur.
                         </td>
                     </tr>
@@ -449,7 +448,6 @@
                         <th>ID</th>
                         <th>Timestamp</th>
                         <th>Dossard coureur</th>
-                        <th>Course ID</th>
                     </tr>
 
                 </thead>
@@ -470,16 +468,12 @@
                         <td>
                             {{ formater_valeur(arrivee.dossard_coureur) }}
                         </td>
-
-                        <td>
-                            {{ formater_valeur(arrivee.course_id) }}
-                        </td>
                     </tr>
 
                     {% else %}
 
                     <tr>
-                        <td colspan="4" class="empty">
+                        <td colspan="3" class="empty">
                             Aucune arrivée.
                         </td>
                     </tr>

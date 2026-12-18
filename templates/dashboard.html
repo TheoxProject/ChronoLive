@@ -261,6 +261,48 @@
     }
 
 
+    .navigation-button.disabled {
+        background: #e5e7eb;
+
+        border-color: #d1d5db;
+
+        color: #6b7280;
+
+        cursor: not-allowed;
+
+        box-shadow: none;
+
+        gap: 8px;
+    }
+
+
+    .navigation-button.disabled:hover {
+        background: #e5e7eb;
+
+        border-color: #d1d5db;
+    }
+
+
+    .navigation-button.disabled:active {
+        transform: none;
+    }
+
+
+    .nav-disabled-tag {
+        font-size: 11px;
+
+        font-weight: 700;
+
+        padding: 2px 7px;
+
+        border-radius: 999px;
+
+        background: #d1d5db;
+
+        color: #4b5563;
+    }
+
+
     /* ==========================================
        STATISTIQUES
     ========================================== */
@@ -762,6 +804,37 @@
     }
 
 
+    .system-actions {
+        margin-top: 16px;
+        padding-top: 14px;
+        border-top: 1px solid #eef0f3;
+        display: flex;
+        justify-content: flex-end;
+    }
+
+
+    .system-module-button {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 16px;
+        border-radius: 10px;
+        background: #111827;
+        color: #ffffff;
+        text-decoration: none;
+        font-size: 13px;
+        font-weight: 700;
+        border: 1px solid #111827;
+        transition: background 0.16s ease, transform 0.16s ease;
+    }
+
+
+    .system-module-button:hover {
+        background: #1f2937;
+        transform: translateY(-1px);
+    }
+
+
     /* ==========================================
        FOOTER
     ========================================== */
@@ -937,14 +1010,25 @@
 
 <nav class="navigation">
 
-    {% for mod in nav_modules %}
+    {% for mod in dashboard_nav_modules %}
     <a
-        class="navigation-button primary"
+        class="navigation-button {{ 'primary' if mod.enabled else 'disabled' }}"
+        data-module-name="{{ mod.name }}"
+        data-href="{{ url_for(mod.nav_endpoint) }}"
+        {% if mod.enabled %}
         href="{{ url_for(mod.nav_endpoint) }}"
         target="_blank"
         rel="noopener noreferrer"
+        {% else %}
+        aria-disabled="true"
+        title="Module désactivé — réactivable dans le Gestionnaire de modules"
+        {% endif %}
     >
-        {{ mod.nav_label }}
+        <span class="nav-label">{{ mod.nav_label }}</span>
+        <span
+            class="nav-disabled-tag"
+            {% if mod.enabled %}style="display:none;"{% endif %}
+        >Désactivé</span>
     </a>
     {% endfor %}
 
@@ -1476,6 +1560,25 @@
             id="systemAlert"
         ></div>
 
+
+        {% if module_enabled('controle') %}
+        <div class="system-actions">
+            <a
+                class="system-module-button"
+                href="{{ url_for('controle.controle') }}"
+                target="_blank"
+                rel="noopener noreferrer"
+            >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <rect x="6" y="6" width="12" height="12" rx="2"></rect>
+                    <path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"></path>
+                </svg>
+                <span>Gestionnaire de modules</span>
+                <span aria-hidden="true">↗</span>
+            </a>
+        </div>
+        {% endif %}
+
     </div>
 
 </section>
@@ -2000,6 +2103,55 @@ function mettreAJourDashboard(
         "Opérationnelle",
         "Erreur"
     );
+
+
+    /* ------------------------------------------
+       NAVIGATION MODULES (SYNC EN DIRECT)
+    ------------------------------------------ */
+
+    const standbyModules = new Set(
+        (systeme && systeme.modules && systeme.modules.standby)
+            ? systeme.modules.standby
+            : []
+    );
+
+    document
+        .querySelectorAll(".navigation-button[data-module-name]")
+        .forEach((btn) => {
+            const modName = btn.dataset.moduleName;
+            const modHref = btn.dataset.href;
+            const tag = btn.querySelector(".nav-disabled-tag");
+            const isStandby = standbyModules.has(modName);
+
+            if (isStandby) {
+                btn.classList.remove("primary");
+                btn.classList.add("disabled");
+                btn.removeAttribute("href");
+                btn.removeAttribute("target");
+                btn.removeAttribute("rel");
+                btn.setAttribute("aria-disabled", "true");
+                btn.setAttribute(
+                    "title",
+                    "Module désactivé — réactivable dans le Gestionnaire de modules"
+                );
+                if (tag) {
+                    tag.style.display = "inline-block";
+                }
+            } else {
+                btn.classList.remove("disabled");
+                btn.classList.add("primary");
+                if (modHref) {
+                    btn.setAttribute("href", modHref);
+                    btn.setAttribute("target", "_blank");
+                    btn.setAttribute("rel", "noopener noreferrer");
+                }
+                btn.removeAttribute("aria-disabled");
+                btn.removeAttribute("title");
+                if (tag) {
+                    tag.style.display = "none";
+                }
+            }
+        });
 
 
     /* ------------------------------------------

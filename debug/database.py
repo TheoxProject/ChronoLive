@@ -40,7 +40,7 @@ def verifier_acces_prive():
     # Le module de debug ne doit pas être exposé par le serveur public.
     port = request.environ.get("SERVER_PORT")
 
-    if port != str(PORT_PRIVE):
+    if str(port) != str(PORT_PRIVE):
         abort(404)
 
 
@@ -50,8 +50,11 @@ def formater_valeur(valeur):
         return "NULL"
 
     if hasattr(valeur, "strftime"):
-        if hasattr(valeur, "hour"):
+        if hasattr(valeur, "year") and hasattr(valeur, "hour"):
             return valeur.strftime("%Y-%m-%d %H:%M:%S")
+
+        if hasattr(valeur, "hour"):
+            return valeur.strftime("%H:%M:%S")
 
         return valeur.strftime("%d/%m/%Y")
 
@@ -100,4 +103,7 @@ MODULE_SPEC = ModuleSpec(
     name="debug_database",
     blueprint=debug_database_bp,
     required=False,
+    display_name="Debug Database",
+    description="Inspecteur brut des tables SQLite (courses, coureurs, arrivées) réservé au diagnostic sur le port privé.",
+    icon="database",
 )

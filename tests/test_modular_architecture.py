@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import sys
 import tempfile
 import types
 import unittest
-from datetime import date, time
+from datetime import date, datetime, time
 from pathlib import Path
 
 from flask import Blueprint
@@ -17,7 +18,7 @@ import app as chronolive_app
 import database
 from config import PORT_PRIVE, PORT_PUBLIC, STATUT_PRET, TYPE_CLM
 from core import ModuleSpec
-from models import Base, Coureur, Course
+from models import Arrivee, Base, Coureur, Course
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -88,7 +89,7 @@ class ModularArchitectureTestCase(unittest.TestCase):
         return db_path
 
     def test_default_app_loads_core_and_optional_modules(self) -> None:
-        flask_app = chronolive_app.create_app(disabled_modules=())
+        flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
         registry = flask_app.extensions["chronolive_registry"]
 
         self.assertEqual(
@@ -96,6 +97,7 @@ class ModularArchitectureTestCase(unittest.TestCase):
             [
                 "chronometrage",
                 "classement_live",
+                "controle",
                 "dashboard",
                 "debug_database",
                 "inscription",
@@ -112,18 +114,22 @@ class ModularArchitectureTestCase(unittest.TestCase):
         summary = registry.get_summary()
         self.assertEqual(
             summary["core"],
-            ["chronometrage", "dashboard", "inscription", "resultats"],
+            ["chronometrage", "controle", "dashboard", "inscription", "resultats"],
         )
         self.assertEqual(
             summary["optional"],
             ["classement_live", "debug_database"],
         )
+        self.assertEqual(summary["standby"], [])
         self.assertEqual(summary["disabled"], [])
         self.assertEqual(summary["failed"], {})
 
     def test_disable_classement_live_keeps_core_working(self) -> None:
         self._init_temp_race_db(with_ready_rider=True)
-        flask_app = chronolive_app.create_app(disabled_modules={"classement_live"})
+        flask_app = chronolive_app.create_app(
+            disabled_modules={"classement_live"},
+            state_file=None,
+        )
         registry = flask_app.extensions["chronolive_registry"]
 
         self.assertFalse(registry.is_enabled("classement_live"))
@@ -203,14 +209,16 @@ class ModularArchitectureTestCase(unittest.TestCase):
             flask_app = chronolive_app.create_app(
                 disabled_modules={
                     "chronometrage",
+                    "controle",
                     "inscription",
                     "dashboard",
                     "resultats",
-                }
+                },
+                state_file=None,
             )
 
         registry = flask_app.extensions["chronolive_registry"]
-        for core_name in ("chronometrage", "inscription", "dashboard", "resultats"):
+        for core_name in ("chronometrage", "controle", "inscription", "dashboard", "resultats"):
             self.assertTrue(registry.is_enabled(core_name))
 
     def test_broken_optional_module_does_not_crash_app(self) -> None:
@@ -224,6 +232,7 @@ class ModularArchitectureTestCase(unittest.TestCase):
             flask_app = chronolive_app.create_app(
                 disabled_modules=(),
                 extra_optional_paths=(broken_mod_name, "nonexistent.optional.module"),
+                state_file=None,
             )
 
         registry = flask_app.extensions["chronolive_registry"]
@@ -258,6 +267,7 @@ class ModularArchitectureTestCase(unittest.TestCase):
         flask_app = chronolive_app.create_app(
             disabled_modules=(),
             extra_optional_paths=(auto_mod_name,),
+            state_file=None,
         )
         registry = flask_app.extensions["chronolive_registry"]
         self.assertTrue(registry.has_capability("auto_timing"))
@@ -293,7 +303,7 @@ class ModularArchitectureTestCase(unittest.TestCase):
         private_url = f"http://127.0.0.1:{PORT_PRIVE}"
 
         # With live ranking enabled: public port serves only classement_live.
-        app_with_live = chronolive_app.create_app(disabled_modules=())
+        app_with_live = chronolive_app.create_app(disabled_modules=(), state_file=None)
         client_live = app_with_live.test_client()
         self.assertEqual(
             client_live.get("/classement_live", base_url=public_url).status_code,
@@ -314,7 +324,8 @@ class ModularArchitectureTestCase(unittest.TestCase):
 
         # With live ranking disabled: public port cannot access any page.
         app_without_live = chronolive_app.create_app(
-            disabled_modules={"classement_live"}
+            disabled_modules={"classement_live"},
+            state_file=None,
         )
         client_no_live = app_without_live.test_client()
         self.assertEqual(
@@ -325,6 +336,275 @@ class ModularArchitectureTestCase(unittest.TestCase):
             client_no_live.get("/dashboard", base_url=public_url).status_code,
             403,
         )
+
+    def test_control_board_accessible_before_and_after_race_load_private_only(self) -> None:
+        flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
+        client = flask_app.test_client()
+        private_url = f"http://127.0.0.1:{PORT_PRIVE}"
+        public_url = f"http://127.0.0.1:{PORT_PUBLIC}"
+
+        # Before any race is loaded, /controle is still accessible on private port.
+        self.assertFalse(database.base_est_initialisee())
+        home_html = client.get("/", base_url=private_url).get_data(as_text=True)
+        self.assertIn("Gestionnaire de modules", home_html)
+
+        pre_resp = client.get("/controle", base_url=private_url)
+        self.assertEqual(pre_resp.status_code, 200)
+        self.assertIn("GESTIONNAIRE DE MODULES", pre_resp.get_data(as_text=True))
+
+        pre_data = client.get("/controle/data", base_url=private_url).get_json()
+        self.assertFalse(pre_data["race_loaded"])
+        self.assertIsNone(pre_data["course"])
+
+        # Public port strictly blocks /controle and /controle/data.
+        self.assertEqual(client.get("/controle", base_url=public_url).status_code, 403)
+        self.assertEqual(client.get("/controle/data", base_url=public_url).status_code, 403)
+
+        # After race load, /controle remains accessible and displays the active race.
+        self._init_temp_race_db(with_ready_rider=False)
+        post_data = client.get("/controle/data", base_url=private_url).get_json()
+        self.assertTrue(post_data["race_loaded"])
+        self.assertEqual(post_data["course"]["nom"], "Test Modular Race")
+        self.assertEqual(
+            client.get("/controle/data", base_url=public_url).status_code,
+            403,
+        )
+
+    def test_hot_toggle_classement_live_updates_routes_events_and_persists(self) -> None:
+        self._init_temp_race_db(with_ready_rider=False)
+        assert self._temp_dir is not None
+        state_file = Path(self._temp_dir.name) / "modules_state.json"
+
+        flask_app = chronolive_app.create_app(
+            disabled_modules=(),
+            state_file=state_file,
+        )
+        client = flask_app.test_client()
+        private_url = f"http://127.0.0.1:{PORT_PRIVE}"
+        public_url = f"http://127.0.0.1:{PORT_PUBLIC}"
+
+        # Initially active on public port and event bus.
+        self.assertEqual(client.get("/classement_live", base_url=public_url).status_code, 200)
+
+        ranking_calls = 0
+        def fake_listener(**_kwargs: object) -> None:
+            nonlocal ranking_calls
+            ranking_calls += 1
+
+        event_bus = flask_app.extensions["chronolive_events"]
+        event_bus.subscribe("ranking_updated", fake_listener, owner="classement_live")
+        event_bus.emit("ranking_updated")
+        self.assertEqual(ranking_calls, 1)
+
+        # Put classement_live into standby via hot toggle.
+        off_resp = client.post(
+            "/controle/toggle/classement_live",
+            json={"enabled": False},
+            base_url=private_url,
+        )
+        self.assertEqual(off_resp.status_code, 200)
+        off_payload = off_resp.get_json()
+        self.assertTrue(off_payload["ok"])
+        self.assertFalse(off_payload["result"]["enabled"])
+        self.assertEqual(off_payload["result"]["state"], "standby")
+
+        # Public port shows dedicated 503 unavailable HTML page (never 403),
+        # SSE returns 503 with Retry-After, and private port shows operator 503 page.
+        pub_disabled_resp = client.get("/classement_live", base_url=public_url)
+        self.assertEqual(pub_disabled_resp.status_code, 503)
+        self.assertEqual(pub_disabled_resp.headers.get("Retry-After"), "10")
+        pub_disabled_html = pub_disabled_resp.get_data(as_text=True)
+        self.assertIn("Classement en direct momentanément indisponible", pub_disabled_html)
+        self.assertIn("Vérification automatique", pub_disabled_html)
+        self.assertNotIn("Accès interdit", pub_disabled_html)
+
+        stream_disabled_resp = client.get("/classement_live/stream", base_url=public_url)
+        self.assertEqual(stream_disabled_resp.status_code, 503)
+        self.assertEqual(stream_disabled_resp.headers.get("Retry-After"), "10")
+
+        priv_disabled_resp = client.get("/classement_live", base_url=private_url)
+        self.assertEqual(priv_disabled_resp.status_code, 503)
+        priv_disabled_html = priv_disabled_resp.get_data(as_text=True)
+        self.assertIn("Gestionnaire de modules", priv_disabled_html)
+        self.assertIn("/controle", priv_disabled_html)
+
+        # Private routes remain strictly 403 on public port even when live ranking is standby.
+        self.assertEqual(client.get("/dashboard", base_url=public_url).status_code, 403)
+        self.assertEqual(client.get("/controle", base_url=public_url).status_code, 403)
+
+        # EventBus skips standby owner without restarting.
+        event_bus.emit("ranking_updated")
+        self.assertEqual(ranking_calls, 1)
+
+        # Dashboard nav keeps Classement live visible but grayed out (disabled);
+        # Gestionnaire de modules remains absent from nav and placed in Surveillance du système.
+        dash_html = client.get("/dashboard", base_url=private_url).get_data(as_text=True)
+        nav_match = re.search(r'<nav class="navigation">(.*?)</nav>', dash_html, re.DOTALL)
+        self.assertIsNotNone(nav_match)
+        nav_html = nav_match.group(1)
+        self.assertIn("Classement live", nav_html)
+        self.assertIn("navigation-button disabled", nav_html)
+        self.assertIn('aria-disabled="true"', nav_html)
+        self.assertNotRegex(nav_html, r'(?<![a-zA-Z-])href="/classement_live"')
+        self.assertNotIn('data-module-name="controle"', nav_html)
+        self.assertIn('class="system-module-button"', dash_html)
+        self.assertIn("Gestionnaire de modules", dash_html)
+
+        # State is persisted to JSON on disk.
+        persisted = json.loads(state_file.read_text(encoding="utf-8"))
+        self.assertEqual(persisted, {"disabled": ["classement_live"]})
+
+        # New app instance restores standby state from state_file.
+        restored_app = chronolive_app.create_app(
+            disabled_modules=(),
+            state_file=state_file,
+        )
+        restored_client = restored_app.test_client()
+        self.assertEqual(
+            restored_client.get("/classement_live", base_url=public_url).status_code,
+            503,
+        )
+        self.assertTrue(
+            restored_app.extensions["chronolive_registry"].has_any_registered_public_endpoints()
+        )
+
+        # Hot-enable restores public access immediately without restarting.
+        on_resp = restored_client.post(
+            "/controle/toggle/classement_live",
+            json={"enabled": True},
+            base_url=private_url,
+        )
+        self.assertEqual(on_resp.status_code, 200)
+        self.assertEqual(
+            restored_client.get("/classement_live", base_url=public_url).status_code,
+            200,
+        )
+        dash_restored_html = restored_client.get("/dashboard", base_url=private_url).get_data(as_text=True)
+        restored_nav_match = re.search(r'<nav class="navigation">(.*?)</nav>', dash_restored_html, re.DOTALL)
+        self.assertIsNotNone(restored_nav_match)
+        self.assertRegex(
+            restored_nav_match.group(1),
+            r'(?<![a-zA-Z-])href="/classement_live"',
+        )
+        persisted_after = json.loads(state_file.read_text(encoding="utf-8"))
+        self.assertEqual(persisted_after, {"disabled": []})
+
+    def test_hot_toggle_rejects_core_and_env_disabled_modules(self) -> None:
+        flask_app = chronolive_app.create_app(
+            disabled_modules={"classement_live"},
+            state_file=None,
+        )
+        client = flask_app.test_client()
+        private_url = f"http://127.0.0.1:{PORT_PRIVE}"
+
+        for core_name in ("chronometrage", "controle"):
+            resp = client.post(
+                f"/controle/toggle/{core_name}",
+                json={"enabled": False},
+                base_url=private_url,
+            )
+            self.assertEqual(resp.status_code, 400)
+            self.assertFalse(resp.get_json()["ok"])
+
+        env_resp = client.post(
+            "/controle/toggle/classement_live",
+            json={"enabled": True},
+            base_url=private_url,
+        )
+        self.assertEqual(env_resp.status_code, 400)
+        self.assertIn("CHRONOLIVE_DISABLED_MODULES", env_resp.get_json()["error"])
+
+    def test_control_board_planned_auto_slot_updates_when_auto_module_loaded(self) -> None:
+        private_url = f"http://127.0.0.1:{PORT_PRIVE}"
+
+        app_default = chronolive_app.create_app(disabled_modules=(), state_file=None)
+        default_data = app_default.test_client().get("/controle/data", base_url=private_url).get_json()
+        planned_names = [s["name"] for s in default_data["snapshot"]["planned_slots"]]
+        self.assertIn("chronometrage_auto", planned_names)
+
+        auto_mod_name = "_test_auto_slot_module"
+        auto_bp = Blueprint("chronometrage_auto_slot", __name__)
+
+        @auto_bp.route("/chrono_auto_slot")
+        def auto_slot_view():
+            return "OK", 200
+
+        auto_module = types.ModuleType(auto_mod_name)
+        auto_module.MODULE_SPEC = ModuleSpec(
+            name="chronometrage_auto",
+            blueprint=auto_bp,
+            required=False,
+            nav_label="Chrono Auto",
+            nav_endpoint="chronometrage_auto_slot.auto_slot_view",
+            capabilities=frozenset({"auto_timing"}),
+        )
+        sys.modules[auto_mod_name] = auto_module
+        self.addCleanup(sys.modules.pop, auto_mod_name, None)
+
+        app_with_auto = chronolive_app.create_app(
+            disabled_modules=(),
+            extra_optional_paths=(auto_mod_name,),
+            state_file=None,
+        )
+        auto_data = app_with_auto.test_client().get("/controle/data", base_url=private_url).get_json()
+        self.assertEqual(auto_data["snapshot"]["planned_slots"], [])
+        optional_names = [m["name"] for m in auto_data["snapshot"]["optional_modules"]]
+        self.assertIn("chronometrage_auto", optional_names)
+
+    def test_standby_private_module_stays_403_on_public_port(self) -> None:
+        self._init_temp_race_db(with_ready_rider=False)
+        flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
+        client = flask_app.test_client()
+        private_url = f"http://127.0.0.1:{PORT_PRIVE}"
+        public_url = f"http://127.0.0.1:{PORT_PUBLIC}"
+
+        toggle_resp = client.post(
+            "/controle/toggle/debug_database",
+            json={"enabled": False},
+            base_url=private_url,
+        )
+        self.assertEqual(toggle_resp.status_code, 200)
+
+        # Public port still rejects private standby modules with 403.
+        self.assertEqual(
+            client.get("/debug/database/", base_url=public_url).status_code,
+            403,
+        )
+
+        # Private port shows friendly operator 503 page linking to Gestionnaire de modules.
+        priv_resp = client.get("/debug/database/", base_url=private_url)
+        self.assertEqual(priv_resp.status_code, 503)
+        priv_html = priv_resp.get_data(as_text=True)
+        self.assertIn("Debug Database est désactivé", priv_html)
+        self.assertIn("Gestionnaire de modules", priv_html)
+        self.assertIn("/controle", priv_html)
+
+    def test_debug_database_renders_with_current_schema(self) -> None:
+        self._init_temp_race_db(with_ready_rider=True)
+        session = database.Session()
+        try:
+            session.add(
+                Arrivee(
+                    timestamp=datetime(2026, 9, 29, 9, 12, 34),
+                    dossard_coureur=42,
+                )
+            )
+            session.commit()
+        finally:
+            session.close()
+
+        flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
+        client = flask_app.test_client()
+        private_url = f"http://127.0.0.1:{PORT_PRIVE}"
+
+        resp = client.get("/debug/database/", base_url=private_url)
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn("Test Modular Race", html)
+        self.assertIn("DUPONT", html)
+        self.assertIn("09:01:00", html)
+        self.assertIn("2026-09-29 09:12:34", html)
+        self.assertNotIn("1900-01-01", html)
 
 
 if __name__ == "__main__":
