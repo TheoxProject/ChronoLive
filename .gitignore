@@ -184,3 +184,17 @@ cython_debug/
 #  refer to https://docs.cursor.com/context/ignore-files
 .cursorignore
 .cursorindexingignore
+
+# ChronoLive — modèles IA / YOLO / OpenVINO (non versionnés)
+*.pt
+*.onnx
+*_openvino_model/
+detection/models/
+
+# ChronoLive — fichiers locaux / diagnostics
+kernel.errors.txt
+database_save/
+
+# OS
+.DS_Store
+Thumbs.db

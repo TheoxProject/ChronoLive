@@ -2,6 +2,7 @@
 # CONFIGURATION CHRONOLIVE
 # ============================================================
 
+import os
 from pathlib import Path
 
 
@@ -11,7 +12,6 @@ from pathlib import Path
 
 PORT_PUBLIC = 5000
 PORT_PRIVE = 5001
-PORT_CAMERA = 5002  # SERVEUR CAMÉRA / DÉTECTION AUTO
 
 
 
@@ -109,20 +109,7 @@ CATEGORIES_FFC = [
 # URL PUBLIQUE
 # ------------------------------------------------------------
 
-URL_CLASSEMENT_PUBLIC = (
-    "https://theoxzenbook.tail7f7f8c.ts.net/"
-    "classement_live"
+URL_CLASSEMENT_PUBLIC = os.getenv(
+    "CHRONOLIVE_PUBLIC_URL",
+    f"http://127.0.0.1:{PORT_PUBLIC}/classement_live",
 )
-
-
-
-
-# ------------------------------------------------------------
-# DETECTION COUREUR
-# ------------------------------------------------------------
-
-YOLO_MODELE_DETECTION = "yolo26s.pt"
-
-YOLO_DETECTION_IMGSZ = 640
-
-YOLO_DETECTION_CONF = 0.4

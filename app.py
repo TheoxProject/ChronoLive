@@ -33,12 +33,11 @@ from flask import (
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
-from werkzeug.serving import make_server, WSGIRequestHandler
+from werkzeug.serving import make_server
 
 from config import (
     PORT_PRIVE,
     PORT_PUBLIC,
-    PORT_CAMERA,
     URL_CLASSEMENT_PUBLIC,
     TYPES_COURSE,
     TYPE_GRIMPEE,
@@ -61,7 +60,6 @@ from modules.chronometrage import chronometrage_bp
 from modules.classement_live import classement_live_bp
 from modules.resultats import resultats_bp
 from modules.dashboard import dashboard_bp
-from modules.detection_coureur import detection_coureur_bp
 
 from debug.database import debug_database_bp
 
@@ -85,7 +83,6 @@ app.register_blueprint(classement_live_bp)
 app.register_blueprint(resultats_bp)
 app.register_blueprint(dashboard_bp)
 app.register_blueprint(debug_database_bp)
-app.register_blueprint(detection_coureur_bp)
 
 # ------------------------------------------------------------
 # FILTRE TERMINAL DASHBOARD
@@ -128,30 +125,6 @@ logging.getLogger(
     FiltreDashboard()
 )
 
-# Filtre certaine requêtes 
-class ChronoLiveRequestHandler(WSGIRequestHandler):
-
-    def log_request(self, code="-", size="-"):
-
-        if (
-            self.command == "POST"
-            and self.path == "/detection_coureur/frame"
-            and str(code).startswith("204")
-        ):
-            return
-
-        if (
-            self.command == "GET"
-            and self.path == "/detection_coureur/status"
-            and str(code).startswith("200")
-        ):
-            return
-
-        super().log_request(
-            code,
-            size
-        )
-
 # ------------------------------------------------------------
 # ROUTES PUBLIQUES
 # ------------------------------------------------------------
@@ -173,11 +146,6 @@ ENDPOINTS_GESTION_COURSES = {
     "creer_course",
     "modifier_course",
     "enregistrer_modification_course",
-}
-
-ENDPOINTS_CAMERA = {
-    "detection_coureur.camera",
-    "detection_coureur.recevoir_frame",
 }
 
 # ------------------------------------------------------------
@@ -223,12 +191,6 @@ def proteger_routes():
     ):
 
         port = 0
-
-    if (
-        port == PORT_CAMERA
-        and endpoint in ENDPOINTS_CAMERA
-    ):
-        return
 
     # --------------------------------------------------------
     # TOUT LE RESTE EST PRIVÉ
@@ -890,7 +852,6 @@ def lancer_serveur(
         port,
         app,
         threaded=True,
-        request_handler=ChronoLiveRequestHandler
     )
 
     serveur.serve_forever()
@@ -920,15 +881,8 @@ if __name__ == "__main__":
         daemon=True,
     )
 
-    serveur_camera = threading.Thread(
-        target=lancer_serveur,
-        args=("127.0.0.1", PORT_CAMERA),
-        daemon=True,
-    )
-
     serveur_prive.start()
     serveur_public.start()
-    serveur_camera.start()
 
     print(
         "============================================================"
