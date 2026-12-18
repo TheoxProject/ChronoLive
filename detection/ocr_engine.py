@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib.util
 from typing import Any
 
 import numpy as np
@@ -9,39 +10,91 @@ import numpy as np
 from config_detection import BIB_OCR_ENGINE, BIB_OCR_GPU
 
 
-class RapidOCREngine:
-    """Fast CPU ONNX OCR engine backed by ``rapidocr_onnxruntime``."""
+def _normalize_rapidocr_output(output: Any) -> list[tuple[Any, str, float]]:
+    """Normalize modern ``RapidOCROutput`` or legacy ``(results, elapsed)`` tuples."""
+    if output is None:
+        return []
 
-    engine_name = "rapidocr"
+    standardized: list[tuple[Any, str, float]] = []
 
-    def __init__(self) -> None:
-        try:
-            from rapidocr_onnxruntime import RapidOCR
-        except ImportError as exc:
-            raise ImportError(
-                "rapidocr_onnxruntime n'est pas installé dans cet environnement Python."
-            ) from exc
-
-        self._engine = RapidOCR()
-
-    def readtext(self, image_rgb: np.ndarray, **_kwargs: Any) -> list[tuple[Any, str, float]]:
-        """Run OCR on an RGB crop and return ``(polygon, text, confidence)`` tuples."""
-        # RapidOCR accepts RGB/BGR numpy arrays; pass BGR-compatible RGB safely.
-        raw_results, _elapsed = self._engine(image_rgb)
-        if not raw_results:
-            return []
-
-        standardized: list[tuple[Any, str, float]] = []
-        for entry in raw_results:
-            if not isinstance(entry, (list, tuple)) or len(entry) < 3:
-                continue
-            box, text, score = entry[0], entry[1], entry[2]
+    # Modern rapidocr (>=2.0): RapidOCROutput with .boxes, .txts, .scores
+    if hasattr(output, "txts") and hasattr(output, "scores"):
+        txts = output.txts or ()
+        scores = output.scores or ()
+        raw_boxes = getattr(output, "boxes", None)
+        boxes = raw_boxes if raw_boxes is not None else [None] * len(txts)
+        for box, text, score in zip(boxes, txts, scores):
             try:
                 confidence = float(score)
             except (TypeError, ValueError):
                 continue
             standardized.append((box, str(text), confidence))
         return standardized
+
+    # Legacy rapidocr_onnxruntime: (raw_results, elapsed) tuple
+    raw_results = output[0] if isinstance(output, tuple) and len(output) == 2 else output
+    if not raw_results:
+        return []
+
+    for entry in raw_results:
+        if not isinstance(entry, (list, tuple)) or len(entry) < 3:
+            continue
+        box, text, score = entry[0], entry[1], entry[2]
+        try:
+            confidence = float(score)
+        except (TypeError, ValueError):
+            continue
+        standardized.append((box, str(text), confidence))
+    return standardized
+
+
+class RapidOCREngine:
+    """Fast CPU OCR engine supporting modern ``rapidocr`` and legacy ``rapidocr_onnxruntime``."""
+
+    engine_name = "rapidocr"
+
+    def __init__(self) -> None:
+        self._engine = self._build_engine()
+
+    @staticmethod
+    def _build_engine() -> Any:
+        try:
+            from rapidocr import RapidOCR
+        except ImportError:
+            RapidOCR = None  # type: ignore[assignment]
+
+        if RapidOCR is not None:
+            has_onnx = importlib.util.find_spec("onnxruntime") is not None
+            has_openvino = importlib.util.find_spec("openvino") is not None
+            if not has_onnx and has_openvino:
+                try:
+                    from rapidocr import EngineType
+
+                    return RapidOCR(
+                        params={
+                            "Det.engine_type": EngineType.OPENVINO,
+                            "Cls.engine_type": EngineType.OPENVINO,
+                            "Rec.engine_type": EngineType.OPENVINO,
+                        }
+                    )
+                except Exception:
+                    pass
+            return RapidOCR()
+
+        try:
+            from rapidocr_onnxruntime import RapidOCR as LegacyRapidOCR
+        except ImportError as exc:
+            raise ImportError(
+                "rapidocr n'est pas installé dans cet environnement Python "
+                "(installez 'rapidocr' et 'onnxruntime')."
+            ) from exc
+
+        return LegacyRapidOCR()
+
+    def readtext(self, image_rgb: np.ndarray, **_kwargs: Any) -> list[tuple[Any, str, float]]:
+        """Run OCR on an RGB crop and return ``(polygon, text, confidence)`` tuples."""
+        output = self._engine(image_rgb)
+        return _normalize_rapidocr_output(output)
 
 
 class EasyOCREngine:

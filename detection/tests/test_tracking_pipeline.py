@@ -11,7 +11,7 @@ from apercu_pc import LatestDisplaySlot
 from async_ocr import AsyncBibOCRWorker, BibOCRJob
 from buffer_frames import FrameBuffer, FramePacket
 from detection_coureur import BibTrackHistory, DetectionApplication
-from ocr_engine import create_ocr_engine
+from ocr_engine import _normalize_rapidocr_output, create_ocr_engine
 from traitement_images import (
     BibObservation,
     associate_riders_and_bicycles,
@@ -325,3 +325,26 @@ def test_create_ocr_engine_rejects_invalid_preference():
         assert False, "Expected ValueError"
     except ValueError:
         pass
+
+
+def test_normalize_rapidocr_output_supports_modern_and_legacy_shapes():
+    box = [[0, 0], [40, 0], [40, 20], [0, 20]]
+    modern = SimpleNamespace(
+        boxes=np.asarray([box, box]),
+        txts=("142", "99"),
+        scores=(0.95, 0.82),
+    )
+    normalized = _normalize_rapidocr_output(modern)
+    assert len(normalized) == 2
+    assert np.array_equal(normalized[0][0], box)
+    assert normalized[0][1:] == ("142", 0.95)
+    assert np.array_equal(normalized[1][0], box)
+    assert normalized[1][1:] == ("99", 0.82)
+
+    empty_modern = SimpleNamespace(boxes=None, txts=None, scores=None)
+    assert _normalize_rapidocr_output(empty_modern) == []
+
+    legacy = ([[box, "42", 0.91]], [0.01])
+    assert _normalize_rapidocr_output(legacy) == [(box, "42", 0.91)]
+    assert _normalize_rapidocr_output((None, None)) == []
+
