@@ -17,35 +17,32 @@ ChronoLive a été développé comme projet bénévole pour un club cycliste afi
 
 ## Architecture
 
-```text
-ChronoLive/
-├── app.py                   # Point d'entrée Flask (port privé 5001 + port public 5000)
-├── config.py                # Configuration générale (ports, statuts, catégories, URL publique)
-├── database.py              # Gestion des bases SQLite (1 fichier .db par course)
-├── models.py                # Modèles SQLAlchemy (Course, Coureur, Arrivee)
-├── requirements.txt         # Dépendances Python de l'application web
-├── AGENTS.md                # Conventions de développement pour agents IA
-│
-├── modules/                 # Blueprints Flask (inscription, chronometrage, classement_live, resultats, dashboard)
-├── templates/               # Templates HTML Jinja2
-├── exports/                 # Exportateurs PDF, PNG, Excel et CSV
-├── utils/                   # Utilitaires de calcul et formatage des temps
-├── debug/                   # Interface locale d'inspection de base de données
-├── courses/                 # Bases SQLite locales (non versionnées)
-│
-└── detection/               # Module autonome de détection vidéo et lecture de dossards
-    ├── detection_coureur.py # Orchestration YOLO/OpenVINO + tracking + EasyOCR
-    ├── camera_receiver.py   # Serveur WebSocket (protocole Camera2)
-    ├── buffer_frames.py     # Pré-buffer circulaire et gestion mémoire des bursts
-    ├── traitement_images.py # Extraction ROI torse, OCR et annotations
-    ├── apercu_pc.py         # Interface Tkinter (flux brut / annoté + métriques)
-    ├── config_detection.py  # Paramètres configurables via variables d'environnement
-    ├── test_easyocr_frame.py  # Outil ponctuel de test OCR sur une image
-    ├── test_easyocr_camera.py # Outil de test OCR en direct sur le flux caméra
-    ├── models/              # Modèles YOLO / OpenVINO locaux (non versionnés)
-    ├── tests/               # Tests unitaires pytest (avec modèles simulés)
-    ├── requirements.txt     # Dépendances spécifiques à la détection
-    └── README.md            # Documentation détaillée du module de détection
+```mermaid
+flowchart TD
+    CL["ChronoLive"]
+
+    CL --> CFG["Configuration"]
+    CL --> CHR["Chronométrage"]
+    CL --> DIF["Diffusion"]
+
+    CFG --> C1["CLM · Grimpée · Critérium"]
+    C1 --> DB[("SQLite · 1 base / course")]
+
+    CHR --> MAN["Manuel"]
+    CHR --> AUTO["Automatique"]
+    AUTO -.-> DET["detection/ · Caméra Android"]
+    DET --> AI["YOLO / OpenVINO + EasyOCR"]
+
+    DIF --> LIVE["Classement live · Port 5000"]
+    DIF --> EXP["Exports · PDF · PNG · Excel · CSV"]
+
+    classDef primary fill:#1f6feb,stroke:#1f6feb,color:#ffffff
+    classDef ai fill:#8957e5,stroke:#8957e5,color:#ffffff
+    classDef live fill:#238636,stroke:#238636,color:#ffffff
+
+    class CL primary
+    class AI ai
+    class LIVE live
 ```
 
 ## Installation
