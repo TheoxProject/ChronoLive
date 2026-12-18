@@ -364,6 +364,27 @@ class ModuleRegistry:
             ]
         return sorted(items, key=lambda spec: (spec.nav_order, spec.name))
 
+    def get_dashboard_nav_items(self) -> list[dict[str, Any]]:
+        """Return loaded modules (active and standby) with navigation state for the dashboard."""
+        with self._lock:
+            items = [
+                spec
+                for spec in self._loaded.values()
+                if spec.nav_label and spec.nav_endpoint
+            ]
+            standby_copy = set(self._standby)
+
+        sorted_items = sorted(items, key=lambda spec: (spec.nav_order, spec.name))
+        return [
+            {
+                "name": spec.name,
+                "nav_label": spec.nav_label,
+                "nav_endpoint": spec.nav_endpoint,
+                "enabled": spec.name not in standby_copy,
+            }
+            for spec in sorted_items
+        ]
+
     def get_public_endpoints(self) -> set[str]:
         """Return the union of all ``public_endpoints`` declared by active loaded modules."""
         endpoints: set[str] = set()

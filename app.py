@@ -231,6 +231,7 @@ def create_app(
         """Expose active module navigation and capabilities to Jinja templates."""
         return {
             "nav_modules": registry.get_nav_items(),
+            "dashboard_nav_modules": registry.get_dashboard_nav_items(),
             "module_enabled": registry.is_enabled,
             "has_capability": registry.has_capability,
             "module_summary": registry.get_summary(),

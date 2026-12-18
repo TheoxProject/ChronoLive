@@ -261,6 +261,48 @@
     }
 
 
+    .navigation-button.disabled {
+        background: #e5e7eb;
+
+        border-color: #d1d5db;
+
+        color: #6b7280;
+
+        cursor: not-allowed;
+
+        box-shadow: none;
+
+        gap: 8px;
+    }
+
+
+    .navigation-button.disabled:hover {
+        background: #e5e7eb;
+
+        border-color: #d1d5db;
+    }
+
+
+    .navigation-button.disabled:active {
+        transform: none;
+    }
+
+
+    .nav-disabled-tag {
+        font-size: 11px;
+
+        font-weight: 700;
+
+        padding: 2px 7px;
+
+        border-radius: 999px;
+
+        background: #d1d5db;
+
+        color: #4b5563;
+    }
+
+
     /* ==========================================
        STATISTIQUES
     ========================================== */
@@ -968,14 +1010,25 @@
 
 <nav class="navigation">
 
-    {% for mod in nav_modules %}
+    {% for mod in dashboard_nav_modules %}
     <a
-        class="navigation-button primary"
+        class="navigation-button {{ 'primary' if mod.enabled else 'disabled' }}"
+        data-module-name="{{ mod.name }}"
+        data-href="{{ url_for(mod.nav_endpoint) }}"
+        {% if mod.enabled %}
         href="{{ url_for(mod.nav_endpoint) }}"
         target="_blank"
         rel="noopener noreferrer"
+        {% else %}
+        aria-disabled="true"
+        title="Module désactivé — réactivable dans le Gestionnaire de modules"
+        {% endif %}
     >
-        {{ mod.nav_label }}
+        <span class="nav-label">{{ mod.nav_label }}</span>
+        <span
+            class="nav-disabled-tag"
+            {% if mod.enabled %}style="display:none;"{% endif %}
+        >Désactivé</span>
     </a>
     {% endfor %}
 
@@ -2050,6 +2103,55 @@ function mettreAJourDashboard(
         "Opérationnelle",
         "Erreur"
     );
+
+
+    /* ------------------------------------------
+       NAVIGATION MODULES (SYNC EN DIRECT)
+    ------------------------------------------ */
+
+    const standbyModules = new Set(
+        (systeme && systeme.modules && systeme.modules.standby)
+            ? systeme.modules.standby
+            : []
+    );
+
+    document
+        .querySelectorAll(".navigation-button[data-module-name]")
+        .forEach((btn) => {
+            const modName = btn.dataset.moduleName;
+            const modHref = btn.dataset.href;
+            const tag = btn.querySelector(".nav-disabled-tag");
+            const isStandby = standbyModules.has(modName);
+
+            if (isStandby) {
+                btn.classList.remove("primary");
+                btn.classList.add("disabled");
+                btn.removeAttribute("href");
+                btn.removeAttribute("target");
+                btn.removeAttribute("rel");
+                btn.setAttribute("aria-disabled", "true");
+                btn.setAttribute(
+                    "title",
+                    "Module désactivé — réactivable dans le Gestionnaire de modules"
+                );
+                if (tag) {
+                    tag.style.display = "inline-block";
+                }
+            } else {
+                btn.classList.remove("disabled");
+                btn.classList.add("primary");
+                if (modHref) {
+                    btn.setAttribute("href", modHref);
+                    btn.setAttribute("target", "_blank");
+                    btn.setAttribute("rel", "noopener noreferrer");
+                }
+                btn.removeAttribute("aria-disabled");
+                btn.removeAttribute("title");
+                if (tag) {
+                    tag.style.display = "none";
+                }
+            }
+        });
 
 
     /* ------------------------------------------

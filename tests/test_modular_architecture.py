@@ -9,7 +9,7 @@ import sys
 import tempfile
 import types
 import unittest
-from datetime import date, time
+from datetime import date, datetime, time
 from pathlib import Path
 
 from flask import Blueprint
@@ -18,7 +18,7 @@ import app as chronolive_app
 import database
 from config import PORT_PRIVE, PORT_PUBLIC, STATUT_PRET, TYPE_CLM
 from core import ModuleSpec
-from models import Base, Coureur, Course
+from models import Arrivee, Base, Coureur, Course
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
@@ -436,13 +436,17 @@ class ModularArchitectureTestCase(unittest.TestCase):
         event_bus.emit("ranking_updated")
         self.assertEqual(ranking_calls, 1)
 
-        # Dashboard nav drops Classement live and does not show Gestionnaire de modules;
-        # Surveillance du système panel displays the Gestionnaire de modules button instead.
+        # Dashboard nav keeps Classement live visible but grayed out (disabled);
+        # Gestionnaire de modules remains absent from nav and placed in Surveillance du système.
         dash_html = client.get("/dashboard", base_url=private_url).get_data(as_text=True)
         nav_match = re.search(r'<nav class="navigation">(.*?)</nav>', dash_html, re.DOTALL)
         self.assertIsNotNone(nav_match)
-        self.assertNotIn("Classement live", nav_match.group(1))
-        self.assertNotIn("Gestionnaire de modules", nav_match.group(1))
+        nav_html = nav_match.group(1)
+        self.assertIn("Classement live", nav_html)
+        self.assertIn("navigation-button disabled", nav_html)
+        self.assertIn('aria-disabled="true"', nav_html)
+        self.assertNotRegex(nav_html, r'(?<![a-zA-Z-])href="/classement_live"')
+        self.assertNotIn('data-module-name="controle"', nav_html)
         self.assertIn('class="system-module-button"', dash_html)
         self.assertIn("Gestionnaire de modules", dash_html)
 
@@ -474,6 +478,13 @@ class ModularArchitectureTestCase(unittest.TestCase):
         self.assertEqual(
             restored_client.get("/classement_live", base_url=public_url).status_code,
             200,
+        )
+        dash_restored_html = restored_client.get("/dashboard", base_url=private_url).get_data(as_text=True)
+        restored_nav_match = re.search(r'<nav class="navigation">(.*?)</nav>', dash_restored_html, re.DOTALL)
+        self.assertIsNotNone(restored_nav_match)
+        self.assertRegex(
+            restored_nav_match.group(1),
+            r'(?<![a-zA-Z-])href="/classement_live"',
         )
         persisted_after = json.loads(state_file.read_text(encoding="utf-8"))
         self.assertEqual(persisted_after, {"disabled": []})
@@ -567,6 +578,33 @@ class ModularArchitectureTestCase(unittest.TestCase):
         self.assertIn("Debug Database est désactivé", priv_html)
         self.assertIn("Gestionnaire de modules", priv_html)
         self.assertIn("/controle", priv_html)
+
+    def test_debug_database_renders_with_current_schema(self) -> None:
+        self._init_temp_race_db(with_ready_rider=True)
+        session = database.Session()
+        try:
+            session.add(
+                Arrivee(
+                    timestamp=datetime(2026, 9, 29, 9, 12, 34),
+                    dossard_coureur=42,
+                )
+            )
+            session.commit()
+        finally:
+            session.close()
+
+        flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
+        client = flask_app.test_client()
+        private_url = f"http://127.0.0.1:{PORT_PRIVE}"
+
+        resp = client.get("/debug/database/", base_url=private_url)
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn("Test Modular Race", html)
+        self.assertIn("DUPONT", html)
+        self.assertIn("09:01:00", html)
+        self.assertIn("2026-09-29 09:12:34", html)
+        self.assertNotIn("1900-01-01", html)
 
 
 if __name__ == "__main__":
