@@ -30,6 +30,7 @@ from flask import (
 )
 
 from config import CATEGORIES, CATEGORIES_FFC
+from core import ModuleSpec
 from database import Session
 from models import Course, Coureur
 from utils.temps import formater_temps
@@ -455,3 +456,13 @@ def generer_export(
     raise ValueError(
         "Format d'export inconnu."
     )
+
+
+MODULE_SPEC = ModuleSpec(
+    name="resultats",
+    blueprint=resultats_bp,
+    required=True,
+    nav_label="Résultats / exports",
+    nav_endpoint="resultats.page_resultats",
+    nav_order=40,
+)

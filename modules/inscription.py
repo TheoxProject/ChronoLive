@@ -45,6 +45,8 @@ from models import (
     Coureur,
 )
 
+from core import ModuleSpec
+
 
 # ------------------------------------------------------------
 # BLUEPRINT
@@ -711,4 +713,14 @@ def supprimer_coureur(
             "inscription.inscription"
         )
     )
+
+
+MODULE_SPEC = ModuleSpec(
+    name="inscription",
+    blueprint=inscription_bp,
+    required=True,
+    nav_label="Inscriptions",
+    nav_endpoint="inscription.inscription",
+    nav_order=10,
+)
 

@@ -28,6 +28,7 @@ from flask import (
 )
 
 from config import CATEGORIES, CATEGORIES_FFC, STATUT_ARRIVE
+from core import ModuleSpec
 from database import Session
 from models import Course, Coureur
 from utils.temps import formater_temps
@@ -209,3 +210,36 @@ def classement_live_stream():
             "X-Accel-Buffering": "no",
         },
     )
+
+
+def _handle_ranking_updated(**_payload):
+    """Refresh connected SSE clients when race results change."""
+    notifier_classement()
+
+
+def _register_live_ranking(app, event_bus):
+    """Subscribe live ranking updates to the core event bus."""
+    event_bus.subscribe("ranking_updated", _handle_ranking_updated)
+
+
+def _get_live_ranking_status():
+    """Return runtime SSE metrics for the dashboard."""
+    with sse_lock:
+        return {"sse_clients": len(sse_clients)}
+
+
+MODULE_SPEC = ModuleSpec(
+    name="classement_live",
+    blueprint=classement_live_bp,
+    required=False,
+    nav_label="Classement live",
+    nav_endpoint="classement_live.classement_live",
+    nav_order=30,
+    public_endpoints=frozenset({
+        "classement_live.classement_live",
+        "classement_live.classement_live_stream",
+    }),
+    capabilities=frozenset({"live_ranking"}),
+    on_register=_register_live_ranking,
+    get_status=_get_live_ranking_status,
+)

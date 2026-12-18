@@ -35,7 +35,10 @@ from sqlalchemy.orm import sessionmaker
 
 from werkzeug.serving import make_server
 
+from collections.abc import Iterable
+
 from config import (
+    DISABLED_MODULES,
     PORT_PRIVE,
     PORT_PUBLIC,
     URL_CLASSEMENT_PUBLIC,
@@ -43,6 +46,8 @@ from config import (
     TYPE_GRIMPEE,
     TYPE_CRITERIUM,
 )
+
+from core import EventBus, ModuleRegistry, bind_app_core
 
 from database import (
     Session,
@@ -55,34 +60,6 @@ from database import (
 
 from models import Course, Coureur
 
-from modules.inscription import inscription_bp
-from modules.chronometrage import chronometrage_bp
-from modules.classement_live import classement_live_bp
-from modules.resultats import resultats_bp
-from modules.dashboard import dashboard_bp
-
-from debug.database import debug_database_bp
-
-
-# ------------------------------------------------------------
-# APPLICATION FLASK
-# ------------------------------------------------------------
-
-app = Flask(__name__)
-
-
-# ------------------------------------------------------------
-# ENREGISTREMENT DES MODULES
-# ------------------------------------------------------------
-
-
-
-app.register_blueprint(inscription_bp)
-app.register_blueprint(chronometrage_bp)
-app.register_blueprint(classement_live_bp)
-app.register_blueprint(resultats_bp)
-app.register_blueprint(dashboard_bp)
-app.register_blueprint(debug_database_bp)
 
 # ------------------------------------------------------------
 # FILTRE TERMINAL DASHBOARD
@@ -119,20 +96,9 @@ class FiltreDashboard(logging.Filter):
         return True
 
 
-logging.getLogger(
-    "werkzeug"
-).addFilter(
-    FiltreDashboard()
-)
-
-# ------------------------------------------------------------
-# ROUTES PUBLIQUES
-# ------------------------------------------------------------
-
-ENDPOINTS_PUBLICS = {
-    "classement_live.classement_live",
-    "classement_live.classement_live_stream",
-}
+werkzeug_logger = logging.getLogger("werkzeug")
+if not any(isinstance(f, FiltreDashboard) for f in werkzeug_logger.filters):
+    werkzeug_logger.addFilter(FiltreDashboard())
 
 
 # ------------------------------------------------------------
@@ -147,94 +113,6 @@ ENDPOINTS_GESTION_COURSES = {
     "modifier_course",
     "enregistrer_modification_course",
 }
-
-# ------------------------------------------------------------
-# PROTECTION DES ROUTES
-# ------------------------------------------------------------
-
-@app.before_request
-def proteger_routes():
-
-    endpoint = request.endpoint
-
-    # --------------------------------------------------------
-    # ROUTES PUBLIQUES
-    # --------------------------------------------------------
-
-    if endpoint in ENDPOINTS_PUBLICS:
-
-        if not base_est_initialisee():
-
-            return (
-                "Aucune course n'est actuellement chargée.",
-                503,
-            )
-
-        return
-
-    # --------------------------------------------------------
-    # PORT UTILISÉ
-    # --------------------------------------------------------
-
-    try:
-
-        port = int(
-            request.environ.get(
-                "SERVER_PORT",
-                0
-            )
-        )
-
-    except (
-        TypeError,
-        ValueError
-    ):
-
-        port = 0
-
-    # --------------------------------------------------------
-    # TOUT LE RESTE EST PRIVÉ
-    # --------------------------------------------------------
-
-    if port != PORT_PRIVE:
-
-        return (
-            "Accès interdit.<br><br>"
-            "Cette page est réservée au PC de course.",
-            403,
-        )
-
-    # --------------------------------------------------------
-    # UNE DB EST DÉJÀ CHARGÉE
-    # --------------------------------------------------------
-    # Aucun changement de course pendant l'exécution.
-    # Pour changer de course :
-    # fermer ChronoLive puis le relancer.
-    # --------------------------------------------------------
-
-    if base_est_initialisee():
-
-        if endpoint in ENDPOINTS_GESTION_COURSES:
-
-            return redirect(
-                url_for(
-                    "dashboard.dashboard"
-                )
-            )
-
-        return
-
-    # --------------------------------------------------------
-    # AUCUNE DB N'EST CHARGÉE
-    # --------------------------------------------------------
-
-    if endpoint not in ENDPOINTS_GESTION_COURSES:
-
-        return redirect(
-            url_for(
-                "accueil"
-            )
-        )
 
 
 # ------------------------------------------------------------
@@ -258,234 +136,324 @@ def trouver_course(
 
 
 # ------------------------------------------------------------
-# PAGE D'ACCUEIL
+# FACTORY APPLICATION FLASK
 # ------------------------------------------------------------
 
-@app.route("/")
-def accueil():
+def create_app(
+    disabled_modules: Iterable[str] | None = None,
+    extra_optional_paths: Iterable[str] = (),
+) -> Flask:
+    """Create and configure a ChronoLive Flask application instance."""
 
-    if base_est_initialisee():
+    flask_app = Flask(__name__)
+    event_bus = EventBus()
+    registry = ModuleRegistry(event_bus)
+    bind_app_core(flask_app, registry, event_bus)
 
-        return redirect(
-            url_for(
-                "dashboard.dashboard"
-            )
-        )
-
-    courses = lister_courses()
-
-    return render_template(
-        "courses.html",
-        courses=courses,
+    resolved_disabled = (
+        DISABLED_MODULES if disabled_modules is None else disabled_modules
+    )
+    registry.load_all(
+        flask_app,
+        disabled_modules=resolved_disabled,
+        extra_optional_paths=extra_optional_paths,
     )
 
+    public_endpoints = registry.get_public_endpoints()
 
-# ------------------------------------------------------------
-# CHARGER UNE COURSE
-# ------------------------------------------------------------
+    @flask_app.context_processor
+    def inject_module_context():
+        """Expose active module navigation and capabilities to Jinja templates."""
+        return {
+            "nav_modules": registry.get_nav_items(),
+            "module_enabled": registry.is_enabled,
+            "has_capability": registry.has_capability,
+            "module_summary": registry.get_summary(),
+        }
 
-@app.route(
-    "/charger_course/<path:nom_fichier>"
-)
-def charger_course(
-    nom_fichier
-):
+    @flask_app.before_request
+    def proteger_routes():
 
-    if base_est_initialisee():
+        endpoint = request.endpoint
 
-        return redirect(
-            url_for(
-                "dashboard.dashboard"
-            )
-        )
+        # ----------------------------------------------------
+        # ROUTES PUBLIQUES
+        # ----------------------------------------------------
 
-    course = trouver_course(
-        nom_fichier
-    )
+        if endpoint in public_endpoints:
 
-    if course is None:
+            if not base_est_initialisee():
 
-        return (
-            "Course introuvable.",
-            404,
-        )
+                return (
+                    "Aucune course n'est actuellement chargée.",
+                    503,
+                )
 
-    initialiser_base(
-        course["fichier"]
-    )
+            return
 
-    return redirect(
-        url_for(
-            "dashboard.dashboard"
-        )
-    )
-
-
-# ------------------------------------------------------------
-# NOUVELLE COURSE - FORMULAIRE
-# ------------------------------------------------------------
-
-@app.route(
-    "/nouvelle_course"
-)
-def nouvelle_course():
-
-    if base_est_initialisee():
-
-        return redirect(
-            url_for(
-                "dashboard.dashboard"
-            )
-        )
-
-    return render_template(
-        "nouvelle_course.html",
-        types_course=TYPES_COURSE,
-    )
-
-
-# ------------------------------------------------------------
-# NOUVELLE COURSE - CREATION
-# ------------------------------------------------------------
-
-@app.route(
-    "/nouvelle_course",
-    methods=["POST"]
-)
-def creer_course():
-
-    if base_est_initialisee():
-
-        return redirect(
-            url_for(
-                "dashboard.dashboard"
-            )
-        )
-
-    nom = request.form.get(
-        "nom",
-        ""
-    ).strip()
-
-    lieu = request.form.get(
-        "lieu",
-        ""
-    ).strip()
-
-    date_str = request.form.get(
-        "date",
-        ""
-    ).strip()
-
-    type_course = request.form.get(
-        "type_course",
-        ""
-    ).strip()
-
-    heure_depart_str = request.form.get(
-        "heure_depart",
-        ""
-    ).strip()
-
-    # --------------------------------------------------------
-    # VALIDATION
-    # --------------------------------------------------------
-
-    if not nom:
-
-        return (
-            "Le nom de la course est obligatoire.",
-            400,
-        )
-
-    if not date_str:
-
-        return (
-            "La date de la course est obligatoire.",
-            400,
-        )
-
-    if type_course not in TYPES_COURSE:
-
-        return (
-            "Type de course invalide.",
-            400,
-        )
-
-    try:
-
-        date_course = datetime.strptime(
-            date_str,
-            "%Y-%m-%d"
-        ).date()
-
-    except ValueError:
-
-        return (
-            "Date invalide.",
-            400,
-        )
-
-    heure_depart = None
-
-    if heure_depart_str:
+        # ----------------------------------------------------
+        # PORT UTILISÉ
+        # ----------------------------------------------------
 
         try:
 
-            heure_depart = datetime.strptime(
-                heure_depart_str,
-                "%H:%M"
-            ).time()
+            port = int(
+                request.environ.get(
+                    "SERVER_PORT",
+                    0
+                )
+            )
+
+        except (
+            TypeError,
+            ValueError
+        ):
+
+            port = 0
+
+        # ----------------------------------------------------
+        # TOUT LE RESTE EST PRIVÉ
+        # ----------------------------------------------------
+
+        if port != PORT_PRIVE:
+
+            return (
+                "Accès interdit.<br><br>"
+                "Cette page est réservée au PC de course.",
+                403,
+            )
+
+        # ----------------------------------------------------
+        # UNE DB EST DÉJÀ CHARGÉE
+        # ----------------------------------------------------
+
+        if base_est_initialisee():
+
+            if endpoint in ENDPOINTS_GESTION_COURSES:
+
+                return redirect(
+                    url_for(
+                        "dashboard.dashboard"
+                    )
+                )
+
+            return
+
+        # ----------------------------------------------------
+        # AUCUNE DB N'EST CHARGÉE
+        # ----------------------------------------------------
+
+        if endpoint not in ENDPOINTS_GESTION_COURSES:
+
+            return redirect(
+                url_for(
+                    "accueil"
+                )
+            )
+
+    # --------------------------------------------------------
+    # PAGE D'ACCUEIL
+    # --------------------------------------------------------
+
+    @flask_app.route("/")
+    def accueil():
+
+        if base_est_initialisee():
+
+            return redirect(
+                url_for(
+                    "dashboard.dashboard"
+                )
+            )
+
+        courses = lister_courses()
+
+        return render_template(
+            "courses.html",
+            courses=courses,
+        )
+
+    # --------------------------------------------------------
+    # CHARGER UNE COURSE
+    # --------------------------------------------------------
+
+    @flask_app.route(
+        "/charger_course/<path:nom_fichier>"
+    )
+    def charger_course(
+        nom_fichier
+    ):
+
+        if base_est_initialisee():
+
+            return redirect(
+                url_for(
+                    "dashboard.dashboard"
+                )
+            )
+
+        course = trouver_course(
+            nom_fichier
+        )
+
+        if course is None:
+
+            return (
+                "Course introuvable.",
+                404,
+            )
+
+        initialiser_base(
+            course["fichier"]
+        )
+
+        return redirect(
+            url_for(
+                "dashboard.dashboard"
+            )
+        )
+
+    # --------------------------------------------------------
+    # NOUVELLE COURSE - FORMULAIRE
+    # --------------------------------------------------------
+
+    @flask_app.route(
+        "/nouvelle_course"
+    )
+    def nouvelle_course():
+
+        if base_est_initialisee():
+
+            return redirect(
+                url_for(
+                    "dashboard.dashboard"
+                )
+            )
+
+        return render_template(
+            "nouvelle_course.html",
+            types_course=TYPES_COURSE,
+        )
+
+    # --------------------------------------------------------
+    # NOUVELLE COURSE - CREATION
+    # --------------------------------------------------------
+
+    @flask_app.route(
+        "/nouvelle_course",
+        methods=["POST"]
+    )
+    def creer_course():
+
+        if base_est_initialisee():
+
+            return redirect(
+                url_for(
+                    "dashboard.dashboard"
+                )
+            )
+
+        nom = request.form.get(
+            "nom",
+            ""
+        ).strip()
+
+        lieu = request.form.get(
+            "lieu",
+            ""
+        ).strip()
+
+        date_str = request.form.get(
+            "date",
+            ""
+        ).strip()
+
+        type_course = request.form.get(
+            "type_course",
+            ""
+        ).strip()
+
+        heure_depart_str = request.form.get(
+            "heure_depart",
+            ""
+        ).strip()
+
+        # ----------------------------------------------------
+        # VALIDATION
+        # ----------------------------------------------------
+
+        if not nom:
+
+            return (
+                "Le nom de la course est obligatoire.",
+                400,
+            )
+
+        if not date_str:
+
+            return (
+                "La date de la course est obligatoire.",
+                400,
+            )
+
+        if type_course not in TYPES_COURSE:
+
+            return (
+                "Type de course invalide.",
+                400,
+            )
+
+        try:
+
+            date_course = datetime.strptime(
+                date_str,
+                "%Y-%m-%d"
+            ).date()
 
         except ValueError:
 
             return (
-                "Heure de départ invalide.",
+                "Date invalide.",
                 400,
             )
 
-    # --------------------------------------------------------
-    # CREATION DE LA DB
-    # --------------------------------------------------------
+        heure_depart = None
 
-    chemin = creer_base_course(
-        nom=nom,
-        date_course=date_course,
-        lieu=lieu,
-        type_course=type_course,
-        heure_depart=heure_depart,
-    )
+        if heure_depart_str:
 
-    # --------------------------------------------------------
-    # LA NOUVELLE COURSE EST DIRECTEMENT CHARGEE
-    # --------------------------------------------------------
+            try:
 
-    initialiser_base(
-        chemin
-    )
+                heure_depart = datetime.strptime(
+                    heure_depart_str,
+                    "%H:%M"
+                ).time()
 
-    return redirect(
-        url_for(
-            "dashboard.dashboard"
+            except ValueError:
+
+                return (
+                    "Heure de départ invalide.",
+                    400,
+                )
+
+        # ----------------------------------------------------
+        # CREATION DE LA DB
+        # ----------------------------------------------------
+
+        chemin = creer_base_course(
+            nom=nom,
+            date_course=date_course,
+            lieu=lieu,
+            type_course=type_course,
+            heure_depart=heure_depart,
         )
-    )
 
+        # ----------------------------------------------------
+        # LA NOUVELLE COURSE EST DIRECTEMENT CHARGEE
+        # ----------------------------------------------------
 
-# ------------------------------------------------------------
-# MODIFIER UNE COURSE
-# ------------------------------------------------------------
-# Le type de course n'est volontairement PAS modifiable.
-# Il est défini lors de la création et reste inchangé.
-# ------------------------------------------------------------
-
-@app.route(
-    "/modifier_course/<path:nom_fichier>"
-)
-def modifier_course(
-    nom_fichier
-):
-
-    if base_est_initialisee():
+        initialiser_base(
+            chemin
+        )
 
         return redirect(
             url_for(
@@ -493,21 +461,263 @@ def modifier_course(
             )
         )
 
-    course = trouver_course(
-        nom_fichier
+    # --------------------------------------------------------
+    # MODIFIER UNE COURSE
+    # --------------------------------------------------------
+    # Le type de course n'est volontairement PAS modifiable.
+    # Il est défini lors de la création et reste inchangé.
+    # --------------------------------------------------------
+
+    @flask_app.route(
+        "/modifier_course/<path:nom_fichier>"
     )
+    def modifier_course(
+        nom_fichier
+    ):
 
-    if course is None:
+        if base_est_initialisee():
 
-        return (
-            "Course introuvable.",
-            404,
+            return redirect(
+                url_for(
+                    "dashboard.dashboard"
+                )
+            )
+
+        course = trouver_course(
+            nom_fichier
         )
 
-    return render_template(
-        "modifier_course.html",
-        course=course,
+        if course is None:
+
+            return (
+                "Course introuvable.",
+                404,
+            )
+
+        return render_template(
+            "modifier_course.html",
+            course=course,
+        )
+
+    # --------------------------------------------------------
+    # ENREGISTRER LA MODIFICATION
+    # --------------------------------------------------------
+
+    @flask_app.route(
+        "/modifier_course/<path:nom_fichier>",
+        methods=["POST"]
     )
+    def enregistrer_modification_course(
+        nom_fichier
+    ):
+
+        if base_est_initialisee():
+
+            return redirect(
+                url_for(
+                    "dashboard.dashboard"
+                )
+            )
+
+        course_info = trouver_course(
+            nom_fichier
+        )
+
+        if course_info is None:
+
+            return (
+                "Course introuvable.",
+                404,
+            )
+
+        chemin = course_info["fichier"]
+
+        nom = request.form.get(
+            "nom",
+            ""
+        ).strip()
+
+        lieu = request.form.get(
+            "lieu",
+            ""
+        ).strip()
+
+        date_str = request.form.get(
+            "date",
+            ""
+        ).strip()
+
+        heure_depart_str = request.form.get(
+            "heure_depart",
+            ""
+        ).strip()
+
+        # ----------------------------------------------------
+        # VALIDATION
+        # ----------------------------------------------------
+
+        if not nom:
+
+            return (
+                "Le nom de la course est obligatoire.",
+                400,
+            )
+
+        if not date_str:
+
+            return (
+                "La date de la course est obligatoire.",
+                400,
+            )
+
+        try:
+
+            date_course = datetime.strptime(
+                date_str,
+                "%Y-%m-%d"
+            ).date()
+
+        except ValueError:
+
+            return (
+                "Date invalide.",
+                400,
+            )
+
+        heure_depart = None
+
+        if heure_depart_str:
+
+            try:
+
+                heure_depart = datetime.strptime(
+                    heure_depart_str,
+                    "%H:%M"
+                ).time()
+
+            except ValueError:
+
+                return (
+                    "Heure de départ invalide.",
+                    400,
+                )
+
+        # ----------------------------------------------------
+        # OUVERTURE TEMPORAIRE DE LA DB
+        # ----------------------------------------------------
+
+        temp_engine = create_engine(
+            construire_url_sqlite(
+                chemin
+            ),
+            connect_args={
+                "check_same_thread": False
+            }
+        )
+
+        TempSession = sessionmaker(
+            bind=temp_engine
+        )
+
+        session = TempSession()
+
+        try:
+
+            course = (
+                session.query(
+                    Course
+                )
+                .first()
+            )
+
+            if course is None:
+
+                return (
+                    "Course invalide.",
+                    400,
+                )
+
+            # ------------------------------------------------
+            # ANCIENNE HEURE DE DEPART
+            # ------------------------------------------------
+
+            ancienne_heure_depart = (
+                course.heure_depart
+            )
+
+            # ------------------------------------------------
+            # MODIFICATION DES INFORMATIONS
+            # ------------------------------------------------
+
+            course.nom = nom
+            course.date = date_course
+            course.lieu = lieu
+            course.heure_depart = heure_depart
+
+            # ------------------------------------------------
+            # DEPART COMMUN
+            # ------------------------------------------------
+
+            if (
+                course.type_course
+                in {
+                    TYPE_GRIMPEE,
+                    TYPE_CRITERIUM,
+                }
+
+                and ancienne_heure_depart is not None
+
+                and heure_depart is not None
+
+                and ancienne_heure_depart
+                != heure_depart
+            ):
+
+                decalage_secondes = (
+                    calculer_decalage_secondes(
+                        ancienne_heure_depart,
+                        heure_depart,
+                    )
+                )
+
+                coureurs = (
+                    session.query(
+                        Coureur
+                    )
+                    .all()
+                )
+
+                for coureur in coureurs:
+
+                    if coureur.heure_depart is None:
+                        continue
+
+                    coureur.heure_depart = (
+                        appliquer_decalage_depart(
+                            coureur.heure_depart,
+                            decalage_secondes,
+                        )
+                    )
+
+            session.commit()
+
+        except Exception:
+
+            session.rollback()
+            raise
+
+        finally:
+
+            session.close()
+            temp_engine.dispose()
+
+        return redirect(
+            url_for(
+                "accueil"
+            )
+        )
+
+    return flask_app
 
 
 # ------------------------------------------------------------
@@ -611,231 +821,11 @@ def appliquer_decalage_depart(
 
 
 # ------------------------------------------------------------
-# ENREGISTRER LA MODIFICATION
+# APPLICATION GLOBALE
 # ------------------------------------------------------------
 
-@app.route(
-    "/modifier_course/<path:nom_fichier>",
-    methods=["POST"]
-)
-def enregistrer_modification_course(
-    nom_fichier
-):
-
-    if base_est_initialisee():
-
-        return redirect(
-            url_for(
-                "dashboard.dashboard"
-            )
-        )
-
-    course_info = trouver_course(
-        nom_fichier
-    )
-
-    if course_info is None:
-
-        return (
-            "Course introuvable.",
-            404,
-        )
-
-    chemin = course_info["fichier"]
-
-    nom = request.form.get(
-        "nom",
-        ""
-    ).strip()
-
-    lieu = request.form.get(
-        "lieu",
-        ""
-    ).strip()
-
-    date_str = request.form.get(
-        "date",
-        ""
-    ).strip()
-
-    heure_depart_str = request.form.get(
-        "heure_depart",
-        ""
-    ).strip()
-
-    # --------------------------------------------------------
-    # VALIDATION
-    # --------------------------------------------------------
-
-    if not nom:
-
-        return (
-            "Le nom de la course est obligatoire.",
-            400,
-        )
-
-    if not date_str:
-
-        return (
-            "La date de la course est obligatoire.",
-            400,
-        )
-
-    try:
-
-        date_course = datetime.strptime(
-            date_str,
-            "%Y-%m-%d"
-        ).date()
-
-    except ValueError:
-
-        return (
-            "Date invalide.",
-            400,
-        )
-
-    heure_depart = None
-
-    if heure_depart_str:
-
-        try:
-
-            heure_depart = datetime.strptime(
-                heure_depart_str,
-                "%H:%M"
-            ).time()
-
-        except ValueError:
-
-            return (
-                "Heure de départ invalide.",
-                400,
-            )
-
-    # --------------------------------------------------------
-    # OUVERTURE TEMPORAIRE DE LA DB
-    # --------------------------------------------------------
-
-    temp_engine = create_engine(
-        construire_url_sqlite(
-            chemin
-        ),
-        connect_args={
-            "check_same_thread": False
-        }
-    )
-
-    TempSession = sessionmaker(
-        bind=temp_engine
-    )
-
-    session = TempSession()
-
-    try:
-
-        course = (
-            session.query(
-                Course
-            )
-            .first()
-        )
-
-        if course is None:
-
-            return (
-                "Course invalide.",
-                400,
-            )
-
-        # ----------------------------------------------------
-        # ANCIENNE HEURE DE DEPART
-        # ----------------------------------------------------
-
-        ancienne_heure_depart = (
-            course.heure_depart
-        )
-
-        # ----------------------------------------------------
-        # MODIFICATION DES INFORMATIONS
-        # ----------------------------------------------------
-        # Le type de course n'est pas modifié.
-        # Il reste celui défini lors de la création.
-        # ----------------------------------------------------
-
-        course.nom = nom
-        course.date = date_course
-        course.lieu = lieu
-        course.heure_depart = heure_depart
-
-        # ----------------------------------------------------
-        # DEPART COMMUN
-        # ----------------------------------------------------
-        # Pour une Grimpée ou un Critérium, une modification
-        # de l'heure de départ décale tous les départs coureurs.
-        #
-        # Pour un CLM, les heures individuelles restent
-        # inchangées.
-        # ----------------------------------------------------
-
-        if (
-            course.type_course
-            in {
-                TYPE_GRIMPEE,
-                TYPE_CRITERIUM,
-            }
-
-            and ancienne_heure_depart is not None
-
-            and heure_depart is not None
-
-            and ancienne_heure_depart
-            != heure_depart
-        ):
-
-            decalage_secondes = (
-                calculer_decalage_secondes(
-                    ancienne_heure_depart,
-                    heure_depart,
-                )
-            )
-
-            coureurs = (
-                session.query(
-                    Coureur
-                )
-                .all()
-            )
-
-            for coureur in coureurs:
-
-                if coureur.heure_depart is None:
-                    continue
-
-                coureur.heure_depart = (
-                    appliquer_decalage_depart(
-                        coureur.heure_depart,
-                        decalage_secondes,
-                    )
-                )
-
-        session.commit()
-
-    except Exception:
-
-        session.rollback()
-        raise
-
-    finally:
-
-        session.close()
-        temp_engine.dispose()
-
-    return redirect(
-        url_for(
-            "accueil"
-        )
-    )
+app = create_app()
+ENDPOINTS_PUBLICS = app.extensions["chronolive_registry"].get_public_endpoints()
 
 
 # ------------------------------------------------------------
@@ -863,6 +853,10 @@ def lancer_serveur(
 
 if __name__ == "__main__":
 
+    registry = app.extensions["chronolive_registry"]
+    summary = registry.get_summary()
+    public_enabled = bool(ENDPOINTS_PUBLICS)
+
     serveur_prive = threading.Thread(
         target=lancer_serveur,
         args=(
@@ -871,18 +865,18 @@ if __name__ == "__main__":
         ),
         daemon=True,
     )
-
-    serveur_public = threading.Thread(
-        target=lancer_serveur,
-        args=(
-            "0.0.0.0",
-            PORT_PUBLIC,
-        ),
-        daemon=True,
-    )
-
     serveur_prive.start()
-    serveur_public.start()
+
+    if public_enabled:
+        serveur_public = threading.Thread(
+            target=lancer_serveur,
+            args=(
+                "0.0.0.0",
+                PORT_PUBLIC,
+            ),
+            daemon=True,
+        )
+        serveur_public.start()
 
     print(
         "============================================================"
@@ -909,6 +903,26 @@ if __name__ == "__main__":
     print()
 
     print(
+        "  MODULES CHARGÉS"
+    )
+    print(
+        f"      Cœur       : {', '.join(summary['core']) or 'aucun'}"
+    )
+    print(
+        f"      Optionnels : {', '.join(summary['optional']) or 'aucun'}"
+    )
+    if summary["disabled"]:
+        print(
+            f"      Désactivés : {', '.join(summary['disabled'])}"
+        )
+    if summary["failed"]:
+        print(
+            f"      En erreur  : {', '.join(summary['failed'].keys())}"
+        )
+
+    print()
+
+    print(
         "  Choisissez ou créez une course."
     )
 
@@ -926,27 +940,39 @@ if __name__ == "__main__":
         "------------------------------------------------------------"
     )
 
-    print(
-        "  CLASSEMENT LIVE PUBLIC"
-    )
+    if public_enabled:
 
-    print()
+        print(
+            "  CLASSEMENT LIVE PUBLIC"
+        )
 
-    print(
-        f"      {URL_CLASSEMENT_PUBLIC}"
-    )
+        print()
 
-    print()
+        print(
+            f"      {URL_CLASSEMENT_PUBLIC}"
+        )
 
-    print(
-        f"  Commande Tailscale : tailscale funnel {PORT_PUBLIC}"
-    )
+        print()
 
-    print()
+        print(
+            f"  Commande Tailscale : tailscale funnel {PORT_PUBLIC}"
+        )
 
-    print(
-        "  Les serveurs privé et public sont actifs."
-    )
+        print()
+
+        print(
+            "  Les serveurs privé et public sont actifs."
+        )
+
+    else:
+
+        print(
+            "  CLASSEMENT LIVE PUBLIC DÉSACTIVÉ"
+        )
+
+        print(
+            "  Aucun module public chargé : seul le serveur privé est actif."
+        )
 
     print(
         "============================================================"

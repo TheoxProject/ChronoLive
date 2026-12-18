@@ -7,10 +7,12 @@ ChronoLive: cycling race timing & live results web app (Flask + SQLite) plus a s
 - **Install detection (optional):** `python -m pip install -r detection/requirements.txt`
 - **Run web app:** `python app.py` (optional env: `CHRONOLIVE_PUBLIC_URL`)
 - **Run detection:** `python detection/detection_coureur.py`
+- **Test core architecture:** `python -m unittest discover -s tests -v`
 - **Test detection:** `python -m pytest detection/tests -q` (uses fake YOLO/OCR; no GPU or camera needed)
 - **Flask smoke check:** `python -c "import app; print(sorted(app.app.blueprints.keys()))"`
 
 ## Non-Obvious Architecture & Invariants
+- **Core + optional module registry (`core/`):** `core/registry.py` (`ModuleRegistry`) always loads required core modules (`dashboard`, `inscription`, `chronometrage`, `resultats`) and auto-discovers optional `MODULE_SPEC` modules under `modules/` (disableable via `CHRONOLIVE_DISABLED_MODULES`); `core/events.py` (`EventBus`) decouples core notifications (e.g., `"ranking_updated"`) from optional listeners, and `auto_timing` capability controls the chronometrage UI switch.
 - **Two decoupled processes:** `app.py` (Flask) and `detection/` (WebSocket + YOLO/OpenVINO + EasyOCR + Tkinter) run independently; `detection/` does not write to SQLite yet.
 - **Dual-port isolation (`app.py:proteger_routes`):** `PORT_PRIVE` (`5001`, `127.0.0.1`) serves operator pages; `PORT_PUBLIC` (`5000`, `0.0.0.0`, exposed via Tailscale Funnel) serves ONLY `ENDPOINTS_PUBLICS` (`classement_live.*` + SSE).
 - **One SQLite DB per race:** Stored in gitignored `courses/*.db`, bound once at startup via `database.initialiser_base()`. Models (`Course`, `Coureur`, `Arrivee`) have no `course_id`; changing races requires restarting `app.py`.

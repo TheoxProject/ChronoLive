@@ -197,6 +197,12 @@
         }
 
 
+        .mode-label.disabled {
+
+            color: #566b80;
+        }
+
+
         .mode-switch {
 
             position: relative;
@@ -206,6 +212,12 @@
             height: 28px;
 
             flex: 0 0 auto;
+        }
+
+
+        .mode-switch.disabled {
+
+            opacity: 0.55;
         }
 
 
@@ -233,6 +245,15 @@
 
             transition:
                 background 0.2s ease;
+        }
+
+
+        .mode-switch input:disabled
+        + .mode-slider {
+
+            cursor: not-allowed;
+
+            background: #253b50;
         }
 
 
@@ -285,6 +306,12 @@
             font-weight: 600;
 
             text-align: center;
+        }
+
+
+        .mode-status.unavailable {
+
+            color: #94a3b8;
         }
 
 
@@ -1555,7 +1582,11 @@
 
     <div class="clock-panel">
 
-        <div class="mode-selector">
+        <div
+            id="modeSelector"
+            class="mode-selector"
+            data-auto-available="{{ 'true' if auto_timing_available else 'false' }}"
+        >
 
             <span
                 id="modeManualLabel"
@@ -1565,11 +1596,15 @@
             </span>
 
 
-            <label class="mode-switch">
+            <label
+                class="mode-switch{% if not auto_timing_available %} disabled{% endif %}"
+                {% if not auto_timing_available %}title="Mode automatique non disponible (module non chargé)"{% endif %}
+            >
 
                 <input
                     type="checkbox"
                     id="modeSwitch"
+                    {% if not auto_timing_available %}disabled{% endif %}
                 >
 
                 <span class="mode-slider"></span>
@@ -1579,7 +1614,8 @@
 
             <span
                 id="modeAutoLabel"
-                class="mode-label"
+                class="mode-label{% if not auto_timing_available %} disabled{% endif %}"
+                {% if not auto_timing_available %}title="Mode automatique non disponible (module non chargé)"{% endif %}
             >
                 Auto
             </span>
@@ -1589,9 +1625,13 @@
 
         <div
             id="modeStatus"
-            class="mode-status"
+            class="mode-status{% if not auto_timing_available %} unavailable{% endif %}"
         >
+            {% if auto_timing_available %}
             ● Mode manuel actif
+            {% else %}
+            ● Mode manuel actif (mode auto non disponible)
+            {% endif %}
         </div>
 
 
@@ -2553,6 +2593,12 @@
    MODE CHRONOMETRAGE
 ========================================================== */
 
+const modeSelector =
+    document.getElementById(
+        "modeSelector"
+    );
+
+
 const modeSwitch =
     document.getElementById(
         "modeSwitch"
@@ -2578,6 +2624,37 @@ const modeStatus =
 
 
 function updateChronometrageMode() {
+
+    const autoAvailable =
+        modeSelector
+            ? modeSelector.dataset.autoAvailable === "true"
+            : false;
+
+    if (!autoAvailable) {
+
+        modeSwitch.checked = false;
+
+        modeAutoLabel.classList.remove(
+            "active"
+        );
+
+        modeManualLabel.classList.add(
+            "active"
+        );
+
+        modeStatus.classList.add(
+            "unavailable"
+        );
+
+        modeStatus.textContent =
+            "● Mode manuel actif (mode auto non disponible)";
+
+        return;
+    }
+
+    modeStatus.classList.remove(
+        "unavailable"
+    );
 
     const modeAuto =
         modeSwitch.checked;
