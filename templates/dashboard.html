@@ -734,6 +734,11 @@
     }
 
 
+    .system-indicator.disabled {
+        background: #9ca3af;
+    }
+
+
     .alert {
         margin-top: 16px;
 
@@ -932,45 +937,16 @@
 
 <nav class="navigation">
 
-
+    {% for mod in nav_modules %}
     <a
         class="navigation-button primary"
-        href="{{ url_for('inscription.inscription') }}"
+        href="{{ url_for(mod.nav_endpoint) }}"
         target="_blank"
         rel="noopener noreferrer"
     >
-        Inscriptions
+        {{ mod.nav_label }}
     </a>
-
-
-    <a
-        class="navigation-button primary"
-        href="{{ url_for('chronometrage.chronometrage') }}"
-        target="_blank"
-        rel="noopener noreferrer"
-    >
-        Chronométrage
-    </a>
-
-
-    <a
-        class="navigation-button primary"
-        href="{{ url_for('classement_live.classement_live') }}"
-        target="_blank"
-        rel="noopener noreferrer"
-    >
-        Classement live
-    </a>
-
-
-    <a
-        class="navigation-button primary"
-        href="{{ url_for('resultats.page_resultats') }}"
-        target="_blank"
-        rel="noopener noreferrer"
-    >
-        Résultats / exports
-    </a>
+    {% endfor %}
 
 </nav>
 
@@ -1709,7 +1685,8 @@ function setIndicator(
 
     indicator.classList.remove(
         "error",
-        "warning"
+        "warning",
+        "disabled"
     );
 
 
@@ -2029,25 +2006,62 @@ function mettreAJourDashboard(
        SERVEUR PUBLIC
     ------------------------------------------ */
 
+    const publicServerEnabled =
+        systeme
+            ? systeme.public_server_enabled !== false
+            : true;
+
     const serveurPublicOk =
         Boolean(
             systeme
             && systeme.serveur_public
         );
 
+    const publicIndicator =
+        document.getElementById(
+            "publicIndicator"
+        );
 
-    setIndicator(
-        "publicIndicator",
-        "publicValue",
-        serveurPublicOk,
-        "Accessible",
-        "Indisponible"
-    );
+    const publicValue =
+        document.getElementById(
+            "publicValue"
+        );
+
+    if (!publicServerEnabled) {
+
+        publicIndicator.classList.remove(
+            "error",
+            "warning"
+        );
+
+        publicIndicator.classList.add(
+            "disabled"
+        );
+
+        publicValue.textContent =
+            "Désactivé (module non chargé)";
+
+    } else {
+
+        setIndicator(
+            "publicIndicator",
+            "publicValue",
+            serveurPublicOk,
+            "Accessible",
+            "Indisponible"
+        );
+
+    }
 
 
     /* ------------------------------------------
        SSE
     ------------------------------------------ */
+
+    const liveRankingEnabled =
+        systeme
+            ? systeme.live_ranking_enabled !== false
+            : true;
 
     const sseClients =
         systeme
@@ -2071,11 +2085,21 @@ function mettreAJourDashboard(
 
     sseIndicator.classList.remove(
         "error",
-        "warning"
+        "warning",
+        "disabled"
     );
 
 
-    if (
+    if (!liveRankingEnabled) {
+
+        sseIndicator.classList.add(
+            "disabled"
+        );
+
+        sseValue.textContent =
+            "Module désactivé";
+
+    } else if (
         sseClients > 0
     ) {
 
@@ -2149,7 +2173,7 @@ function mettreAJourDashboard(
     }
 
 
-    if (!serveurPublicOk) {
+    if (publicServerEnabled && !serveurPublicOk) {
 
         problemes.push(
             "Le serveur public sur le port 5000 est inaccessible."
@@ -2182,7 +2206,7 @@ function mettreAJourDashboard(
             "Erreur système";
 
     } else if (
-        !serveurPublicOk
+        publicServerEnabled && !serveurPublicOk
     ) {
 
         headerDot.classList.add(

@@ -15,6 +15,24 @@ ChronoLive a été développé comme projet bénévole pour un club cycliste afi
 - **Dashboard** — suivi de l'état de la course et du fonctionnement du système.
 - **Détection autonome (`detection/`)** — module autonome (WebSocket + YOLO/OpenVINO + EasyOCR) en cours de développement pour détecter les coureurs et lire les dossards depuis un flux caméra Android.
 
+## Architecture modulaire (Cœur + Modules optionnels)
+
+ChronoLive s'appuie sur un noyau (`core/`) qui charge automatiquement :
+
+- **Modules cœur (obligatoires)** : `dashboard`, `inscription`, `chronometrage` (mode manuel & arrivées manquées) et `resultats`. L'application refuse de les désactiver afin de garantir le fonctionnement minimal le jour de la course.
+- **Modules optionnels** : découverts automatiquement dans `modules/` (comme `classement_live`) et `debug/database.py`. Si un module optionnel est désactivé, absent ou en erreur, ChronoLive démarre et fonctionne normalement sans lui.
+
+### Désactiver un ou plusieurs modules optionnels
+
+```powershell
+$env:CHRONOLIVE_DISABLED_MODULES = "classement_live,debug_database"
+python app.py
+```
+
+### Ajouter un nouveau module optionnel
+
+Créez un fichier dans `modules/` exposant un `Blueprint` Flask et un objet `MODULE_SPEC = ModuleSpec(...)` (voir `core/registry.py`) : il est automatiquement enregistré au démarrage, ajouté à la navigation du tableau de bord s'il définit `nav_label` / `nav_endpoint`, et relié au bus d'événements sans modifier `app.py` ni `dashboard.html`.
+
 ## Architecture
 
 ```mermaid
@@ -86,5 +104,9 @@ Consultez [detection/README.md](detection/README.md) pour la configuration avanc
 ## Tests
 
 ```powershell
+# Architecture modulaire et cœur Flask
+python -m unittest discover -s tests -v
+
+# Module de détection autonome
 python -m pytest detection/tests -q
 ```

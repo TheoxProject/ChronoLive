@@ -23,6 +23,7 @@ from flask import (
 )
 
 from config import PORT_PRIVE, STATUTS
+from core import ModuleSpec
 from database import Session
 from models import Arrivee, Course, Coureur
 
@@ -66,7 +67,7 @@ def database():
     try:
         courses = (
             session.query(Course)
-            .order_by(Course.id.asc())
+            .order_by(Course.cle.asc())
             .all()
         )
 
@@ -93,3 +94,10 @@ def database():
 
     finally:
         session.close()
+
+
+MODULE_SPEC = ModuleSpec(
+    name="debug_database",
+    blueprint=debug_database_bp,
+    required=False,
+)

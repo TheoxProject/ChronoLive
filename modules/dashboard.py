@@ -28,9 +28,9 @@ from config import (
     STATUT_ARRIVE,
     STATUTS,
 )
+from core import ModuleSpec, get_registry
 from database import Session
 from models import Arrivee, Course, Coureur
-from modules.classement_live import sse_clients
 
 
 dashboard_bp = Blueprint(
@@ -39,10 +39,35 @@ dashboard_bp = Blueprint(
 )
 
 
-COURSE_ID = 1
-
-
 DEBUT_APPLICATION = monotonic()
+
+
+def _build_system_status(*, force_public_error: bool = False) -> dict:
+    """Build live system telemetry reflecting loaded optional modules."""
+    registry = get_registry()
+    public_server_enabled = bool(registry.get_public_endpoints())
+    live_ranking_enabled = registry.is_enabled("classement_live")
+    live_status = (
+        registry.get_module_status("classement_live") or {}
+        if live_ranking_enabled
+        else {}
+    )
+
+    if not public_server_enabled:
+        serveur_public = None
+    elif force_public_error:
+        serveur_public = False
+    else:
+        serveur_public = verifier_serveur_public()
+
+    return {
+        "public_server_enabled": public_server_enabled,
+        "serveur_public": serveur_public,
+        "live_ranking_enabled": live_ranking_enabled,
+        "sse_clients": live_status.get("sse_clients", 0) if live_ranking_enabled else None,
+        "uptime": formater_duree(monotonic() - DEBUT_APPLICATION),
+        "modules": registry.get_summary(),
+    }
 
 
 def verifier_serveur_public():
@@ -87,32 +112,14 @@ def construire_etat_dashboard():
 
     try:
 
-        course = (
-            session.query(Course)
-            .filter_by(
-                id=COURSE_ID
-            )
-            .first()
-        )
+        course = session.query(Course).first()
 
         if course is None:
 
             return {
                 "database": True,
                 "course": None,
-                "systeme": {
-                    "serveur_public":
-                        verifier_serveur_public(),
-
-                    "sse_clients":
-                        len(sse_clients),
-
-                    "uptime":
-                        formater_duree(
-                            monotonic()
-                            - DEBUT_APPLICATION
-                        ),
-                },
+                "systeme": _build_system_status(),
             }
 
 
@@ -126,10 +133,6 @@ def construire_etat_dashboard():
                     Coureur.id
                 )
             )
-            .filter(
-                Coureur.course_id
-                == COURSE_ID
-            )
             .scalar()
             or 0
         )
@@ -142,9 +145,6 @@ def construire_etat_dashboard():
                 )
             )
             .filter(
-                Coureur.course_id
-                == COURSE_ID,
-
                 Coureur.heure_depart
                 .isnot(None),
             )
@@ -165,9 +165,6 @@ def construire_etat_dashboard():
                 )
             )
             .filter(
-                Coureur.course_id
-                == COURSE_ID,
-
                 Coureur.statut
                 == STATUT_PRET,
 
@@ -186,9 +183,6 @@ def construire_etat_dashboard():
         coureurs_en_course = (
             session.query(Coureur)
             .filter(
-                Coureur.course_id
-                == COURSE_ID,
-
                 Coureur.statut
                 == STATUT_PRET,
 
@@ -214,9 +208,6 @@ def construire_etat_dashboard():
                 )
             )
             .filter(
-                Coureur.course_id
-                == COURSE_ID,
-
                 Coureur.statut
                 == STATUT_ARRIVE,
             )
@@ -233,9 +224,6 @@ def construire_etat_dashboard():
                 )
             )
             .filter(
-                Arrivee.course_id
-                == COURSE_ID,
-
                 Arrivee.dossard_coureur
                 .is_(None),
             )
@@ -249,10 +237,6 @@ def construire_etat_dashboard():
                 func.count(
                     Arrivee.id
                 )
-            )
-            .filter(
-                Arrivee.course_id
-                == COURSE_ID
             )
             .scalar()
             or 0
@@ -268,9 +252,6 @@ def construire_etat_dashboard():
                 )
             )
             .filter(
-                Coureur.course_id
-                == COURSE_ID,
-
                 Coureur.statut.in_(STATUTS),
             )
             .group_by(
@@ -296,10 +277,6 @@ def construire_etat_dashboard():
                 func.max(
                     Arrivee.timestamp
                 )
-            )
-            .filter(
-                Arrivee.course_id
-                == COURSE_ID
             )
             .scalar()
         )
@@ -416,20 +393,7 @@ def construire_etat_dashboard():
                 else None
             ),
 
-            "systeme": {
-
-                "serveur_public":
-                    verifier_serveur_public(),
-
-                "sse_clients":
-                    len(sse_clients),
-
-                "uptime":
-                    formater_duree(
-                        monotonic()
-                        - DEBUT_APPLICATION
-                    ),
-            },
+            "systeme": _build_system_status(),
 
             "horodatage":
                 datetime.now()
@@ -446,20 +410,7 @@ def construire_etat_dashboard():
             "erreur":
                 str(erreur),
 
-            "systeme": {
-
-                "serveur_public":
-                    False,
-
-                "sse_clients":
-                    len(sse_clients),
-
-                "uptime":
-                    formater_duree(
-                        monotonic()
-                        - DEBUT_APPLICATION
-                    ),
-            },
+            "systeme": _build_system_status(force_public_error=True),
         }
 
 
@@ -493,3 +444,10 @@ def dashboard_data():
     return jsonify(
         construire_etat_dashboard()
     )
+
+
+MODULE_SPEC = ModuleSpec(
+    name="dashboard",
+    blueprint=dashboard_bp,
+    required=True,
+)

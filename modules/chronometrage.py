@@ -80,7 +80,7 @@ from models import (
     Coureur,
 )
 
-from modules.classement_live import notifier_classement
+from core import ModuleSpec, get_event_bus, get_registry
 
 from utils.temps import calculer_temps_centisecondes
 from utils.temps import formater_temps
@@ -200,8 +200,8 @@ def traiter_arrivee(session, arrivee, dossard):
 
     session.commit()
 
-    # Mise à jour immédiate du classement public.
-    notifier_classement()
+    # Notify optional live-ranking listeners about updated race results.
+    get_event_bus().emit("ranking_updated")
 
 
 # ------------------------------------------------------------
@@ -422,6 +422,7 @@ def chronometrage():
             arrivees_associees=arrivees_associees,
             prochains_partants=prochains_partants,
             coureurs_a_gerer=coureurs_a_gerer,
+            auto_timing_available=get_registry().has_capability("auto_timing"),
         )
 
     finally:
@@ -859,8 +860,8 @@ def supprimer_arrivee(
 
         session.commit()
 
-        # Mise à jour du classement public.
-        notifier_classement()
+        # Notify optional live-ranking listeners after removing an arrival.
+        get_event_bus().emit("ranking_updated")
 
     except Exception:
 
@@ -1061,8 +1062,8 @@ def modifier_statut_coureur(
 
         session.commit()
 
-        # Mise à jour du classement public.
-        notifier_classement()
+        # Notify optional live-ranking listeners after updating rider status.
+        get_event_bus().emit("ranking_updated")
 
     except Exception:
 
@@ -1077,3 +1078,13 @@ def modifier_statut_coureur(
             "chronometrage.chronometrage"
         )
     )
+
+
+MODULE_SPEC = ModuleSpec(
+    name="chronometrage",
+    blueprint=chronometrage_bp,
+    required=True,
+    nav_label="Chronométrage",
+    nav_endpoint="chronometrage.chronometrage",
+    nav_order=20,
+)

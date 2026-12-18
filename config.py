@@ -113,3 +113,21 @@ URL_CLASSEMENT_PUBLIC = os.getenv(
     "CHRONOLIVE_PUBLIC_URL",
     f"http://127.0.0.1:{PORT_PUBLIC}/classement_live",
 )
+
+
+# ------------------------------------------------------------
+# OPTIONAL MODULES CONFIGURATION
+# ------------------------------------------------------------
+
+def parse_disabled_modules(raw_value: str) -> frozenset[str]:
+    """Parse a comma-separated list of disabled module names."""
+    return frozenset(
+        item.strip().lower()
+        for item in raw_value.split(",")
+        if item.strip()
+    )
+
+
+DISABLED_MODULES = parse_disabled_modules(
+    os.getenv("CHRONOLIVE_DISABLED_MODULES", "")
+)
