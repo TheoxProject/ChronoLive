@@ -30,9 +30,12 @@ class FakeBoxes:
 
 
 class FakeModel:
+    def __init__(self, expected_classes=None):
+        self.expected_classes = [0, 1] if expected_classes is None else expected_classes
+
     def track(self, image, **kwargs):
         assert kwargs["persist"] is True
-        assert kwargs["classes"] == [0]
+        assert kwargs["classes"] == self.expected_classes
         return [SimpleNamespace(boxes=FakeBoxes())]
 
 

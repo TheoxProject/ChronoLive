@@ -100,6 +100,7 @@ class ModularArchitectureTestCase(unittest.TestCase):
                 "controle",
                 "dashboard",
                 "debug_database",
+                "detection_live",
                 "inscription",
                 "resultats",
             ],
@@ -118,7 +119,7 @@ class ModularArchitectureTestCase(unittest.TestCase):
         )
         self.assertEqual(
             summary["optional"],
-            ["classement_live", "debug_database"],
+            ["classement_live", "debug_database", "detection_live"],
         )
         self.assertEqual(summary["standby"], [])
         self.assertEqual(summary["disabled"], [])
@@ -605,6 +606,103 @@ class ModularArchitectureTestCase(unittest.TestCase):
         self.assertIn("09:01:00", html)
         self.assertIn("2026-09-29 09:12:34", html)
         self.assertNotIn("1900-01-01", html)
+
+    def test_detection_live_private_only_and_accessible_before_and_during_race(self) -> None:
+        flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
+        client = flask_app.test_client()
+        private_url = f"http://127.0.0.1:{PORT_PRIVE}"
+        public_url = f"http://127.0.0.1:{PORT_PUBLIC}"
+
+        self.assertFalse(database.base_est_initialisee())
+        home_html = client.get("/", base_url=private_url).get_data(as_text=True)
+        self.assertIn("Suivi détection", home_html)
+
+        pre_page = client.get("/detection", base_url=private_url)
+        self.assertEqual(pre_page.status_code, 200)
+        pre_html = pre_page.get_data(as_text=True)
+        self.assertIn("Suivi Détection", pre_html)
+        self.assertIn("Hors course", pre_html)
+
+        pre_data = client.get("/detection/data", base_url=private_url).get_json()
+        self.assertFalse(pre_data["race_loaded"])
+        self.assertIsNone(pre_data["course"])
+
+        # Public port strictly rejects all /detection routes.
+        for path in ("/detection", "/detection/data", "/detection/stream/annotated"):
+            self.assertEqual(client.get(path, base_url=public_url).status_code, 403)
+        self.assertEqual(
+            client.post("/detection/config", json={}, base_url=public_url).status_code,
+            403,
+        )
+        self.assertEqual(
+            client.post("/detection/worker/start", json={}, base_url=public_url).status_code,
+            403,
+        )
+
+        # After race load, /detection remains accessible and exposes race metadata.
+        self._init_temp_race_db(with_ready_rider=True)
+        post_data = client.get("/detection/data", base_url=private_url).get_json()
+        self.assertTrue(post_data["race_loaded"])
+        self.assertEqual(post_data["course"]["nom"], "Test Modular Race")
+        self.assertEqual(post_data["roster_count"], 1)
+
+    def test_detection_live_standby_toggle_and_zero_ml_imports(self) -> None:
+        flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
+        client = flask_app.test_client()
+        private_url = f"http://127.0.0.1:{PORT_PRIVE}"
+        public_url = f"http://127.0.0.1:{PORT_PUBLIC}"
+
+        # Put detection_live into standby from /controle.
+        off_resp = client.post(
+            "/controle/toggle/detection_live",
+            json={"enabled": False},
+            base_url=private_url,
+        )
+        self.assertEqual(off_resp.status_code, 200)
+        self.assertEqual(off_resp.get_json()["result"]["state"], "standby")
+
+        # Home page hides pre-race shortcut and /detection returns 503 standby page.
+        home_html = client.get("/", base_url=private_url).get_data(as_text=True)
+        self.assertNotIn("Suivi détection", home_html)
+
+        priv_standby = client.get("/detection", base_url=private_url)
+        self.assertEqual(priv_standby.status_code, 503)
+        self.assertIn("Gestionnaire de modules", priv_standby.get_data(as_text=True))
+        self.assertEqual(client.get("/detection", base_url=public_url).status_code, 403)
+
+        # Core Flask app + detection_live must never pull ML/CV dependencies.
+        forbidden = {"ultralytics", "easyocr", "openvino", "rapidocr_onnxruntime", "cv2"}
+        self.assertEqual(forbidden & set(sys.modules.keys()), set())
+
+    def test_detection_live_roster_enrichment_is_read_only(self) -> None:
+        import modules.detection_live as detection_live
+
+        self._init_temp_race_db(with_ready_rider=True)
+        roster = detection_live._load_race_roster()
+        self.assertIn("42", roster)
+
+        enriched = detection_live._enrich_tracks(
+            [
+                {"track_id": 1, "bib_number": "42", "bib_stable": True},
+                {"track_id": 2, "bib_number": "999", "bib_stable": False},
+            ],
+            roster,
+        )
+        self.assertTrue(enriched[0]["in_roster"])
+        self.assertEqual(enriched[0]["rider_name"], "Jean DUPONT")
+        self.assertEqual(enriched[0]["rider_category"], "Open")
+        self.assertFalse(enriched[1]["in_roster"])
+        self.assertIsNone(enriched[1]["rider_name"])
+
+        # Step 1 monitoring must never create Arrivee rows or modify rider status.
+        session = database.Session()
+        try:
+            self.assertEqual(session.query(Arrivee).count(), 0)
+            rider = session.query(Coureur).filter_by(dossard=42).first()
+            self.assertIsNotNone(rider)
+            self.assertEqual(rider.statut, STATUT_PRET)
+        finally:
+            session.close()
 
 
 if __name__ == "__main__":

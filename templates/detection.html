@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ChronoLive — Suivi Détection</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            margin: 0;
+            min-height: 100%;
+            background: #060e1a;
+            color: #e2e8f0;
+            font-family: "Segoe UI", Arial, Helvetica, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+
+        .mono {
+            font-family: "Cascadia Code", "Consolas", "Courier New", monospace;
+        }
+
+        /* ======================================================
+           HEADER
+        ====================================================== */
+
+        .top-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 14px;
+            padding: 12px 22px;
+            background: rgba(8, 21, 40, 0.96);
+            border-bottom: 1px solid rgba(56, 189, 248, 0.22);
+        }
+
+        .brand-group {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+
+        .brand-logo-wrap {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .brand-icon {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            background: rgba(14, 165, 233, 0.14);
+            border: 1px solid rgba(56, 189, 248, 0.42);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #38bdf8;
+            flex-shrink: 0;
+        }
+
+        .brand-title-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .brand-name {
+            font-size: 16px;
+            font-weight: 700;
+            color: #ffffff;
+        }
+
+        .brand-tag {
+            font-size: 11px;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 5px;
+            background: rgba(14, 165, 233, 0.15);
+            color: #7dd3fc;
+            border: 1px solid rgba(56, 189, 248, 0.32);
+        }
+
+        .brand-sub {
+            margin-top: 2px;
+            font-size: 12px;
+            color: #94a3b8;
+        }
+
+        .race-pill {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            padding-left: 16px;
+            border-left: 1px solid rgba(71, 85, 105, 0.7);
+            font-size: 12px;
+            color: #cbd5e1;
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        .dot.green { background: #34d399; box-shadow: 0 0 8px rgba(52, 211, 153, 0.7); }
+        .dot.amber { background: #f59e0b; box-shadow: 0 0 8px rgba(245, 158, 11, 0.6); }
+        .dot.red { background: #ef4444; box-shadow: 0 0 8px rgba(239, 68, 68, 0.6); }
+        .dot.slate { background: #64748b; }
+
+        .header-actions {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .status-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 600;
+            background: rgba(15, 23, 42, 0.9);
+            border: 1px solid rgba(71, 85, 105, 0.65);
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 8px 13px;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 600;
+            text-decoration: none;
+            cursor: pointer;
+            border: 1px solid rgba(71, 85, 105, 0.75);
+            background: rgba(15, 30, 54, 0.9);
+            color: #e2e8f0;
+            transition: background 0.15s, border-color 0.15s;
+        }
+
+        .btn:hover:not(:disabled) {
+            background: rgba(30, 58, 95, 0.95);
+            border-color: rgba(56, 189, 248, 0.55);
+        }
+
+        .btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+
+        .btn-primary {
+            background: #0284c7;
+            border-color: #38bdf8;
+            color: #ffffff;
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: #0369a1;
+        }
+
+        .btn-danger {
+            background: rgba(153, 27, 27, 0.45);
+            border-color: rgba(239, 68, 68, 0.65);
+            color: #fecaca;
+        }
+
+        .btn-danger:hover:not(:disabled) {
+            background: rgba(185, 28, 28, 0.65);
+        }
+
+        .btn-active {
+            background: rgba(14, 165, 233, 0.2);
+            border-color: #38bdf8;
+            color: #7dd3fc;
+        }
+
+        /* ======================================================
+           MAIN WORKSPACE
+        ====================================================== */
+
+        .workspace {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+            padding: 16px 22px 22px;
+            max-width: 1800px;
+            width: 100%;
+            margin: 0 auto;
+        }
+
+        .card {
+            background: rgba(11, 24, 46, 0.92);
+            border: 1px solid rgba(56, 189, 248, 0.18);
+            border-radius: 12px;
+            padding: 14px 16px;
+        }
+
+        .control-bar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .control-group {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .field-label {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #94a3b8;
+            font-weight: 700;
+        }
+
+        select,
+        input[type="text"] {
+            background: #071222;
+            color: #e2e8f0;
+            border: 1px solid rgba(71, 85, 105, 0.75);
+            border-radius: 8px;
+            padding: 7px 10px;
+            font-size: 12px;
+        }
+
+        input[type="text"].path-input {
+            width: 260px;
+        }
+
+        .phone-guide {
+            background: rgba(14, 165, 233, 0.07);
+            border: 1px solid rgba(56, 189, 248, 0.25);
+            border-radius: 10px;
+            padding: 12px 14px;
+            font-size: 12px;
+            line-height: 1.55;
+            display: none;
+        }
+
+        .phone-guide.open {
+            display: block;
+        }
+
+        .phone-guide-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 12px;
+            margin-top: 8px;
+        }
+
+        .code-chip {
+            display: inline-block;
+            background: #050c17;
+            border: 1px solid rgba(71, 85, 105, 0.7);
+            border-radius: 6px;
+            padding: 3px 8px;
+            color: #7dd3fc;
+            font-size: 12px;
+            user-select: all;
+        }
+
+        .alert-banner {
+            display: none;
+            padding: 10px 14px;
+            border-radius: 9px;
+            font-size: 12px;
+            background: rgba(153, 27, 27, 0.35);
+            border: 1px solid rgba(239, 68, 68, 0.55);
+            color: #fecaca;
+        }
+
+        .alert-banner.visible {
+            display: block;
+        }
+
+        /* ======================================================
+           SPLIT GRID (VIDEO LEFT / TRACKING RIGHT)
+        ====================================================== */
+
+        .main-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 1.45fr) minmax(360px, 1fr);
+            gap: 14px;
+            align-items: start;
+        }
+
+        @media (max-width: 1120px) {
+            .main-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .panel-header {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+
+        .panel-title {
+            font-size: 14px;
+            font-weight: 700;
+            color: #f8fafc;
+        }
+
+        .panel-sub {
+            font-size: 12px;
+            color: #94a3b8;
+        }
+
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .check-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            font-size: 12px;
+            padding: 5px 10px;
+            border-radius: 7px;
+            background: rgba(15, 23, 42, 0.75);
+            border: 1px solid rgba(71, 85, 105, 0.6);
+            cursor: pointer;
+        }
+
+        .video-stage {
+            position: relative;
+            width: 100%;
+            aspect-ratio: 16 / 9;
+            background: #040912;
+            border: 1px solid rgba(56, 189, 248, 0.2);
+            border-radius: 10px;
+            overflow: hidden;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .video-stage img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: none;
+            user-select: none;
+        }
+
+        .video-stage img.active {
+            display: block;
+        }
+
+        .roi-canvas {
+            position: absolute;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+
+        .roi-canvas.drawing {
+            pointer-events: auto;
+            cursor: crosshair;
+        }
+
+        .video-placeholder {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            text-align: center;
+            color: #94a3b8;
+            gap: 10px;
+        }
+
+        .video-placeholder.hidden {
+            display: none;
+        }
+
+        .log-box {
+            width: 100%;
+            max-width: 680px;
+            max-height: 150px;
+            overflow-y: auto;
+            text-align: left;
+            background: #050b14;
+            border: 1px solid rgba(71, 85, 105, 0.5);
+            border-radius: 8px;
+            padding: 8px 10px;
+            font-size: 11px;
+            color: #cbd5e1;
+            white-space: pre-wrap;
+        }
+
+        /* ======================================================
+           RIGHT COLUMN: ACTIVE TRACKS + HISTORY
+        ====================================================== */
+
+        .right-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 14px;
+        }
+
+        .active-tracks-list {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            max-height: 300px;
+            overflow-y: auto;
+        }
+
+        .track-card {
+            display: grid;
+            grid-template-columns: 76px minmax(0, 1fr);
+            gap: 12px;
+            align-items: center;
+            padding: 10px;
+            border-radius: 9px;
+            background: rgba(15, 29, 52, 0.85);
+            border: 1px solid rgba(71, 85, 105, 0.55);
+        }
+
+        .track-card.confirmed {
+            border-color: rgba(52, 211, 153, 0.55);
+        }
+
+        .track-card.provisional {
+            border-color: rgba(245, 158, 11, 0.55);
+        }
+
+        .crop-thumb {
+            width: 76px;
+            height: 58px;
+            border-radius: 6px;
+            background: #050b14;
+            border: 1px solid rgba(71, 85, 105, 0.55);
+            object-fit: cover;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 10px;
+            color: #64748b;
+        }
+
+        .bib-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 3px 9px;
+            border-radius: 999px;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .bib-confirmed {
+            background: rgba(16, 185, 129, 0.18);
+            color: #6ee7b7;
+            border: 1px solid rgba(52, 211, 153, 0.45);
+        }
+
+        .bib-provisional {
+            background: rgba(245, 158, 11, 0.18);
+            color: #fcd34d;
+            border: 1px solid rgba(245, 158, 11, 0.45);
+        }
+
+        .bib-pending {
+            background: rgba(56, 189, 248, 0.14);
+            color: #7dd3fc;
+            border: 1px solid rgba(56, 189, 248, 0.35);
+        }
+
+        .tag-mini {
+            font-size: 10px;
+            font-weight: 700;
+            padding: 2px 6px;
+            border-radius: 4px;
+            background: rgba(51, 65, 85, 0.65);
+            color: #cbd5e1;
+        }
+
+        .tag-roster {
+            background: rgba(16, 185, 129, 0.16);
+            color: #6ee7b7;
+        }
+
+        .history-scroll {
+            max-height: 350px;
+            overflow-y: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 12px;
+        }
+
+        th {
+            text-align: left;
+            font-size: 11px;
+            color: #94a3b8;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            padding: 6px 8px;
+            border-bottom: 1px solid rgba(71, 85, 105, 0.5);
+            position: sticky;
+            top: 0;
+            background: #0b182e;
+        }
+
+        td {
+            padding: 7px 8px;
+            border-bottom: 1px solid rgba(51, 65, 85, 0.35);
+            vertical-align: middle;
+        }
+
+        .crop-mini {
+            width: 48px;
+            height: 36px;
+            border-radius: 4px;
+            object-fit: cover;
+            background: #050b14;
+            border: 1px solid rgba(71, 85, 105, 0.45);
+        }
+
+        .empty-state {
+            padding: 18px;
+            text-align: center;
+            color: #64748b;
+            font-size: 12px;
+        }
+
+        /* ======================================================
+           TELEMETRY STRIP
+        ====================================================== */
+
+        .telemetry-strip {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 10px;
+        }
+
+        .metric-box {
+            background: rgba(7, 17, 34, 0.85);
+            border: 1px solid rgba(51, 65, 85, 0.55);
+            border-radius: 8px;
+            padding: 8px 11px;
+        }
+
+        .metric-label {
+            font-size: 10px;
+            text-transform: uppercase;
+            color: #94a3b8;
+            letter-spacing: 0.04em;
+        }
+
+        .metric-val {
+            margin-top: 3px;
+            font-size: 14px;
+            font-weight: 700;
+            color: #f8fafc;
+        }
+    </style>
+</head>
+<body>
+
+<header class="top-header">
+    <div class="brand-group">
+        <div class="brand-logo-wrap">
+            <div class="brand-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                    <circle cx="12" cy="13" r="4"></circle>
+                </svg>
+            </div>
+            <div>
+                <div class="brand-title-row">
+                    <span class="brand-name">ChronoLive</span>
+                    <span class="brand-tag">Suivi Détection</span>
+                </div>
+                <div class="brand-sub">Détection coureurs (personne + vélo) &amp; OCR dossards dorsaux</div>
+            </div>
+        </div>
+
+        <div class="race-pill">
+            <span class="dot {{ 'green' if race_loaded else 'amber' }}"></span>
+            {% if course %}
+                <span><strong>{{ course.nom }}</strong> · {{ course.date or '' }}</span>
+            {% else %}
+                <span>Hors course — mode test &amp; cadrage caméra</span>
+            {% endif %}
+        </div>
+    </div>
+
+    <div class="header-actions">
+        <div class="status-pill" id="bridgeStatusPill">
+            <span class="dot slate" id="bridgeStatusDot"></span>
+            <span id="bridgeStatusText">Moteur arrêté</span>
+        </div>
+        <a href="{{ url_for('controle.controle') }}" class="btn">Gestionnaire de modules</a>
+        <a href="{{ back_url }}" class="btn">{{ back_label }}</a>
+    </div>
+</header>
+
+<main class="workspace">
+
+    <!-- Worker & Source Control Bar -->
+    <section class="card">
+        <div class="control-bar">
+            <div class="control-group">
+                <button class="btn btn-primary" id="btnStartWorker" onclick="startWorker()">Démarrer la détection</button>
+                <button class="btn btn-danger" id="btnStopWorker" onclick="stopWorker()" disabled>Arrêter</button>
+
+                <span class="field-label">Source</span>
+                <select id="sourceTypeSelect" onchange="onSourceTypeChange()">
+                    <option value="camera">Caméra téléphone S24 (WebSocket :{{ camera_port }})</option>
+                    <option value="video">Fichier vidéo (test)</option>
+                    <option value="webcam">Webcam PC (0)</option>
+                </select>
+                <input type="text" id="videoPathInput" class="path-input mono" placeholder="C:\chemin\vers\course.mp4" style="display:none;">
+
+                <div id="playbackControls" style="display:none;" class="control-group">
+                    <button class="btn" id="btnPauseResume" onclick="togglePlaybackPause()">Pause</button>
+                    <button class="btn" onclick="sendPlayback('restart')">Rejouer</button>
+                </div>
+            </div>
+
+            <div class="control-group">
+                <span class="field-label">Filtrage</span>
+                <button class="btn btn-active" id="btnFilterCyclists" onclick="setFilterMode('cyclists_only')">Cyclistes uniquement</button>
+                <button class="btn" id="btnFilterAll" onclick="setFilterMode('all_persons')">Toutes les personnes</button>
+
+                <span class="field-label">OCR</span>
+                <select id="ocrEngineSelect">
+                    <option value="auto">Auto (RapidOCR → EasyOCR)</option>
+                    <option value="rapidocr">RapidOCR (CPU rapide)</option>
+                    <option value="easyocr">EasyOCR</option>
+                </select>
+
+                <button class="btn" onclick="togglePhoneGuide()">Aide S24 / USB</button>
+            </div>
+        </div>
+
+        <div class="phone-guide" id="phoneGuide" style="margin-top: 12px;">
+            <strong>Connexion du téléphone caméra (Samsung S24 Camera2) — Vue arrière / 3/4 arrière</strong>
+            <div class="phone-guide-grid">
+                <div>
+                    <div><strong>Option A — USB filaire (recommandé en course, latence &lt; 10 ms)</strong></div>
+                    <div>1. Activer le débogage USB sur le S24 et brancher au PC.</div>
+                    <div>2. Exécuter dans PowerShell : <span class="code-chip mono">adb reverse tcp:{{ camera_port }} tcp:{{ camera_port }}</span></div>
+                    <div>3. Dans l'appli Android, viser : <span class="code-chip mono">ws://127.0.0.1:{{ camera_port }}/camera</span></div>
+                </div>
+                <div>
+                    <div><strong>Option B — Wi-Fi 5 GHz local</strong></div>
+                    <div>Dans l'appli Android Camera2, saisir :</div>
+                    <div style="margin-top:4px;"><span class="code-chip mono">ws://{{ lan_ip }}:{{ camera_port }}/camera</span></div>
+                    <div style="margin-top:4px; color:#94a3b8;">Autoriser le port TCP {{ camera_port }} dans le pare-feu Windows si besoin.</div>
+                </div>
+                <div>
+                    <div><strong>Réglages optique conseillés (dossard au dos)</strong></div>
+                    <div>• Obturateur manuel rapide : <strong>1/500 s à 1/1000 s</strong> (évite le flou de mouvement).</div>
+                    <div>• Mise au point fixe sur la zone 2–4 m après la ligne · 1080p 60 FPS.</div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <div class="alert-banner" id="errorBanner"></div>
+
+    <!-- Main Split Workspace -->
+    <section class="main-grid">
+
+        <!-- Left: Live MJPEG + Interactive ROI -->
+        <div class="card">
+            <div class="panel-header">
+                <div>
+                    <div class="panel-title">Flux vidéo en direct</div>
+                    <div class="panel-sub" id="streamSubtitle">Mode supervision uniquement — aucune écriture automatique dans le chronométrage</div>
+                </div>
+                <div class="toolbar">
+                    <button class="btn btn-active" id="btnStreamAnnotated" onclick="setStreamMode('annotated')">Annoté</button>
+                    <button class="btn" id="btnStreamRaw" onclick="setStreamMode('raw')">Brut</button>
+                    <label class="check-pill">
+                        <input type="checkbox" id="chkShowBibRoi" onchange="pushOverlayConfig()"> Zone dossard dos
+                    </label>
+                    <label class="check-pill">
+                        <input type="checkbox" id="chkShowBicycles" checked onchange="pushOverlayConfig()"> Boîtes vélos
+                    </label>
+                    <button class="btn" id="btnDrawRoi" onclick="toggleRoiDrawMode()">Dessiner zone ROI</button>
+                    <button class="btn" id="btnClearRoi" onclick="clearRoiZone()">Effacer ROI</button>
+                </div>
+            </div>
+
+            <div class="video-stage" id="videoStage">
+                <img id="liveStreamImg" alt="Flux vidéo détection">
+                <canvas class="roi-canvas" id="roiCanvas"></canvas>
+                <div class="video-placeholder" id="videoPlaceholder">
+                    <div style="font-size:15px; font-weight:700; color:#e2e8f0;" id="placeholderTitle">Moteur de détection arrêté</div>
+                    <div id="placeholderDesc">Cliquez sur <strong>Démarrer la détection</strong> ci-dessus ou lancez <span class="mono">python detection/detection_coureur.py --headless</span> dans un terminal.</div>
+                    <div class="log-box mono" id="workerLogBox" style="display:none;"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right: Active Tracks & Session History -->
+        <div class="right-stack">
+
+            <div class="card">
+                <div class="panel-header">
+                    <div>
+                        <div class="panel-title">Suivi en direct (dans le cadre)</div>
+                        <div class="panel-sub" id="activeSummary">0 piste active</div>
+                    </div>
+                    <span class="tag-mini mono" id="rosterHintTag">
+                        {% if race_loaded %}Base course active{% else %}Sans base course{% endif %}
+                    </span>
+                </div>
+                <div class="active-tracks-list" id="activeTracksList">
+                    <div class="empty-state">Aucun coureur détecté pour le moment.</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <div class="panel-header">
+                    <div>
+                        <div class="panel-title">Historique de session</div>
+                        <div class="panel-sub" id="historySummary">0 passage suivi</div>
+                    </div>
+                    <div class="toolbar">
+                        <button class="btn btn-active" id="fltAll" onclick="setHistoryFilter('all')">Tous</button>
+                        <button class="btn" id="fltConfirmed" onclick="setHistoryFilter('confirmed')">Confirmés</button>
+                        <button class="btn" id="fltPending" onclick="setHistoryFilter('pending')">À vérifier</button>
+                        <button class="btn" onclick="clearHistory()">Vider</button>
+                    </div>
+                </div>
+
+                <div class="history-scroll">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Heure</th>
+                                <th>Dos</th>
+                                <th>Dossard</th>
+                                <th>Coureur</th>
+                                <th>État</th>
+                            </tr>
+                        </thead>
+                        <tbody id="historyTableBody">
+                            <tr><td colspan="5" class="empty-state">Aucune détection enregistrée.</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+        </div>
+
+    </section>
+
+    <!-- Bottom Telemetry Strip -->
+    <section class="card">
+        <div class="telemetry-strip">
+            <div class="metric-box">
+                <div class="metric-label">Caméra / Source</div>
+                <div class="metric-val mono" id="metCamera">Hors ligne</div>
+            </div>
+            <div class="metric-box">
+                <div class="metric-label">Réception / Résolution</div>
+                <div class="metric-val mono" id="metReceive">0.0 FPS · —</div>
+            </div>
+            <div class="metric-box">
+                <div class="metric-label">Stage 1 · YOLO</div>
+                <div class="metric-val mono" id="metYolo">0.0 FPS · 0.0 ms</div>
+            </div>
+            <div class="metric-box">
+                <div class="metric-label">Stage 2 · OCR</div>
+                <div class="metric-val mono" id="metOcr">— · 0.0 ms</div>
+            </div>
+            <div class="metric-box">
+                <div class="metric-label">File OCR / Mode</div>
+                <div class="metric-val mono" id="metMode">0 en file · —</div>
+            </div>
+            <div class="metric-box">
+                <div class="metric-label">Buffer RAM</div>
+                <div class="metric-val mono" id="metBuffer">0.0 / 512 Mio</div>
+            </div>
+            <div class="metric-box">
+                <div class="metric-label">Pertes / Latence</div>
+                <div class="metric-val mono" id="metLatency">0 pert. · 0 ms</div>
+            </div>
+        </div>
+    </section>
+
+</main>
+
+<script>
+    let streamMode = "annotated";
+    let isOnline = false;
+    let historyFilter = "all";
+    let latestState = null;
+    let roiDrawActive = false;
+    let roiDragStart = null;
+    let roiDragCurrent = null;
+    let currentRoiZone = null;
+
+    function showError(msg) {
+        const banner = document.getElementById("errorBanner");
+        if (msg) {
+            banner.textContent = msg;
+            banner.classList.add("visible");
+        } else {
+            banner.textContent = "";
+            banner.classList.remove("visible");
+        }
+    }
+
+    function togglePhoneGuide() {
+        document.getElementById("phoneGuide").classList.toggle("open");
+    }
+
+    function onSourceTypeChange() {
+        const val = document.getElementById("sourceTypeSelect").value;
+        document.getElementById("videoPathInput").style.display = (val === "video") ? "inline-block" : "none";
+    }
+
+    async function postJson(url, payload) {
+        const resp = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload || {})
+        });
+        const data = await resp.json();
+        if (!resp.ok || data.ok === false) {
+            throw new Error(data.error || ("Erreur HTTP " + resp.status));
+        }
+        return data;
+    }
+
+    async function startWorker() {
+        showError("");
+        const sourceType = document.getElementById("sourceTypeSelect").value;
+        const videoPath = document.getElementById("videoPathInput").value;
+        const ocrEngine = document.getElementById("ocrEngineSelect").value;
+        const filterMode = document.getElementById("btnFilterAll").classList.contains("btn-active")
+            ? "all_persons"
+            : "cyclists_only";
+        try {
+            await postJson("/detection/worker/start", {
+                source_type: sourceType,
+                video_path: videoPath,
+                filter_mode: filterMode,
+                ocr_engine: ocrEngine
+            });
+            refreshOnce();
+        } catch (err) {
+            showError(err.message);
+        }
+    }
+
+    async function stopWorker() {
+        showError("");
+        try {
+            await postJson("/detection/worker/stop", {});
+            refreshOnce();
+        } catch (err) {
+            showError(err.message);
+        }
+    }
+
+    async function setFilterMode(mode) {
+        document.getElementById("btnFilterCyclists").classList.toggle("btn-active", mode === "cyclists_only");
+        document.getElementById("btnFilterAll").classList.toggle("btn-active", mode === "all_persons");
+        if (!isOnline) return;
+        try {
+            await postJson("/detection/config", { filter_mode: mode });
+        } catch (err) {
+            showError(err.message);
+        }
+    }
+
+    async function pushOverlayConfig() {
+        if (!isOnline) return;
+        try {
+            await postJson("/detection/config", {
+                show_bib_roi: document.getElementById("chkShowBibRoi").checked,
+                show_bicycles: document.getElementById("chkShowBicycles").checked
+            });
+        } catch (err) {
+            showError(err.message);
+        }
+    }
+
+    async function clearRoiZone() {
+        currentRoiZone = null;
+        drawRoiCanvas();
+        if (!isOnline) return;
+        try {
+            await postJson("/detection/config", { roi_zone: null });
+        } catch (err) {
+            showError(err.message);
+        }
+    }
+
+    async function clearHistory() {
+        if (!isOnline) return;
+        try {
+            await postJson("/detection/config", { clear_history: true });
+            refreshOnce();
+        } catch (err) {
+            showError(err.message);
+        }
+    }
+
+    async function sendPlayback(action) {
+        try {
+            await postJson("/detection/playback", { action: action });
+            refreshOnce();
+        } catch (err) {
+            showError(err.message);
+        }
+    }
+
+    function togglePlaybackPause() {
+        const paused = Boolean(latestState && latestState.playback && latestState.playback.paused);
+        sendPlayback(paused ? "resume" : "pause");
+    }
+
+    function setStreamMode(mode) {
+        streamMode = mode;
+        document.getElementById("btnStreamAnnotated").classList.toggle("btn-active", mode === "annotated");
+        document.getElementById("btnStreamRaw").classList.toggle("btn-active", mode === "raw");
+        if (isOnline) {
+            const img = document.getElementById("liveStreamImg");
+            img.src = "/detection/stream/" + streamMode + "?t=" + Date.now();
+        }
+    }
+
+    /* ======================================================
+       INTERACTIVE ROI DRAWING
+    ====================================================== */
+
+    function toggleRoiDrawMode() {
+        roiDrawActive = !roiDrawActive;
+        const btn = document.getElementById("btnDrawRoi");
+        const canvas = document.getElementById("roiCanvas");
+        btn.classList.toggle("btn-active", roiDrawActive);
+        btn.textContent = roiDrawActive ? "Glisser sur la vidéo…" : "Dessiner zone ROI";
+        canvas.classList.toggle("drawing", roiDrawActive);
+        drawRoiCanvas();
+    }
+
+    function syncCanvasSize() {
+        const canvas = document.getElementById("roiCanvas");
+        const stage = document.getElementById("videoStage");
+        if (canvas.width !== stage.clientWidth || canvas.height !== stage.clientHeight) {
+            canvas.width = stage.clientWidth;
+            canvas.height = stage.clientHeight;
+        }
+    }
+
+    function getImageDisplayRect() {
+        const stage = document.getElementById("videoStage");
+        const img = document.getElementById("liveStreamImg");
+        const sw = stage.clientWidth;
+        const sh = stage.clientHeight;
+        if (!img.naturalWidth || !img.naturalHeight) {
+            return { x: 0, y: 0, w: sw, h: sh };
+        }
+        const scale = Math.min(sw / img.naturalWidth, sh / img.naturalHeight);
+        const w = img.naturalWidth * scale;
+        const h = img.naturalHeight * scale;
+        return { x: (sw - w) * 0.5, y: (sh - h) * 0.5, w: w, h: h };
+    }
+
+    function drawRoiCanvas() {
+        syncCanvasSize();
+        const canvas = document.getElementById("roiCanvas");
+        const ctx = canvas.getContext("2d");
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        if (roiDragStart && roiDragCurrent) {
+            const x = Math.min(roiDragStart.x, roiDragCurrent.x);
+            const y = Math.min(roiDragStart.y, roiDragCurrent.y);
+            const w = Math.abs(roiDragCurrent.x - roiDragStart.x);
+            const h = Math.abs(roiDragCurrent.y - roiDragStart.y);
+            ctx.save();
+            ctx.strokeStyle = "#38bdf8";
+            ctx.lineWidth = 2;
+            ctx.setLineDash([6, 4]);
+            ctx.fillStyle = "rgba(56, 189, 248, 0.14)";
+            ctx.fillRect(x, y, w, h);
+            ctx.strokeRect(x, y, w, h);
+            ctx.restore();
+        }
+    }
+
+    (function initRoiCanvasEvents() {
+        const canvas = document.getElementById("roiCanvas");
+        canvas.addEventListener("mousedown", function (ev) {
+            if (!roiDrawActive) return;
+            const rect = canvas.getBoundingClientRect();
+            roiDragStart = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+            roiDragCurrent = roiDragStart;
+            drawRoiCanvas();
+        });
+        canvas.addEventListener("mousemove", function (ev) {
+            if (!roiDrawActive || !roiDragStart) return;
+            const rect = canvas.getBoundingClientRect();
+            roiDragCurrent = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+            drawRoiCanvas();
+        });
+        window.addEventListener("mouseup", async function () {
+            if (!roiDrawActive || !roiDragStart || !roiDragCurrent) return;
+            const start = roiDragStart;
+            const end = roiDragCurrent;
+            roiDragStart = null;
+            roiDragCurrent = null;
+            drawRoiCanvas();
+
+            const box = getImageDisplayRect();
+            const nx1 = Math.max(0, Math.min(1, (Math.min(start.x, end.x) - box.x) / Math.max(1, box.w)));
+            const ny1 = Math.max(0, Math.min(1, (Math.min(start.y, end.y) - box.y) / Math.max(1, box.h)));
+            const nx2 = Math.max(0, Math.min(1, (Math.max(start.x, end.x) - box.x) / Math.max(1, box.w)));
+            const ny2 = Math.max(0, Math.min(1, (Math.max(start.y, end.y) - box.y) / Math.max(1, box.h)));
+
+            toggleRoiDrawMode();
+            if ((nx2 - nx1) >= 0.05 && (ny2 - ny1) >= 0.05) {
+                currentRoiZone = [nx1, ny1, nx2, ny2];
+                try {
+                    await postJson("/detection/config", { roi_zone: currentRoiZone });
+                } catch (err) {
+                    showError(err.message);
+                }
+            }
+        });
+    })();
+
+    /* ======================================================
+       TRACKING & HISTORY RENDERING
+    ====================================================== */
+
+    function setHistoryFilter(flt) {
+        historyFilter = flt;
+        document.getElementById("fltAll").classList.toggle("btn-active", flt === "all");
+        document.getElementById("fltConfirmed").classList.toggle("btn-active", flt === "confirmed");
+        document.getElementById("fltPending").classList.toggle("btn-active", flt === "pending");
+        if (latestState) renderHistory(latestState.recent_tracks || []);
+    }
+
+    function escapeHtml(text) {
+        const div = document.createElement("div");
+        div.textContent = text == null ? "" : String(text);
+        return div.innerHTML;
+    }
+
+    function renderActiveTracks(tracks) {
+        const container = document.getElementById("activeTracksList");
+        document.getElementById("activeSummary").textContent =
+            tracks.length + (tracks.length > 1 ? " pistes actives" : " piste active");
+
+        if (!tracks.length) {
+            container.innerHTML = '<div class="empty-state">Aucun coureur dans le cadre.</div>';
+            return;
+        }
+
+        container.innerHTML = tracks.map(function (t) {
+            const cls = t.bib_stable ? "confirmed" : (t.bib_number ? "provisional" : "");
+            const badgeCls = t.bib_stable ? "bib-confirmed" : (t.bib_number ? "bib-provisional" : "bib-pending");
+            const bibText = t.bib_number
+                ? (t.bib_stable ? ("DOSSARD " + t.bib_number) : ("DOSSARD ? " + t.bib_number))
+                : "Lecture OCR…";
+            const confPct = t.bib_number ? Math.round((t.bib_confidence || 0) * 100) + "%" : "";
+            const cropHtml = t.has_crop
+                ? '<img class="crop-thumb" src="/detection/tracks/' + t.track_id + '/crop.jpg?v=' + (t.ocr_attempts || 0) + '_' + (t.best_sharpness || 0) + '" alt="Dos">'
+                : '<div class="crop-thumb">Dos —</div>';
+            const riderLine = t.rider_name
+                ? '<div style="margin-top:4px; font-size:12px; color:#6ee7b7; font-weight:600;">' + escapeHtml(t.rider_name) + (t.rider_category ? ' · ' + escapeHtml(t.rider_category) : '') + '</div>'
+                : (t.bib_number ? '<div style="margin-top:4px; font-size:11px; color:#94a3b8;">Non associé à un inscrit</div>' : '');
+
+            return (
+                '<div class="track-card ' + cls + '">' +
+                    cropHtml +
+                    '<div>' +
+                        '<div style="display:flex; align-items:center; justify-content:space-between; gap:6px; flex-wrap:wrap;">' +
+                            '<span class="bib-badge ' + badgeCls + '">' + escapeHtml(bibText) + (confPct ? ' · ' + confPct : '') + '</span>' +
+                            '<span class="tag-mini mono">Track #' + escapeHtml(t.track_id) + ' · ' + (t.is_rider ? 'Cycliste' : 'Personne') + '</span>' +
+                        '</div>' +
+                        riderLine +
+                        '<div style="margin-top:4px; font-size:11px; color:#94a3b8;" class="mono">' +
+                            'Votes ' + (t.votes || 0) + '/' + (t.required_votes || 3) +
+                            ' · Netteté ' + Math.round(t.best_sharpness || 0) +
+                            ' · Frames ' + (t.frames_seen || 0) +
+                        '</div>' +
+                    '</div>' +
+                '</div>'
+            );
+        }).join("");
+    }
+
+    function renderHistory(tracks) {
+        const filtered = tracks.filter(function (t) {
+            if (historyFilter === "confirmed") return Boolean(t.bib_stable);
+            if (historyFilter === "pending") return !t.bib_stable;
+            return true;
+        });
+
+        document.getElementById("historySummary").textContent =
+            filtered.length + (filtered.length > 1 ? " pistes affichées" : " piste affichée");
+
+        const tbody = document.getElementById("historyTableBody");
+        if (!filtered.length) {
+            tbody.innerHTML = '<tr><td colspan="5" class="empty-state">Aucune piste pour ce filtre.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = filtered.slice(0, 60).map(function (t) {
+            const cropCell = t.has_crop
+                ? '<img class="crop-mini" src="/detection/tracks/' + t.track_id + '/crop.jpg?v=' + (t.ocr_attempts || 0) + '_' + (t.best_sharpness || 0) + '" alt="Dos">'
+                : '<span class="mono" style="color:#64748b;">—</span>';
+            const bibCell = t.bib_number
+                ? '<strong class="mono">' + escapeHtml(t.bib_number) + '</strong> <span style="color:#94a3b8;">(' + Math.round((t.bib_confidence || 0) * 100) + '%)</span>'
+                : '<span style="color:#64748b;">Non lu</span>';
+            const riderCell = t.rider_name
+                ? '<span style="color:#6ee7b7; font-weight:600;">' + escapeHtml(t.rider_name) + '</span>'
+                : '<span style="color:#64748b;">—</span>';
+            const statusCell = t.bib_stable
+                ? '<span class="tag-mini tag-roster">Confirmé</span>'
+                : (t.bib_number ? '<span class="tag-mini" style="color:#fcd34d;">Provisoire</span>' : '<span class="tag-mini">En cours</span>');
+
+            return (
+                '<tr>' +
+                    '<td class="mono">' + escapeHtml(t.last_seen_time || t.first_seen_time || "—") + '<div style="font-size:10px;color:#64748b;">#' + escapeHtml(t.track_id) + '</div></td>' +
+                    '<td>' + cropCell + '</td>' +
+                    '<td>' + bibCell + '</td>' +
+                    '<td>' + riderCell + '</td>' +
+                    '<td>' + statusCell + '</td>' +
+                '</tr>'
+            );
+        }).join("");
+    }
+
+    function applyState(data) {
+        latestState = data;
+        const worker = data.worker || {};
+        const tel = data.telemetry || {};
+        const cfg = data.config || {};
+        const pb = data.playback || {};
+        const wasOnline = isOnline;
+        isOnline = Boolean(data.online);
+
+        // Status pill & buttons
+        const dot = document.getElementById("bridgeStatusDot");
+        const statusText = document.getElementById("bridgeStatusText");
+        dot.className = "dot " + (isOnline ? (tel.camera_connected ? "green" : "amber") : (worker.managed_running ? "amber" : "slate"));
+        if (isOnline) {
+            statusText.textContent = tel.camera_connected ? "En ligne · Source active" : "En ligne · En attente caméra";
+        } else if (worker.managed_running) {
+            statusText.textContent = "Démarrage du modèle…";
+        } else {
+            statusText.textContent = "Moteur arrêté";
+        }
+
+        document.getElementById("btnStartWorker").disabled = Boolean(worker.managed_running || isOnline);
+        document.getElementById("btnStopWorker").disabled = !Boolean(worker.managed_running);
+
+        // Video element vs placeholder
+        const img = document.getElementById("liveStreamImg");
+        const placeholder = document.getElementById("videoPlaceholder");
+        if (isOnline && !wasOnline) {
+            img.src = "/detection/stream/" + streamMode + "?t=" + Date.now();
+        } else if (!isOnline && wasOnline) {
+            img.removeAttribute("src");
+        }
+        img.classList.toggle("active", isOnline);
+        placeholder.classList.toggle("hidden", isOnline);
+
+        if (!isOnline) {
+            document.getElementById("placeholderTitle").textContent = worker.managed_running
+                ? "Initialisation de YOLO / OCR en cours…"
+                : "Moteur de détection arrêté";
+            const logs = worker.logs || [];
+            const logBox = document.getElementById("workerLogBox");
+            if (logs.length) {
+                logBox.style.display = "block";
+                logBox.textContent = logs.slice(-14).join("\n");
+                logBox.scrollTop = logBox.scrollHeight;
+            } else {
+                logBox.style.display = "none";
+            }
+            if (worker.last_error) {
+                showError(worker.last_error);
+            }
+        }
+
+        // Playback controls for video source
+        const isVideo = pb.source_type === "video";
+        document.getElementById("playbackControls").style.display = isVideo && isOnline ? "inline-flex" : "none";
+        document.getElementById("btnPauseResume").textContent = pb.paused ? "Reprendre" : "Pause";
+
+        // Sync runtime config toggles when online
+        if (isOnline && cfg.filter_mode) {
+            document.getElementById("btnFilterCyclists").classList.toggle("btn-active", cfg.filter_mode === "cyclists_only");
+            document.getElementById("btnFilterAll").classList.toggle("btn-active", cfg.filter_mode === "all_persons");
+            document.getElementById("chkShowBibRoi").checked = Boolean(cfg.show_bib_roi);
+            document.getElementById("chkShowBicycles").checked = cfg.show_bicycles !== false;
+        }
+
+        if (data.roster_count > 0) {
+            document.getElementById("rosterHintTag").textContent = data.roster_count + " dossards chargés";
+        }
+
+        // Active & history tracks
+        renderActiveTracks(data.active_tracks || []);
+        renderHistory(data.recent_tracks || []);
+
+        // Telemetry strip
+        document.getElementById("metCamera").textContent = isOnline
+            ? (tel.camera_connected ? ("Connectée (" + (pb.source_label || "S24") + ")") : "En attente S24")
+            : "Hors ligne";
+        document.getElementById("metReceive").textContent =
+            Number(tel.received_fps || 0).toFixed(1) + " FPS · " + (tel.resolution || "—");
+        document.getElementById("metYolo").textContent =
+            Number(tel.analysis_fps || 0).toFixed(1) + " FPS · " + Number(tel.last_yolo_ms || 0).toFixed(1) + " ms";
+        document.getElementById("metOcr").textContent =
+            (tel.ocr_engine || "—") + " · " + Number(tel.last_ocr_ms || 0).toFixed(1) + " ms";
+        document.getElementById("metMode").textContent =
+            (tel.ocr_queue_depth || 0) + " en file · " + (tel.mode_buffer || "—");
+        document.getElementById("metBuffer").textContent =
+            Number(tel.buffered_mib || 0).toFixed(1) + " / " + Number(tel.buffer_limit_mib || 512).toFixed(0) + " Mio";
+        document.getElementById("metLatency").textContent =
+            (tel.frames_dropped_by_buffer || 0) + " pert. · " + Number(tel.last_processing_latency_ms || 0).toFixed(0) + " ms";
+    }
+
+    async function refreshOnce() {
+        try {
+            const resp = await fetch("/detection/data");
+            if (resp.ok) {
+                applyState(await resp.json());
+            }
+        } catch (_err) {
+            // Ignore transient polling error
+        }
+    }
+
+    (function connectEvents() {
+        if (typeof EventSource === "undefined") {
+            setInterval(refreshOnce, 1000);
+            refreshOnce();
+            return;
+        }
+        const source = new EventSource("/detection/events");
+        source.onmessage = function (ev) {
+            try {
+                applyState(JSON.parse(ev.data));
+            } catch (_err) {}
+        };
+        source.onerror = function () {
+            // Browser automatically reconnects EventSource; trigger one immediate fetch meanwhile.
+            refreshOnce();
+        };
+        refreshOnce();
+    })();
+</script>
+</body>
+</html>

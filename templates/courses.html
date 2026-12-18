@@ -219,6 +219,15 @@
             Gestionnaire de modules
         </a>
 
+        {% if module_enabled("detection_live") %}
+            <a
+                href="{{ url_for('detection_live.detection_page') }}"
+                class="button"
+            >
+                Suivi détection
+            </a>
+        {% endif %}
+
     </div>
 
 

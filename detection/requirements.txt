@@ -4,4 +4,6 @@ numpy>=1.24
 opencv-python>=4.8
 Pillow>=10.0
 ultralytics>=8.4.0
+# Moteur OCR rapide CPU par défaut ; EasyOCR reste pris en charge en repli.
+rapidocr-onnxruntime>=1.3.0
 easyocr>=1.7.2
