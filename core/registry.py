@@ -380,12 +380,28 @@ class ModuleRegistry:
 
     def is_endpoint_disabled(self, endpoint: str | None) -> bool:
         """Return ``True`` if ``endpoint`` belongs to a loaded module currently in standby."""
+        return self.get_disabled_module_for_endpoint(endpoint) is not None
+
+    def get_disabled_module_for_endpoint(self, endpoint: str | None) -> ModuleSpec | None:
+        """Return the standby ``ModuleSpec`` owning ``endpoint``, or ``None``."""
         if not endpoint or "." not in endpoint:
-            return False
+            return None
         blueprint_name = endpoint.split(".", 1)[0]
         with self._lock:
             owner = self._blueprint_owners.get(blueprint_name)
-            return owner is not None and owner in self._standby
+            if owner is not None and owner in self._standby:
+                return self._loaded.get(owner)
+        return None
+
+    def is_registered_public_endpoint(self, endpoint: str | None) -> bool:
+        """Return ``True`` if ``endpoint`` is declared public by any loaded module."""
+        if not endpoint:
+            return False
+        with self._lock:
+            return any(
+                endpoint in spec.public_endpoints
+                for spec in self._loaded.values()
+            )
 
     def get_module_status(self, name: str) -> dict[str, Any] | None:
         """Query the optional ``get_status`` callback for an active module safely."""

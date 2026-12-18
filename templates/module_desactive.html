@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ChronoLive — {{ title }}</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            margin: 0;
+            min-height: 100%;
+            font-family: Arial, Helvetica, sans-serif;
+            background: #f4f6f8;
+            color: #111827;
+        }
+
+        body {
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+        }
+
+        header {
+            min-height: 70px;
+            padding: 0 30px;
+            background: #111827;
+            color: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+        }
+
+        .logo {
+            font-size: 24px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+        }
+
+        .header-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            background: rgba(245, 158, 11, 0.16);
+            color: #fde68a;
+            font-size: 12px;
+            font-weight: 700;
+        }
+
+        .pill-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: #f59e0b;
+        }
+
+        main {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 28px 20px;
+        }
+
+        .status-card {
+            width: 100%;
+            max-width: 540px;
+            background: #ffffff;
+            border-radius: 16px;
+            padding: 34px 32px;
+            box-shadow: 0 10px 28px rgba(15, 23, 42, 0.08);
+            border: 1px solid #e5e7eb;
+            text-align: center;
+        }
+
+        .state-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 14px;
+            border-radius: 999px;
+            background: #fff7ed;
+            border: 1px solid #fed7aa;
+            color: #9a3412;
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+        }
+
+        h1 {
+            margin: 18px 0 10px;
+            font-size: 24px;
+            line-height: 1.25;
+            color: #111827;
+        }
+
+        p.message {
+            margin: 0;
+            font-size: 15px;
+            line-height: 1.6;
+            color: #4b5563;
+        }
+
+        .module-chip {
+            margin-top: 16px;
+            display: inline-block;
+            padding: 5px 12px;
+            border-radius: 8px;
+            background: #f3f4f6;
+            border: 1px solid #e5e7eb;
+            color: #374151;
+            font-size: 13px;
+            font-weight: 700;
+        }
+
+        .actions {
+            margin-top: 26px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 12px 20px;
+            border-radius: 10px;
+            font-size: 14px;
+            font-weight: 700;
+            text-decoration: none;
+            cursor: pointer;
+            border: 1px solid #d1d5db;
+            background: #ffffff;
+            color: #111827;
+            transition: background 0.16s ease, border-color 0.16s ease;
+        }
+
+        .btn:hover {
+            background: #f9fafb;
+            border-color: #9ca3af;
+        }
+
+        .btn.primary {
+            background: #111827;
+            border-color: #111827;
+            color: #ffffff;
+        }
+
+        .btn.primary:hover {
+            background: #1f2937;
+            border-color: #1f2937;
+        }
+
+        .refresh-note {
+            margin-top: 16px;
+            font-size: 12px;
+            color: #6b7280;
+        }
+
+        @media (max-width: 600px) {
+            header {
+                padding: 0 18px;
+            }
+
+            .status-card {
+                padding: 26px 20px;
+            }
+
+            h1 {
+                font-size: 20px;
+            }
+
+            .actions {
+                flex-direction: column;
+            }
+
+            .btn {
+                width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo">ChronoLive</div>
+        <div class="header-pill">
+            <span class="pill-dot"></span>
+            <span>{{ badge_label }}</span>
+        </div>
+    </header>
+
+    <main>
+        <section class="status-card">
+            <div class="state-badge">{{ badge_label }}</div>
+
+            <h1>{{ title }}</h1>
+            <p class="message">{{ message }}</p>
+
+            {% if not is_public and module_name %}
+            <div class="module-chip">Module concerné : {{ module_name }}</div>
+            {% endif %}
+
+            <div class="actions">
+                {% if is_public %}
+                <button
+                    type="button"
+                    class="btn primary"
+                    onclick="window.location.reload()"
+                >
+                    Actualiser maintenant
+                </button>
+                {% else %}
+                    {% if controle_url %}
+                    <a class="btn primary" href="{{ controle_url }}">
+                        Ouvrir le Gestionnaire de modules
+                    </a>
+                    {% endif %}
+                    {% if back_url %}
+                    <a class="btn" href="{{ back_url }}">
+                        {{ back_label or 'Retour' }}
+                    </a>
+                    {% endif %}
+                {% endif %}
+            </div>
+
+            {% if is_public and auto_refresh_seconds %}
+            <div class="refresh-note">
+                Vérification automatique toutes les {{ auto_refresh_seconds }} secondes…
+            </div>
+            {% endif %}
+        </section>
+    </main>
+
+    {% if is_public and auto_refresh_seconds %}
+    <script>
+        (function () {
+            const delayMs = {{ auto_refresh_seconds * 1000 }};
+            async function checkAvailability() {
+                try {
+                    const response = await fetch(window.location.href, { cache: "no-store" });
+                    if (response.ok) {
+                        window.location.reload();
+                    }
+                } catch (_err) {
+                    // Ignore transient network errors and retry on next interval.
+                }
+            }
+            setInterval(checkAvailability, delayMs);
+        })();
+    </script>
+    {% endif %}
+
+</body>
+</html>

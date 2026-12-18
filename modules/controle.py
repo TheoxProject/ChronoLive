@@ -167,10 +167,10 @@ MODULE_SPEC = ModuleSpec(
     name="controle",
     blueprint=controle_bp,
     required=True,
-    nav_label="Tableau de contrôle",
-    nav_endpoint="controle.controle",
+    nav_label=None,
+    nav_endpoint=None,
     nav_order=50,
-    display_name="Tableau de contrôle",
+    display_name="Gestionnaire de modules",
     description="Supervision de l'architecture modulaire et pilotage à chaud des modules optionnels.",
     icon="cpu",
 )

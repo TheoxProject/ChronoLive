@@ -22,7 +22,7 @@ ChronoLive s'appuie sur un noyau (`core/`) qui charge automatiquement :
 - **Modules cœur (obligatoires)** : `dashboard`, `inscription`, `chronometrage` (mode manuel & arrivées manquées), `resultats` et `controle` (`/controle`). L'application refuse de les désactiver afin de garantir le fonctionnement minimal le jour de la course.
 - **Modules optionnels** : découverts automatiquement dans `modules/` (comme `classement_live`) et `debug/database.py`. Si un module optionnel est désactivé, absent ou en erreur, ChronoLive démarre et fonctionne normalement sans lui.
 
-### Tableau de contrôle (`/controle`) et pilotage à chaud
+### Gestionnaire de modules (`/controle`) et pilotage à chaud
 
 Accessible sur le port privé (`http://127.0.0.1:5001/controle`) **avant** comme **pendant** la course :
 - Visualisation des modules cœur, des modules optionnels, des erreurs isolées et du slot en attente pour le futur chronométrage automatique.

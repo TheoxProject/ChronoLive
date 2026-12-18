@@ -145,6 +145,56 @@ def trouver_course(
     return None
 
 
+def _get_request_port() -> int:
+    """Safely extract the local server port serving the active request."""
+    try:
+        return int(request.environ.get("SERVER_PORT", 0))
+    except (TypeError, ValueError):
+        return 0
+
+
+def _is_stream_endpoint(endpoint: str | None) -> bool:
+    """Return True if the request targets an SSE streaming endpoint."""
+    return bool(endpoint and endpoint.endswith("_stream")) or request.path.endswith("/stream")
+
+
+def _render_disabled_module_page(
+    *,
+    title: str,
+    message: str,
+    badge_label: str,
+    module_name: str | None,
+    is_public: bool,
+    status_code: int = 503,
+):
+    """Render the dedicated ChronoLive unavailable-module HTML page."""
+    headers = {"Retry-After": "10"} if is_public else {}
+    controle_url = None if is_public else url_for("controle.controle")
+    back_url = None
+    back_label = None
+    if not is_public:
+        if base_est_initialisee():
+            back_url = url_for("dashboard.dashboard")
+            back_label = "Retour au Dashboard"
+        else:
+            back_url = url_for("accueil")
+            back_label = "Retour aux courses"
+
+    html = render_template(
+        "module_desactive.html",
+        title=title,
+        message=message,
+        badge_label=badge_label,
+        module_name=module_name,
+        is_public=is_public,
+        auto_refresh_seconds=10 if is_public else None,
+        controle_url=controle_url,
+        back_url=back_url,
+        back_label=back_label,
+    )
+    return html, status_code, headers
+
+
 # ------------------------------------------------------------
 # FACTORY APPLICATION FLASK
 # ------------------------------------------------------------
@@ -199,32 +249,78 @@ def create_app(
 
             if not base_est_initialisee():
 
-                return (
-                    "Aucune course n'est actuellement chargée.",
-                    503,
+                if _is_stream_endpoint(endpoint):
+                    return (
+                        "Aucune course n'est actuellement chargée.",
+                        503,
+                        {"Retry-After": "10"},
+                    )
+
+                return _render_disabled_module_page(
+                    title="Aucune course en cours",
+                    message=(
+                        "Aucune course n'est actuellement chargée par "
+                        "l'organisation. Le classement apparaîtra automatiquement "
+                        "dès le lancement de l'épreuve."
+                    ),
+                    badge_label="En attente de course",
+                    module_name="Classement Live",
+                    is_public=True,
                 )
 
             return
 
         # ----------------------------------------------------
-        # PORT UTILISÉ
+        # PORT UTILISÉ & MODULES OPTIONNELS EN VEILLE
         # ----------------------------------------------------
 
-        try:
+        port = _get_request_port()
+        disabled_spec = registry.get_disabled_module_for_endpoint(endpoint)
 
-            port = int(
-                request.environ.get(
-                    "SERVER_PORT",
-                    0
+        if disabled_spec is not None:
+
+            mod_display = disabled_spec.display_name or disabled_spec.name
+
+            if registry.is_registered_public_endpoint(endpoint):
+
+                if _is_stream_endpoint(endpoint):
+                    return (
+                        "Service momentanément indisponible.",
+                        503,
+                        {"Retry-After": "10"},
+                    )
+
+                if port != PORT_PRIVE:
+                    return _render_disabled_module_page(
+                        title="Classement en direct momentanément indisponible",
+                        message=(
+                            "La diffusion en direct est actuellement désactivée "
+                            "par l'organisation. La page s'actualisera "
+                            "automatiquement dès sa réactivation."
+                        ),
+                        badge_label="Diffusion en pause",
+                        module_name=mod_display,
+                        is_public=True,
+                    )
+
+            if port != PORT_PRIVE:
+                return (
+                    "Accès interdit.<br><br>"
+                    "Cette page est réservée au PC de course.",
+                    403,
                 )
+
+            return _render_disabled_module_page(
+                title=f"{mod_display} est désactivé",
+                message=(
+                    "Ce module optionnel est actuellement en veille. Vous "
+                    "pouvez le réactiver à chaud sans redémarrer ChronoLive "
+                    "depuis le Gestionnaire de modules."
+                ),
+                badge_label="Module en veille",
+                module_name=mod_display,
+                is_public=False,
             )
-
-        except (
-            TypeError,
-            ValueError
-        ):
-
-            port = 0
 
         # ----------------------------------------------------
         # TOUT LE RESTE EST PRIVÉ
@@ -245,13 +341,6 @@ def create_app(
         if endpoint in ENDPOINTS_ACCES_TOUJOURS_PRIVE:
 
             return
-
-        if registry.is_endpoint_disabled(endpoint):
-
-            return (
-                "Ce module optionnel est actuellement désactivé.",
-                503,
-            )
 
         # ----------------------------------------------------
         # UNE DB EST DÉJÀ CHARGÉE

@@ -346,11 +346,11 @@ class ModularArchitectureTestCase(unittest.TestCase):
         # Before any race is loaded, /controle is still accessible on private port.
         self.assertFalse(database.base_est_initialisee())
         home_html = client.get("/", base_url=private_url).get_data(as_text=True)
-        self.assertIn("Tableau de contrôle des modules", home_html)
+        self.assertIn("Gestionnaire de modules", home_html)
 
         pre_resp = client.get("/controle", base_url=private_url)
         self.assertEqual(pre_resp.status_code, 200)
-        self.assertIn("CONTROL BOARD", pre_resp.get_data(as_text=True))
+        self.assertIn("GESTIONNAIRE DE MODULES", pre_resp.get_data(as_text=True))
 
         pre_data = client.get("/controle/data", base_url=private_url).get_json()
         self.assertFalse(pre_data["race_loaded"])
@@ -408,20 +408,43 @@ class ModularArchitectureTestCase(unittest.TestCase):
         self.assertFalse(off_payload["result"]["enabled"])
         self.assertEqual(off_payload["result"]["state"], "standby")
 
-        # Public port immediately returns 403 and private port returns 503 for standby module.
-        self.assertEqual(client.get("/classement_live", base_url=public_url).status_code, 403)
-        self.assertEqual(client.get("/classement_live", base_url=private_url).status_code, 503)
+        # Public port shows dedicated 503 unavailable HTML page (never 403),
+        # SSE returns 503 with Retry-After, and private port shows operator 503 page.
+        pub_disabled_resp = client.get("/classement_live", base_url=public_url)
+        self.assertEqual(pub_disabled_resp.status_code, 503)
+        self.assertEqual(pub_disabled_resp.headers.get("Retry-After"), "10")
+        pub_disabled_html = pub_disabled_resp.get_data(as_text=True)
+        self.assertIn("Classement en direct momentanément indisponible", pub_disabled_html)
+        self.assertIn("Vérification automatique", pub_disabled_html)
+        self.assertNotIn("Accès interdit", pub_disabled_html)
+
+        stream_disabled_resp = client.get("/classement_live/stream", base_url=public_url)
+        self.assertEqual(stream_disabled_resp.status_code, 503)
+        self.assertEqual(stream_disabled_resp.headers.get("Retry-After"), "10")
+
+        priv_disabled_resp = client.get("/classement_live", base_url=private_url)
+        self.assertEqual(priv_disabled_resp.status_code, 503)
+        priv_disabled_html = priv_disabled_resp.get_data(as_text=True)
+        self.assertIn("Gestionnaire de modules", priv_disabled_html)
+        self.assertIn("/controle", priv_disabled_html)
+
+        # Private routes remain strictly 403 on public port even when live ranking is standby.
+        self.assertEqual(client.get("/dashboard", base_url=public_url).status_code, 403)
+        self.assertEqual(client.get("/controle", base_url=public_url).status_code, 403)
 
         # EventBus skips standby owner without restarting.
         event_bus.emit("ranking_updated")
         self.assertEqual(ranking_calls, 1)
 
-        # Dashboard nav drops Classement live while in standby.
+        # Dashboard nav drops Classement live and does not show Gestionnaire de modules;
+        # Surveillance du système panel displays the Gestionnaire de modules button instead.
         dash_html = client.get("/dashboard", base_url=private_url).get_data(as_text=True)
         nav_match = re.search(r'<nav class="navigation">(.*?)</nav>', dash_html, re.DOTALL)
         self.assertIsNotNone(nav_match)
         self.assertNotIn("Classement live", nav_match.group(1))
-        self.assertIn("Tableau de contrôle", nav_match.group(1))
+        self.assertNotIn("Gestionnaire de modules", nav_match.group(1))
+        self.assertIn('class="system-module-button"', dash_html)
+        self.assertIn("Gestionnaire de modules", dash_html)
 
         # State is persisted to JSON on disk.
         persisted = json.loads(state_file.read_text(encoding="utf-8"))
@@ -435,7 +458,7 @@ class ModularArchitectureTestCase(unittest.TestCase):
         restored_client = restored_app.test_client()
         self.assertEqual(
             restored_client.get("/classement_live", base_url=public_url).status_code,
-            403,
+            503,
         )
         self.assertTrue(
             restored_app.extensions["chronolive_registry"].has_any_registered_public_endpoints()
@@ -516,6 +539,34 @@ class ModularArchitectureTestCase(unittest.TestCase):
         self.assertEqual(auto_data["snapshot"]["planned_slots"], [])
         optional_names = [m["name"] for m in auto_data["snapshot"]["optional_modules"]]
         self.assertIn("chronometrage_auto", optional_names)
+
+    def test_standby_private_module_stays_403_on_public_port(self) -> None:
+        self._init_temp_race_db(with_ready_rider=False)
+        flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
+        client = flask_app.test_client()
+        private_url = f"http://127.0.0.1:{PORT_PRIVE}"
+        public_url = f"http://127.0.0.1:{PORT_PUBLIC}"
+
+        toggle_resp = client.post(
+            "/controle/toggle/debug_database",
+            json={"enabled": False},
+            base_url=private_url,
+        )
+        self.assertEqual(toggle_resp.status_code, 200)
+
+        # Public port still rejects private standby modules with 403.
+        self.assertEqual(
+            client.get("/debug/database/", base_url=public_url).status_code,
+            403,
+        )
+
+        # Private port shows friendly operator 503 page linking to Gestionnaire de modules.
+        priv_resp = client.get("/debug/database/", base_url=private_url)
+        self.assertEqual(priv_resp.status_code, 503)
+        priv_html = priv_resp.get_data(as_text=True)
+        self.assertIn("Debug Database est désactivé", priv_html)
+        self.assertIn("Gestionnaire de modules", priv_html)
+        self.assertIn("/controle", priv_html)
 
 
 if __name__ == "__main__":
