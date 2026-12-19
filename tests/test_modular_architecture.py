@@ -1178,6 +1178,95 @@ class ModularArchitectureTestCase(unittest.TestCase):
         self.assertEqual(zip_resp.mimetype, "application/zip")
         zip_resp.close()
 
+    def test_classement_live_public_ui_and_sse_payload(self) -> None:
+        self._init_temp_race_db(with_ready_rider=False)
+        session = database.Session()
+        try:
+            session.add_all(
+                [
+                    Coureur(
+                        nom="DUPONT",
+                        prenom="Jean",
+                        club="UC Tullins",
+                        sexe="M",
+                        date_naissance=date(1995, 5, 10),
+                        categorie="Open",
+                        categorie_ffc="Open1",
+                        dossard=42,
+                        heure_depart=time(9, 1, 0),
+                        heure_arrivee=time(9, 21, 0),
+                        temps_centisecondes=120000,
+                        statut=STATUT_ARRIVE,
+                    ),
+                    Coureur(
+                        nom="MARTIN",
+                        prenom="Alice",
+                        club="VC Voiron",
+                        sexe="F",
+                        date_naissance=date(1998, 4, 12),
+                        categorie="Femme",
+                        categorie_ffc="Open2",
+                        dossard=77,
+                        heure_depart=time(9, 2, 0),
+                        heure_arrivee=time(9, 24, 30),
+                        temps_centisecondes=135050,
+                        statut=STATUT_ARRIVE,
+                    ),
+                ]
+            )
+            session.commit()
+        finally:
+            session.close()
+
+        flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
+        client = flask_app.test_client()
+        public_url = f"http://127.0.0.1:{PORT_PUBLIC}"
+
+        # Public page renders offline amber-graphite UI with zero operator links.
+        resp = client.get("/classement_live", base_url=public_url)
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn("chronolive.css", html)
+        self.assertIn("cl-live-panel", html)
+        self.assertIn('data-stream-url="/classement_live/stream"', html)
+        self.assertIn('id="categoryFilter"', html)
+        self.assertIn('id="sexFilter"', html)
+        self.assertIn('id="searchInput"', html)
+        self.assertIn("CLM", html)
+        self.assertIn("Test Modular Race", html)
+        self.assertIn("UC Tullins", html)
+        self.assertIn("DUPONT", html)
+        self.assertIn("MARTIN", html)
+        self.assertNotIn("https://", html)
+        for forbidden_href in (
+            'href="/dashboard"',
+            'href="/controle"',
+            'href="/chronometrage"',
+            'href="/inscription"',
+            'href="/resultats"',
+        ):
+            self.assertNotIn(forbidden_href, html)
+
+        # SSE stream emits initial JSON ranking including club, temps, and ecart.
+        stream_resp = client.get(
+            "/classement_live/stream",
+            base_url=public_url,
+            buffered=False,
+        )
+        try:
+            self.assertEqual(stream_resp.status_code, 200)
+            self.assertIn("text/event-stream", stream_resp.headers.get("Content-Type", ""))
+            first_chunk = next(iter(stream_resp.response))
+            chunk_text = first_chunk.decode("utf-8") if isinstance(first_chunk, bytes) else first_chunk
+            self.assertTrue(chunk_text.startswith("data: "))
+            payload = json.loads(chunk_text[len("data: "):].strip())
+            self.assertEqual([r["dossard"] for r in payload], [42, 77])
+            self.assertEqual(payload[0]["club"], "UC Tullins")
+            self.assertIn("temps", payload[0])
+            self.assertIn("ecart", payload[0])
+        finally:
+            stream_resp.close()
+
 
 if __name__ == "__main__":
     unittest.main()
