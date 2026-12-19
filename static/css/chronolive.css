@@ -4859,6 +4859,219 @@ tr.is-new-arrival td:first-child {
 }
 
 /* ============================================================
+   Standby / Module Disabled 503 Page
+   ============================================================ */
+
+@keyframes clStandbyPulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.88);
+  }
+}
+
+.cl-standby-body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+
+.cl-standby-shell {
+  width: 100%;
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 18px 24px 32px;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.cl-standby-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 0 18px;
+  border-bottom: 1px solid var(--cl-border);
+  flex-wrap: wrap;
+}
+
+.cl-standby-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--cl-accent-soft);
+  border: 1px solid var(--cl-accent-border);
+  color: var(--cl-accent-hover);
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.cl-standby-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--cl-accent);
+  animation: clStandbyPulse 2s ease-in-out infinite;
+}
+
+.cl-standby-main {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 40px 0;
+}
+
+.cl-standby-card {
+  width: 100%;
+  max-width: 520px;
+  background: var(--cl-surface);
+  border: 1px solid var(--cl-border);
+  border-top: 3px solid var(--cl-accent);
+  border-radius: 16px;
+  padding: 36px 34px 32px;
+  box-shadow: 0 12px 32px -18px rgba(17, 24, 39, 0.18), 0 1px 3px rgba(17, 24, 39, 0.04);
+  text-align: center;
+}
+
+.cl-standby-emblem {
+  width: 56px;
+  height: 56px;
+  margin: 0 auto 18px;
+  border-radius: 50%;
+  background: var(--cl-accent-soft);
+  border: 1px solid var(--cl-accent-border);
+  color: var(--cl-accent-hover);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cl-standby-kicker {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--cl-accent-hover);
+}
+
+.cl-standby-title {
+  margin: 10px 0 12px;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+  color: var(--cl-ink);
+}
+
+.cl-standby-message {
+  margin: 0 auto;
+  max-width: 440px;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--cl-ink-secondary);
+}
+
+.cl-standby-module-chip {
+  margin-top: 18px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 13px;
+  border-radius: 8px;
+  background: var(--cl-surface-muted);
+  border: 1px solid var(--cl-border);
+  color: var(--cl-ink-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.cl-standby-module-chip strong {
+  color: var(--cl-ink);
+}
+
+.cl-standby-actions {
+  margin-top: 26px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.cl-standby-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 11px 18px;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  border: 1px solid var(--cl-border-strong);
+  background: var(--cl-surface);
+  color: var(--cl-ink);
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+  white-space: nowrap;
+}
+
+.cl-standby-btn:hover {
+  background: var(--cl-surface-muted);
+  border-color: #c7c3be;
+}
+
+.cl-standby-btn--primary {
+  background: var(--cl-primary);
+  border-color: var(--cl-primary);
+  color: var(--cl-primary-fg);
+}
+
+.cl-standby-btn--primary:hover {
+  background: var(--cl-primary-hover);
+  border-color: var(--cl-primary-hover);
+}
+
+.cl-standby-refresh {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid #f0efed;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  font-size: 12px;
+  color: var(--cl-ink-muted);
+}
+
+.cl-standby-refresh-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cl-accent);
+  animation: clStandbyPulse 2s ease-in-out infinite;
+  flex-shrink: 0;
+}
+
+.cl-standby-footer {
+  padding-top: 14px;
+  border-top: 1px solid var(--cl-border);
+  text-align: center;
+  font-size: 12px;
+  color: var(--cl-ink-muted);
+}
+
+/* ============================================================
    Responsive (<= 1024px)
    ============================================================ */
 
@@ -5193,5 +5406,35 @@ tr.is-new-arrival td:first-child {
 
   .cl-db-select {
     flex: 1;
+  }
+}
+
+/* ============================================================
+   Responsive (Standby / 503)
+   ============================================================ */
+
+@media (max-width: 600px) {
+  .cl-standby-shell {
+    padding: 14px 16px 24px;
+  }
+
+  .cl-standby-main {
+    padding: 24px 0;
+  }
+
+  .cl-standby-card {
+    padding: 28px 20px 24px;
+  }
+
+  .cl-standby-title {
+    font-size: 20px;
+  }
+
+  .cl-standby-actions {
+    flex-direction: column;
+  }
+
+  .cl-standby-btn {
+    width: 100%;
   }
 }
