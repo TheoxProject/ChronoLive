@@ -32,6 +32,11 @@
   --cl-today-soft: #ecfdf5;
   --cl-today-border: #a7f3d0;
 
+  --cl-danger: #dc2626;
+  --cl-danger-soft: #fef2f2;
+  --cl-danger-border: #fecaca;
+  --cl-disabled: #a8a29e;
+
   --cl-clm-bg: #f1f5f9;
   --cl-clm-fg: #1e293b;
   --cl-clm-bd: #cbd5e1;
@@ -52,6 +57,7 @@
   --cl-radius-sm: 8px;
 
   --cl-font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  --cl-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 
 *,
@@ -838,10 +844,688 @@ a {
 }
 
 /* ============================================================
+   App Shell & Compact Header (Dashboard & Operational Pages)
+   ============================================================ */
+
+.cl-app-shell {
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 16px 22px 44px;
+}
+
+.cl-app-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding: 6px 0 16px;
+}
+
+.cl-app-header-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.cl-app-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: var(--cl-ink);
+  text-decoration: none;
+}
+
+.cl-app-brand-mark {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+  background-color: var(--cl-brand-bg);
+  color: var(--cl-brand-fg);
+  flex-shrink: 0;
+}
+
+.cl-app-divider {
+  width: 1px;
+  height: 26px;
+  background: var(--cl-border-strong);
+  flex-shrink: 0;
+}
+
+.cl-race-context {
+  min-width: 0;
+}
+
+.cl-race-title-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cl-race-name {
+  font-size: 15.5px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  color: var(--cl-ink);
+}
+
+.cl-race-meta {
+  font-size: 13px;
+  color: var(--cl-ink-muted);
+}
+
+.cl-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  background: var(--cl-surface);
+  border: 1px solid var(--cl-border);
+  box-shadow: var(--cl-shadow-sm);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cl-ink);
+  white-space: nowrap;
+}
+
+.cl-status-dot,
+.status-dot,
+.system-indicator {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--cl-today);
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.15);
+  flex-shrink: 0;
+}
+
+.cl-status-dot.warning,
+.status-dot.warning,
+.system-indicator.warning {
+  background: var(--cl-accent);
+  box-shadow: 0 0 0 3px var(--cl-accent-ring);
+}
+
+.cl-status-dot.error,
+.status-dot.error,
+.system-indicator.error {
+  background: var(--cl-danger);
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.15);
+}
+
+.cl-status-dot.disabled,
+.status-dot.disabled,
+.system-indicator.disabled {
+  background: var(--cl-disabled);
+  box-shadow: none;
+}
+
+/* ============================================================
+   Module Navigation Bar (Uniform Shortcut Cards)
+   ============================================================ */
+
+.navigation {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.navigation-button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--cl-surface);
+  border: 1px solid var(--cl-border);
+  border-radius: var(--cl-radius-md);
+  color: var(--cl-ink);
+  text-decoration: none;
+  font-size: 13.5px;
+  font-weight: 600;
+  box-shadow: var(--cl-shadow-sm);
+  transition: border-color 0.14s ease, box-shadow 0.14s ease, transform 0.1s ease, background-color 0.14s ease;
+}
+
+.navigation-button .nav-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--cl-accent-hover);
+  flex-shrink: 0;
+}
+
+.navigation-button .nav-label {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.navigation-button .nav-arrow {
+  color: var(--cl-ink-muted);
+  font-weight: 500;
+  flex-shrink: 0;
+  transition: color 0.14s ease;
+}
+
+.navigation-button.primary:hover {
+  border-color: var(--cl-accent-border);
+  box-shadow: 0 0 0 3px var(--cl-accent-ring);
+  transform: translateY(-1px);
+}
+
+.navigation-button.primary:hover .nav-arrow {
+  color: var(--cl-accent-hover);
+}
+
+.navigation-button.disabled {
+  background: var(--cl-surface-muted);
+  color: var(--cl-ink-muted);
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.navigation-button.disabled .nav-icon {
+  color: var(--cl-disabled);
+}
+
+.navigation-button.disabled .nav-arrow {
+  display: none;
+}
+
+.nav-disabled-tag {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--cl-border);
+  color: var(--cl-ink-secondary);
+  flex-shrink: 0;
+}
+
+/* ============================================================
+   Asymmetric Cockpit Layout (Option B)
+   ============================================================ */
+
+.cl-cockpit {
+  display: grid;
+  grid-template-columns: minmax(0, 1.55fr) minmax(320px, 0.95fr);
+  gap: 14px;
+  align-items: start;
+}
+
+.cl-cockpit-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* ============================================================
+   KPI Stat Cards
+   ============================================================ */
+
+.cl-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.cl-kpi {
+  background: var(--cl-surface);
+  border: 1px solid var(--cl-border);
+  border-left: 3px solid var(--cl-border-strong);
+  border-radius: var(--cl-radius-md);
+  padding: 12px 14px;
+  box-shadow: var(--cl-shadow-sm);
+  min-width: 0;
+}
+
+.cl-kpi-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cl-ink-muted);
+}
+
+.cl-kpi-value {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  margin-top: 2px;
+  color: var(--cl-ink);
+}
+
+.cl-kpi-detail {
+  font-size: 12px;
+  color: var(--cl-ink-muted);
+  margin-top: 2px;
+}
+
+.cl-kpi.is-alert {
+  background: var(--cl-accent-soft);
+  border-color: var(--cl-accent-border);
+  border-left-color: var(--cl-danger);
+}
+
+.cl-kpi.is-alert .cl-kpi-value {
+  color: var(--cl-danger);
+}
+
+.cl-kpi.is-alert .cl-kpi-detail {
+  color: var(--cl-accent-hover);
+  font-weight: 700;
+}
+
+/* ============================================================
+   Panels & Live Race Table
+   ============================================================ */
+
+.cl-panel {
+  background: var(--cl-surface);
+  border: 1px solid var(--cl-border);
+  border-radius: 14px;
+  padding: 16px 18px;
+  box-shadow: var(--cl-shadow-card);
+  min-width: 0;
+}
+
+.cl-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+
+.cl-panel-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--cl-ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cl-panel-subtitle {
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--cl-ink-muted);
+}
+
+.cl-count-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--cl-accent-soft);
+  border: 1px solid var(--cl-accent-border);
+  color: var(--cl-accent-hover);
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 1px 9px;
+  border-radius: 999px;
+}
+
+.cl-table-filter {
+  width: 185px;
+  padding: 6px 11px;
+  border: 1px solid var(--cl-border-strong);
+  border-radius: 9px;
+  font-size: 13px;
+  background: var(--cl-surface);
+  color: var(--cl-ink);
+  outline: none;
+  transition: border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.cl-table-filter::placeholder {
+  color: var(--cl-ink-muted);
+}
+
+.cl-table-filter:focus {
+  border-color: var(--cl-accent);
+  box-shadow: 0 0 0 3px var(--cl-accent-ring);
+}
+
+.cl-table-wrap {
+  overflow-x: auto;
+  max-height: 520px;
+  overflow-y: auto;
+}
+
+.cl-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.cl-table th {
+  position: sticky;
+  top: 0;
+  background: var(--cl-surface);
+  text-align: left;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--cl-ink-muted);
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--cl-border);
+  white-space: nowrap;
+}
+
+.cl-table td {
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--cl-surface-muted);
+  font-size: 13.5px;
+  color: var(--cl-ink);
+}
+
+.cl-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.cl-bib-badge {
+  display: inline-block;
+  min-width: 44px;
+  text-align: center;
+  background: var(--cl-brand-bg);
+  color: var(--cl-brand-fg);
+  font-weight: 700;
+  font-family: var(--cl-font-mono);
+  border-radius: 7px;
+  padding: 2px 8px;
+  font-size: 13px;
+}
+
+.cl-mono {
+  font-family: var(--cl-font-mono);
+}
+
+.cl-live-time {
+  font-family: var(--cl-font-mono);
+  font-weight: 700;
+  color: var(--cl-accent-hover);
+  white-space: nowrap;
+}
+
+.cl-table-empty {
+  text-align: center;
+  color: var(--cl-ink-muted);
+  padding: 28px 12px !important;
+}
+
+/* ============================================================
+   Progress Card
+   ============================================================ */
+
+.cl-progress-value-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  margin: 6px 0 8px;
+}
+
+.cl-progress-number {
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+  color: var(--cl-ink);
+}
+
+.cl-progress-unit {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--cl-ink-muted);
+  margin-left: 2px;
+}
+
+.cl-progress-bar {
+  height: 10px;
+  background: var(--cl-surface-muted);
+  border: 1px solid var(--cl-border);
+  border-radius: 999px;
+  overflow: hidden;
+}
+
+.cl-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #f59e0b, #d97706);
+  border-radius: 999px;
+  transition: width 0.35s ease;
+}
+
+.cl-progress-caption {
+  margin-top: 6px;
+  font-size: 12.5px;
+  color: var(--cl-ink-muted);
+}
+
+.cl-last-arrival {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--cl-border);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.cl-last-arrival-label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--cl-ink-muted);
+}
+
+.cl-last-arrival-value {
+  font-family: var(--cl-font-mono);
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--cl-ink);
+  white-space: nowrap;
+}
+
+/* ============================================================
+   Compact Status Summary Grid
+   ============================================================ */
+
+.cl-status-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cl-status-grid--secondary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.cl-status-tile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--cl-surface-muted);
+  border-radius: 10px;
+  padding: 9px 12px;
+  min-width: 0;
+}
+
+.cl-status-tile-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--cl-ink-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cl-status-tile-value {
+  margin-left: auto;
+  font-size: 19px;
+  font-weight: 700;
+  color: var(--cl-ink);
+}
+
+.cl-status-grid--secondary .cl-status-tile {
+  padding: 7px 10px;
+}
+
+.cl-status-grid--secondary .cl-status-tile-value {
+  font-size: 16px;
+}
+
+/* ============================================================
+   System Telemetry & Module Manager Action
+   ============================================================ */
+
+.cl-system-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.cl-system-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--cl-surface-muted);
+  font-size: 13.5px;
+}
+
+.cl-system-row:last-child {
+  border-bottom: 0;
+}
+
+.cl-system-name {
+  color: var(--cl-ink-secondary);
+  font-weight: 600;
+}
+
+.cl-system-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+  color: var(--cl-ink);
+  text-align: right;
+}
+
+.cl-system-alert {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: var(--cl-accent-soft);
+  border: 1px solid var(--cl-accent-border);
+  color: var(--cl-accent-hover);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.cl-system-alert.hidden {
+  display: none;
+}
+
+.system-module-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  margin-top: 12px;
+  padding: 9px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--cl-border-strong);
+  background: var(--cl-surface);
+  color: var(--cl-ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.system-module-button:hover {
+  background: var(--cl-surface-muted);
+  border-color: #a8a29e;
+}
+
+/* ============================================================
+   App Footer
+   ============================================================ */
+
+.cl-app-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--cl-border);
+  color: var(--cl-ink-muted);
+  font-size: 12.5px;
+}
+
+/* ============================================================
+   Responsive (<= 1024px)
+   ============================================================ */
+
+@media (max-width: 1024px) {
+  .cl-cockpit {
+    grid-template-columns: 1fr;
+  }
+
+  .cl-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* ============================================================
    Responsive (<= 640px)
    ============================================================ */
 
 @media (max-width: 640px) {
+  .cl-app-shell {
+    padding: 12px 12px 32px;
+  }
+
+  .cl-app-divider {
+    display: none;
+  }
+
+  .navigation {
+    grid-template-columns: 1fr;
+  }
+
+  .cl-table-filter {
+    width: 100%;
+  }
+
+  .cl-status-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
   .cl-page {
     padding: 20px 16px 48px;
   }
