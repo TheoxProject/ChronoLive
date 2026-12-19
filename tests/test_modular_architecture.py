@@ -951,6 +951,100 @@ class ModularArchitectureTestCase(unittest.TestCase):
         after_del = client.get("/inscription", base_url=private_url).get_data(as_text=True)
         self.assertNotIn("MARTIN", after_del)
 
+    def test_chronometrage_ui_missed_arrival_and_status_flow(self) -> None:
+        self._init_temp_race_db(with_ready_rider=True)
+        flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
+        client = flask_app.test_client()
+        private_url = f"http://127.0.0.1:{PORT_PRIVE}"
+        public_url = f"http://127.0.0.1:{PORT_PUBLIC}"
+
+        # Private port renders redesigned offline UI; public port blocks it.
+        resp = client.get("/chronometrage", base_url=private_url)
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn("chronolive.css", html)
+        self.assertIn("cl-chrono-hero", html)
+        self.assertIn("cl-arrivals-grid", html)
+        self.assertIn('id="arrivalForm"', html)
+        self.assertIn('id="paneStarters"', html)
+        self.assertIn('id="paneRiders"', html)
+        self.assertIn('id="managementSearch"', html)
+        self.assertIn("CLM", html)
+        self.assertIn("Test Modular Race", html)
+        self.assertNotIn("https://", html)
+        self.assertEqual(client.get("/chronometrage", base_url=public_url).status_code, 403)
+
+        # Record a missed arrival with centiseconds.
+        missed_resp = client.post(
+            "/enregistrer_arrivee_passee",
+            data={"heure": "09:12:34.56"},
+            base_url=private_url,
+            follow_redirects=False,
+        )
+        self.assertEqual(missed_resp.status_code, 302)
+
+        after_missed = client.get("/chronometrage", base_url=private_url).get_data(as_text=True)
+        self.assertIn("09:12:34.56", after_missed)
+
+        # Associate the missed arrival with rider #42.
+        session = database.Session()
+        try:
+            arrival = session.query(Arrivee).first()
+            rider = session.query(Coureur).filter_by(dossard=42).first()
+            self.assertIsNotNone(arrival)
+            self.assertIsNotNone(rider)
+            arrival_id = arrival.id
+            rider_id = rider.id
+        finally:
+            session.close()
+
+        assoc_resp = client.post(
+            f"/associer_arrivee/{arrival_id}",
+            data={"dossard": "42"},
+            base_url=private_url,
+            follow_redirects=False,
+        )
+        self.assertEqual(assoc_resp.status_code, 302)
+
+        after_assoc = client.get("/chronometrage", base_url=private_url).get_data(as_text=True)
+        self.assertIn("#42", after_assoc)
+        self.assertIn("DUPONT", after_assoc)
+        self.assertIn("09:12:34.56", after_assoc)
+
+        # Transition arrived rider to DSQ and restore back to ready.
+        dsq_resp = client.post(
+            f"/modifier_statut/{rider_id}",
+            data={"statut": "dsq"},
+            base_url=private_url,
+            follow_redirects=False,
+        )
+        self.assertEqual(dsq_resp.status_code, 302)
+
+        session = database.Session()
+        try:
+            rider = session.query(Coureur).filter_by(id=rider_id).first()
+            self.assertIsNotNone(rider)
+            self.assertEqual(rider.statut, "dsq")
+        finally:
+            session.close()
+
+        restore_resp = client.post(
+            f"/modifier_statut/{rider_id}",
+            data={"statut": "pret"},
+            base_url=private_url,
+            follow_redirects=False,
+        )
+        self.assertEqual(restore_resp.status_code, 302)
+
+        session = database.Session()
+        try:
+            rider = session.query(Coureur).filter_by(id=rider_id).first()
+            self.assertIsNotNone(rider)
+            self.assertEqual(rider.statut, STATUT_PRET)
+            self.assertEqual(session.query(Arrivee).count(), 0)
+        finally:
+            session.close()
+
 
 if __name__ == "__main__":
     unittest.main()
