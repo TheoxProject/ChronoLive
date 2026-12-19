@@ -58,6 +58,7 @@ from database import (
     creer_base_course,
     initialiser_base,
     lister_courses,
+    partition_home_races,
 )
 
 from models import Course, Coureur
@@ -400,10 +401,13 @@ def create_app(
             )
 
         courses = lister_courses()
+        partition = partition_home_races(courses)
 
         return render_template(
             "courses.html",
             courses=courses,
+            types_course=TYPES_COURSE,
+            **partition,
         )
 
     # --------------------------------------------------------

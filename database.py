@@ -11,6 +11,7 @@
 import re
 import unicodedata
 
+from datetime import date
 from pathlib import Path
 
 from sqlalchemy import create_engine
@@ -359,5 +360,56 @@ def lister_courses():
             # l'affichage des autres courses.
             continue
 
+    courses.sort(
+        key=lambda item: (item.get("date") or date.min, item["fichier"].name),
+        reverse=True,
+    )
+
     return courses
+
+
+def partition_home_races(
+    courses: list[dict],
+    reference_date: date | None = None,
+) -> dict:
+    """Split races into featured, remaining upcoming, and past groups for the home page."""
+    if not courses:
+        return {
+            "featured_race": None,
+            "featured_is_upcoming": False,
+            "featured_is_today": False,
+            "upcoming_races": [],
+            "past_races": [],
+        }
+
+    today = reference_date if reference_date is not None else date.today()
+
+    upcoming = sorted(
+        (item for item in courses if item.get("date") is not None and item["date"] >= today),
+        key=lambda item: (item["date"], item["fichier"].name),
+    )
+    past = sorted(
+        (item for item in courses if item.get("date") is None or item["date"] < today),
+        key=lambda item: (item.get("date") or date.min, item["fichier"].name),
+        reverse=True,
+    )
+
+    if upcoming:
+        featured = upcoming[0]
+        remaining_upcoming = upcoming[1:]
+        remaining_past = past
+        is_upcoming = True
+    else:
+        featured = past[0]
+        remaining_upcoming = []
+        remaining_past = past[1:]
+        is_upcoming = False
+
+    return {
+        "featured_race": featured,
+        "featured_is_upcoming": is_upcoming,
+        "featured_is_today": bool(featured.get("date") == today),
+        "upcoming_races": remaining_upcoming,
+        "past_races": remaining_past,
+    }
 
