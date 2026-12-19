@@ -1,3281 +1,865 @@
 <!DOCTYPE html>
 <html lang="fr">
-
 <head>
-
     <meta charset="UTF-8">
-
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0"
-    >
-
-    <title>
-        ChronoLive - Chronométrage
-    </title>
-
-
-    <style>
-
-        * {
-            box-sizing: border-box;
-        }
-
-
-        html,
-        body {
-            margin: 0;
-
-            width: 100%;
-            height: 100%;
-
-            font-family:
-                Arial,
-                Helvetica,
-                sans-serif;
-
-            background: #081a2f;
-            color: #f8fafc;
-
-            overflow: hidden;
-        }
-
-
-        /* ==========================================
-           HEADER
-        ========================================== */
-
-        header {
-
-            height: 70px;
-
-            padding: 0 30px;
-
-            background: #0c2138;
-
-            border-bottom:
-                1px solid #23405e;
-
-            display: flex;
-
-            align-items: center;
-
-            justify-content: space-between;
-
-            gap: 20px;
-        }
-
-
-        .header-left {
-
-            display: flex;
-
-            align-items: center;
-
-            gap: 18px;
-        }
-
-
-        .logo {
-
-            font-size: 24px;
-
-            font-weight: 700;
-
-            letter-spacing: -0.5px;
-        }
-
-
-        .course {
-
-            padding-left: 18px;
-
-            border-left:
-                1px solid #35506c;
-        }
-
-
-        .course-name {
-
-            font-size: 17px;
-
-            font-weight: 700;
-        }
-
-
-        .course-location {
-
-            margin-top: 3px;
-
-            font-size: 13px;
-
-            color: #93a4b8;
-        }
-
-
-        .status {
-
-            display: flex;
-
-            align-items: center;
-
-            gap: 8px;
-
-            color: #34d399;
-
-            font-size: 13px;
-        }
-
-
-        .status-dot {
-
-            width: 9px;
-            height: 9px;
-
-            border-radius: 50%;
-
-            background: #34d399;
-        }
-
-
-        /* ==========================================
-           PAGE
-        ========================================== */
-
-        .page {
-
-            height: calc(100vh - 70px);
-
-            padding: 14px 24px;
-
-            display: flex;
-
-            flex-direction: column;
-
-            gap: 12px;
-        }
-
-        
-        /* ==========================================
-           MODE CHRONOMETRAGE
-        ========================================== */
-
-        .mode-selector {
-
-            display: flex;
-
-            align-items: center;
-
-            justify-content: center;
-
-            gap: 10px;
-
-            margin-bottom: 10px;
-
-            font-size: 12px;
-
-            font-weight: 700;
-
-            color: #8196aa;
-
-            text-transform: uppercase;
-
-            letter-spacing: 0.04em;
-        }
-
-
-        .mode-label {
-
-            transition:
-                color 0.2s ease;
-        }
-
-
-        .mode-label.active {
-
-            color: #ffffff;
-        }
-
-
-        .mode-label.disabled {
-
-            color: #566b80;
-        }
-
-
-        .mode-switch {
-
-            position: relative;
-
-            width: 54px;
-
-            height: 28px;
-
-            flex: 0 0 auto;
-        }
-
-
-        .mode-switch.disabled {
-
-            opacity: 0.55;
-        }
-
-
-        .mode-switch input {
-
-            opacity: 0;
-
-            width: 0;
-
-            height: 0;
-        }
-
-
-        .mode-slider {
-
-            position: absolute;
-
-            inset: 0;
-
-            cursor: pointer;
-
-            background: #365675;
-
-            border-radius: 28px;
-
-            transition:
-                background 0.2s ease;
-        }
-
-
-        .mode-switch input:disabled
-        + .mode-slider {
-
-            cursor: not-allowed;
-
-            background: #253b50;
-        }
-
-
-        .mode-slider::before {
-
-            content: "";
-
-            position: absolute;
-
-            width: 20px;
-
-            height: 20px;
-
-            left: 4px;
-
-            top: 4px;
-
-            background: #ffffff;
-
-            border-radius: 50%;
-
-            transition:
-                transform 0.2s ease;
-        }
-
-
-        .mode-switch input:checked
-        + .mode-slider {
-
-            background: #2589e8;
-        }
-
-
-        .mode-switch input:checked
-        + .mode-slider::before {
-
-            transform:
-                translateX(26px);
-        }
-
-
-        .mode-status {
-
-            margin-top: 5px;
-
-            color: #34d399;
-
-            font-size: 11px;
-
-            font-weight: 600;
-
-            text-align: center;
-        }
-
-
-        .mode-status.unavailable {
-
-            color: #94a3b8;
-        }
-
-
-        /* ==========================================
-           HORLOGE
-        ========================================== */
-
-        .clock-panel {
-
-            position: relative;
-            z-index: 5;
-
-            flex: 0 0 auto;
-
-            text-align: center;
-
-            padding: 8px 0 16px 0;
-        }
-
-
-        #clock {
-
-            font-size:
-                clamp(
-                    56px,
-                    7vw,
-                    96px
-                );
-
-            line-height: 1;
-
-            font-weight: 700;
-
-            letter-spacing:
-                2px;
-
-            font-variant-numeric:
-                tabular-nums;
-
-            color: #ffffff;
-        }
-
-
-        .clock-centiseconds {
-
-            color: #3b9cf6;
-        }
-
-
-        .arrival-form {
-
-            margin-top: 18px;
-        }
-
-
-        .arrival-button {
-
-            min-width: 300px;
-
-            padding: 16px 45px;
-
-            border-radius: 12px;
-
-            border: none;
-
-            background: #20c779;
-
-            color: white;
-
-            font-size: 22px;
-
-            font-weight: 700;
-
-            cursor: pointer;
-
-            box-shadow:
-                0 8px 24px
-                rgba(32, 199, 121, 0.20);
-        }
-
-
-        .arrival-button:hover {
-
-            background: #18b66c;
-        }
-
-
-        .arrival-button:active {
-
-            transform: scale(0.98);
-        }
-
-
-        /* ==========================================
-           ARRIVEE MANQUEE
-        ========================================== */
-
-       .arrival-missed-button {
-
-            position: absolute;
-
-            right: 0;
-
-            bottom: 20px;
-
-            z-index: 10;
-
-            padding: 8px 12px;
-
-            border:
-                1px solid #365675;
-
-            border-radius: 7px;
-
-            background: #081a2f;
-
-            color: #7f94a9;
-
-            font-size: 12px;
-
-            font-weight: 600;
-
-            cursor: pointer;
-
-            pointer-events: auto;
-        }
-
-
-        .arrival-missed-button:hover {
-
-            background: #102c49;
-
-            color: #ffffff;
-        }
-
-
-        /* ==========================================
-           POPUP ARRIVEE MANQUEE
-        ========================================== */
-
-        .arrival-missed-overlay {
-
-            position: fixed;
-
-            inset: 0;
-
-            z-index: 999;
-
-            background:
-                rgba(0, 0, 0, 0.45);
-        }
-
-
-        .arrival-missed-popup {
-
-            position: fixed;
-
-            top: 50%;
-            left: 50%;
-
-            transform:
-                translate(-50%, -50%);
-
-            z-index: 1000;
-
-            width: 360px;
-
-            max-width: calc(100vw - 30px);
-
-            padding: 24px;
-
-            background: #102c49;
-
-            border:
-                1px solid #3b5d7d;
-
-            border-radius: 12px;
-
-            box-shadow:
-                0 20px 50px
-                rgba(0, 0, 0, 0.45);
-        }
-
-
-        .arrival-missed-popup[hidden],
-        .arrival-missed-overlay[hidden] {
-
-            display: none;
-        }
-
-
-        .arrival-missed-title {
-
-            margin-bottom: 8px;
-
-            font-size: 19px;
-
-            font-weight: 700;
-
-            color: #ffffff;
-        }
-
-
-        .arrival-missed-description {
-
-            margin-bottom: 20px;
-
-            color: #9fb1c4;
-
-            font-size: 13px;
-
-            line-height: 1.5;
-        }
-
-
-        .arrival-missed-label {
-
-            display: block;
-
-            margin-bottom: 7px;
-
-            color: #d7e1eb;
-
-            font-size: 12px;
-
-            font-weight: 700;
-        }
-
-
-        .arrival-missed-input {
-
-            width: 100%;
-
-            padding: 10px 11px;
-
-            border:
-                1px solid #365675;
-
-            border-radius: 7px;
-
-            background: #081c31;
-
-            color: #ffffff;
-
-            font-size: 14px;
-
-            font-variant-numeric:
-                tabular-nums;
-
-            text-align: center;
-        }
-
-
-        .arrival-missed-input::placeholder {
-
-            color: #71869b;
-        }
-
-
-        .arrival-missed-input:focus {
-
-            outline: none;
-
-            border-color: #2589e8;
-
-            box-shadow:
-                0 0 0 2px
-                rgba(37, 137, 232, 0.15);
-        }
-
-
-        .arrival-missed-actions {
-
-            margin-top: 18px;
-
-            display: flex;
-
-            justify-content: flex-end;
-
-            gap: 8px;
-        }
-
-
-        .arrival-missed-cancel-button,
-        .arrival-missed-submit-button {
-
-            padding: 9px 15px;
-
-            border-radius: 7px;
-
-            font-size: 12px;
-
-            font-weight: 700;
-
-            cursor: pointer;
-        }
-
-
-        .arrival-missed-cancel-button {
-
-            border:
-                1px solid #365675;
-
-            background: transparent;
-
-            color: #aebdcb;
-        }
-
-
-        .arrival-missed-cancel-button:hover {
-
-            background: #173653;
-
-            color: #ffffff;
-        }
-
-
-        .arrival-missed-submit-button {
-
-            border: none;
-
-            background: #2589e8;
-
-            color: #ffffff;
-        }
-
-
-        .arrival-missed-submit-button:hover {
-
-            background: #1879d4;
-        }
-
-
-        /* ==========================================
-           SECTIONS
-        ========================================== */
-
-        .section {
-
-            flex: 0 0 auto;
-        }
-
-
-        .section-title {
-
-            margin-bottom: 8px;
-
-            font-size: 14px;
-
-            font-weight: 700;
-
-            letter-spacing: 0.04em;
-
-            text-transform: uppercase;
-
-            color: #e8eef5;
-        }
-
-
-        /* ==========================================
-           ARRIVEES
-        ========================================== */
-
-        .arrivals-section {
-
-            flex: 1 1 auto;
-
-            min-height: 0;
-        }
-
-
-        .arrivals-grid {
-
-            height: calc(100% - 22px);
-
-            min-height: 0;
-
-            display: grid;
-
-            grid-template-columns:
-                1fr 1.1fr;
-
-            gap: 14px;
-        }
-
-
-        .panel {
-
-            min-width: 0;
-
-            min-height: 0;
-
-            display: flex;
-
-            flex-direction: column;
-
-            background: #0d2540;
-
-            border:
-                1px solid #234663;
-
-            border-radius: 10px;
-
-            overflow: hidden;
-        }
-
-
-        .panel-header {
-
-            flex: 0 0 auto;
-
-            padding: 11px 14px;
-
-            display: flex;
-
-            align-items: center;
-
-            justify-content:
-                space-between;
-
-            border-bottom:
-                1px solid #203e5a;
-        }
-
-
-        .panel-title {
-
-            margin: 0;
-
-            font-size: 15px;
-
-            font-weight: 700;
-        }
-
-
-        .count {
-
-            padding: 4px 8px;
-
-            border-radius: 6px;
-
-            background: #15538a;
-
-            color: #b9ddff;
-
-            font-size: 11px;
-
-            font-weight: 700;
-        }
-
-
-        .count-green {
-
-            background: #0b694b;
-
-            color: #a7f3d0;
-        }
-
-
-        /* ==========================================
-           TABLES
-        ========================================== */
-
-        .table-container {
-
-            flex: 1;
-
-            min-height: 0;
-
-            overflow-y: auto;
-
-            overflow-x: auto;
-        }
-
-
-        table {
-
-            width: 100%;
-
-            border-collapse: collapse;
-        }
-
-
-        th {
-
-            position: sticky;
-
-            top: 0;
-
-            z-index: 2;
-
-            padding: 8px 11px;
-
-            background: #102c49;
-
-            color: #91a7bd;
-
-            font-size: 10px;
-
-            text-align: left;
-
-            text-transform: uppercase;
-
-            letter-spacing: 0.03em;
-        }
-
-
-        td {
-
-            padding: 9px 11px;
-
-            border-bottom:
-                1px solid #173651;
-
-            font-size: 13px;
-
-            white-space: nowrap;
-        }
-
-
-        tr:last-child td {
-
-            border-bottom: none;
-        }
-
-
-        tr:hover td {
-
-            background: #102e4b;
-        }
-
-
-        .timestamp {
-
-            font-variant-numeric:
-                tabular-nums;
-
-            font-weight: 600;
-        }
-
-
-        .time {
-
-            font-variant-numeric:
-                tabular-nums;
-
-            font-weight: 700;
-
-            color: #ffffff;
-        }
-
-
-        .bib {
-
-            font-weight: 700;
-
-            color: #ffffff;
-        }
-
-
-        .category {
-
-            display: inline-block;
-
-            padding: 3px 7px;
-
-            border-radius: 5px;
-
-            background: #244d77;
-
-            color: #c5e2ff;
-
-            font-size: 10px;
-
-            font-weight: 700;
-        }
-
-
-        /* ==========================================
-           ASSOCIATION
-        ========================================== */
-
-        .associate-form {
-
-            display: inline;
-        }
-
-
-        .associate-form input {
-
-            width: 88px;
-
-            padding: 7px 8px;
-
-            border:
-                1px solid #365675;
-
-            border-radius: 7px;
-
-            background: #081c31;
-
-            color: white;
-
-            font-size: 12px;
-
-            text-align: center;
-        }
-
-
-        .associate-form input:focus {
-
-            outline: none;
-
-            border-color: #2589e8;
-
-            box-shadow:
-                0 0 0 2px
-                rgba(37, 137, 232, 0.15);
-        }
-
-
-        .associate-button {
-
-            padding: 8px 12px;
-
-            border: none;
-
-            border-radius: 7px;
-
-            background: #2589e8;
-
-            color: white;
-
-            font-size: 12px;
-
-            font-weight: 700;
-
-            cursor: pointer;
-        }
-
-
-        .associate-button:hover {
-
-            background: #1879d4;
-        }
-
-
-        .delete-form {
-
-            display: inline;
-        }
-
-
-        .delete-button {
-
-            padding: 7px 10px;
-
-            border: none;
-
-            border-radius: 7px;
-
-            background: #9f3040;
-
-            color: white;
-
-            font-size: 11px;
-
-            font-weight: 700;
-
-            cursor: pointer;
-        }
-
-
-        .delete-button:hover {
-
-            background: #bd3548;
-        }
-
-
-        .empty {
-
-            padding: 28px;
-
-            text-align: center;
-
-            color: #71869b;
-
-            font-size: 13px;
-        }
-
-
-        /* ==========================================
-           PROCHAINS PARTANTS
-        ========================================== */
-
-        .starters-list {
-
-            max-height: 90px;
-
-            display: flex;
-
-            flex-direction: column;
-
-            gap: 7px;
-
-            overflow-y: auto;
-
-            overflow-x: hidden;
-        }
-
-
-        .starter {
-
-            flex: 0 0 32px;
-
-            min-height: 40px;
-
-            padding: 6px 13px;
-
-            background: #0d2540;
-
-            border:
-                1px solid #234663;
-
-            border-radius: 9px;
-
-            display: flex;
-
-            align-items: center;
-
-            justify-content: space-between;
-
-            gap: 20px;
-        }
-
-
-        .starter-left {
-
-            display: flex;
-
-            flex-direction: column;
-
-            gap: 3px;
-
-            min-width: 0;
-        }
-
-
-        .starter-name {
-
-            font-size: 13px;
-
-            font-weight: 700;
-        }
-
-
-        .starter-departure {
-
-            font-size: 11px;
-
-            color: #8196aa;
-
-            font-variant-numeric:
-                tabular-nums;
-        }
-
-
-        .starter-countdown {
-
-            flex: 0 0 auto;
-
-            font-size: 13px;
-
-            font-weight: 700;
-
-            color: #b9ddff;
-
-            font-variant-numeric:
-                tabular-nums;
-
-            text-align: right;
-        }
-
-
-        /* ==========================================
-           COUREURS A GERER
-        ========================================== */
-
-        .management-search {
-
-            margin-bottom: 8px;
-        }
-
-
-        .management-search input {
-
-            width: 100%;
-
-            padding: 9px 11px;
-
-            border:
-                1px solid #365675;
-
-            border-radius: 7px;
-
-            background: #081c31;
-
-            color: #ffffff;
-
-            font-size: 12px;
-        }
-
-
-        .management-search input::placeholder {
-
-            color: #71869b;
-        }
-
-
-        .management-search input:focus {
-
-            outline: none;
-
-            border-color: #2589e8;
-
-            box-shadow:
-                0 0 0 2px
-                rgba(37, 137, 232, 0.15);
-        }
-
-
-        .management-panel {
-
-            background: #0d2540;
-
-            border:
-                1px solid #234663;
-
-            border-radius: 10px;
-
-            overflow: hidden;
-        }
-
-
-        .management-table-container {
-
-            max-height: 180px;
-
-            overflow-y: auto;
-
-            overflow-x: auto;
-        }
-
-
-        .management-table {
-
-            width: 100%;
-        }
-
-
-        .management-table th {
-
-            position: sticky;
-
-            top: 0;
-
-            z-index: 2;
-        }
-
-
-        .management-table td {
-
-            padding: 8px 11px;
-        }
-
-
-        .management-rider {
-
-            font-weight: 600;
-
-            color: #f1f5f9;
-        }
-
-
-        .management-status {
-
-            width: 140px;
-
-            font-size: 10px;
-
-            font-weight: 700;
-
-            color: #91a7bd;
-
-            text-transform: uppercase;
-        }
-
-
-        .management-actions {
-
-            text-align: right;
-
-            width: 1%;
-
-            white-space: nowrap;
-        }
-
-
-        .status-form {
-
-            display: inline;
-        }
-
-
-        .status-action[hidden] {
-
-            display: none;
-        }
-
-
-        .status-button {
-
-            margin-left: 5px;
-
-            padding: 6px 9px;
-
-            border:
-                1px solid #365675;
-
-            border-radius: 6px;
-
-            background: transparent;
-
-            color: #aebdcb;
-
-            font-size: 10px;
-
-            font-weight: 700;
-
-            cursor: pointer;
-        }
-
-
-        .status-button:hover {
-
-            background: #102c49;
-
-            color: #ffffff;
-        }
-
-
-        .restore-button {
-
-            color: #93bddf;
-        }
-
-
-        /* ==========================================
-           FOOTER
-        ========================================== */
-
-        .footer {
-
-            flex: 0 0 auto;
-
-            display: flex;
-
-            justify-content:
-                space-between;
-
-            color: #7f94a9;
-
-            font-size: 11px;
-        }
-
-
-        .footer-left {
-
-            display: flex;
-
-            align-items: center;
-
-            gap: 8px;
-        }
-
-
-        .footer-dot {
-
-            width: 8px;
-            height: 8px;
-
-            border-radius: 50%;
-
-            background: #22c55e;
-        }
-
-
-        /* ==========================================
-           POPUP ERREUR
-        ========================================== */
-
-        .error-popup {
-
-            position: fixed;
-
-            top: 50%;
-            left: 50%;
-
-            transform:
-                translate(-50%, -50%);
-
-            z-index: 1000;
-
-            min-width: 320px;
-
-            max-width: 450px;
-
-            padding: 24px;
-
-            background: #102c49;
-
-            border:
-                1px solid #3b5d7d;
-
-            border-radius: 12px;
-
-            box-shadow:
-                0 20px 50px
-                rgba(0, 0, 0, 0.45);
-
-            text-align: center;
-        }
-
-
-        .error-popup-title {
-
-            margin-bottom: 10px;
-
-            font-size: 19px;
-
-            font-weight: 700;
-
-            color: #ffffff;
-        }
-
-
-        .error-popup-message {
-
-            margin-bottom: 20px;
-
-            color: #b9c7d6;
-
-            font-size: 14px;
-
-            line-height: 1.5;
-        }
-
-
-        .error-popup-button {
-
-            padding: 9px 25px;
-
-            border: none;
-
-            border-radius: 7px;
-
-            background: #2589e8;
-
-            color: white;
-
-            font-size: 13px;
-
-            font-weight: 700;
-
-            cursor: pointer;
-        }
-
-
-        .error-popup-button:hover {
-
-            background: #1879d4;
-        }
-
-
-        .error-overlay {
-
-            position: fixed;
-
-            inset: 0;
-
-            z-index: 999;
-
-            background:
-                rgba(0, 0, 0, 0.45);
-        }
-
-
-        /* ==========================================
-           RESPONSIVE
-        ========================================== */
-
-        @media (max-width: 1100px) {
-
-            html,
-            body {
-
-                overflow: auto;
-            }
-
-
-            .page {
-
-                height: auto;
-
-                min-height: calc(100vh - 70px);
-            }
-
-
-            .arrivals-section {
-
-                flex: 0 0 auto;
-            }
-
-
-            .arrivals-grid {
-
-                height: 360px;
-
-                grid-template-columns: 1fr;
-            }
-
-
-            .arrival-missed-button {
-
-                position: static;
-
-                margin-top: 10px;
-            }
-
-        }
-
-
-        @media (max-width: 700px) {
-
-            header {
-
-                padding:
-                    0 15px;
-            }
-
-
-            .status {
-
-                display: none;
-            }
-
-
-            .course {
-
-                display: none;
-            }
-
-
-            .page {
-
-                padding:
-                    12px;
-            }
-
-
-            .arrival-button {
-
-                min-width: 240px;
-
-                font-size: 18px;
-            }
-
-
-            .starter {
-
-                align-items:
-                    flex-start;
-
-                flex-direction: column;
-            }
-
-
-            .starter-countdown {
-
-                text-align: left;
-            }
-
-
-            .arrival-missed-popup {
-
-                width: calc(100vw - 30px);
-
-                padding: 20px;
-            }
-
-        }
-
-    </style>
-
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ChronoLive — Chronométrage · {{ course_nom }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/chronolive.css') }}">
 </head>
-
-
 <body>
 
+{% if course_type == 'CLM' %}
+    {% set race_badge_class = 'cl-badge--clm' %}
+{% elif course_type == 'Grimpée' %}
+    {% set race_badge_class = 'cl-badge--grimpee' %}
+{% elif course_type == 'Critérium' %}
+    {% set race_badge_class = 'cl-badge--criterium' %}
+{% else %}
+    {% set race_badge_class = 'cl-badge--clm' %}
+{% endif %}
 
-<header>
+<div class="cl-app-shell cl-app-shell--chrono">
 
-    <div class="header-left">
-
-        <div class="logo">
-            ChronoLive
-        </div>
-
-
-        <div class="course">
-
-            <div class="course-name">
-                {{ course_nom }}
+    <header class="cl-app-header">
+        <div class="cl-app-header-left">
+            <div class="cl-app-brand">
+                <span class="cl-app-brand-mark" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="14" r="8"></circle>
+                        <path d="M12 10v4l2 2M9 2h6"></path>
+                    </svg>
+                </span>
+                <span>ChronoLive</span>
             </div>
 
+            <span class="cl-app-divider" aria-hidden="true"></span>
 
-            <div class="course-location">
-
-                {% if course_lieu %}
-                    {{ course_lieu }}
-                {% endif %}
-
-                {% if course_date %}
-
-                    {% if course_lieu %}
-                        ·
+            <div class="cl-race-context">
+                <div class="cl-race-title-row">
+                    <span class="cl-race-name">{{ course_nom }}</span>
+                    {% if course_type %}
+                    <span class="cl-badge {{ race_badge_class }}">{{ course_type }}</span>
                     {% endif %}
+                </div>
+                <div class="cl-race-meta">
+                    {% if course_lieu %}{{ course_lieu }}{% endif %}
+                    {% if course_lieu and course_date %} · {% endif %}
+                    {% if course_date %}{{ course_date.strftime("%d/%m/%Y") }}{% endif %}
+                </div>
+            </div>
+        </div>
 
-                    {{ course_date.strftime("%d/%m/%Y") }}
+        <a class="cl-topbar-link" href="{{ url_for('dashboard.dashboard') }}">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M19 12H5M12 19l-7-7 7-7"></path>
+            </svg>
+            <span>Tableau de bord</span>
+        </a>
+    </header>
 
-                {% endif %}
-
+    <!-- Zone 1: Centered Scoreboard Hero -->
+    <section class="cl-chrono-hero" id="clockHero" aria-label="Horloge et déclenchement d'arrivée">
+        <div>
+            <div
+                id="modeSelector"
+                class="mode-selector"
+                data-auto-available="{{ 'true' if auto_timing_available else 'false' }}"
+            >
+                <span id="modeManualLabel" class="mode-label active">Manuel</span>
+                <label
+                    class="mode-switch{% if not auto_timing_available %} disabled{% endif %}"
+                    {% if not auto_timing_available %}title="Mode automatique non disponible (module non chargé)"{% endif %}
+                >
+                    <input
+                        type="checkbox"
+                        id="modeSwitch"
+                        {% if not auto_timing_available %}disabled{% endif %}
+                    >
+                    <span class="mode-slider"></span>
+                </label>
+                <span
+                    id="modeAutoLabel"
+                    class="mode-label{% if not auto_timing_available %} disabled{% endif %}"
+                    {% if not auto_timing_available %}title="Mode automatique non disponible (module non chargé)"{% endif %}
+                >Auto</span>
             </div>
 
+            <div
+                id="modeStatus"
+                class="mode-status{% if not auto_timing_available %} unavailable{% endif %}"
+            >
+                {% if auto_timing_available %}
+                ● Mode manuel actif
+                {% else %}
+                ● Mode manuel actif (mode auto non disponible)
+                {% endif %}
+            </div>
         </div>
 
-    </div>
-
-
-    <div class="status">
-
-        <span class="status-dot"></span>
-
-        Système opérationnel
-
-    </div>
-
-</header>
-
-
-
-<div class="page">
-
-
-    <!-- ==================================================
-         HORLOGE
-    ================================================== -->
-
-    <div class="clock-panel">
-
-        <div
-            id="modeSelector"
-            class="mode-selector"
-            data-auto-available="{{ 'true' if auto_timing_available else 'false' }}"
-        >
-
-            <span
-                id="modeManualLabel"
-                class="mode-label active"
-            >
-                Manuel
-            </span>
-
-
-            <label
-                class="mode-switch{% if not auto_timing_available %} disabled{% endif %}"
-                {% if not auto_timing_available %}title="Mode automatique non disponible (module non chargé)"{% endif %}
-            >
-
-                <input
-                    type="checkbox"
-                    id="modeSwitch"
-                    {% if not auto_timing_available %}disabled{% endif %}
-                >
-
-                <span class="mode-slider"></span>
-
-            </label>
-
-
-            <span
-                id="modeAutoLabel"
-                class="mode-label{% if not auto_timing_available %} disabled{% endif %}"
-                {% if not auto_timing_available %}title="Mode automatique non disponible (module non chargé)"{% endif %}
-            >
-                Auto
-            </span>
-
-        </div>
-
-
-        <div
-            id="modeStatus"
-            class="mode-status{% if not auto_timing_available %} unavailable{% endif %}"
-        >
-            {% if auto_timing_available %}
-            ● Mode manuel actif
-            {% else %}
-            ● Mode manuel actif (mode auto non disponible)
-            {% endif %}
-        </div>
-
-
-        <div id="clock">
+        <div id="clock" class="cl-chrono-clock">
             00:00:00<span class="clock-centiseconds">.00</span>
         </div>
 
-
         <form
-            class="arrival-form"
+            id="arrivalForm"
+            class="cl-arrival-form"
             method="POST"
             action="{{ url_for('chronometrage.enregistrer_arrivee') }}"
         >
-
-            <button
-                type="submit"
-                class="arrival-button"
-            >
-                🏁 ARRIVÉE
+            <button type="submit" class="cl-btn-arrival">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path>
+                    <line x1="4" y1="22" x2="4" y2="15"></line>
+                </svg>
+                <span>ARRIVÉE</span>
+                <span class="cl-kbd-chip">Espace</span>
             </button>
-
         </form>
 
-
-        <button
-            type="button"
-            class="arrival-missed-button"
-            onclick="ouvrirArriveeManquee()"
-        >
-            + Arrivée manquée
+        <button type="button" class="cl-btn-missed" id="btnOpenMissed">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+            </svg>
+            <span>Arrivée manquée</span>
         </button>
+    </section>
+
+    <!-- Zone 2: Clean Side-by-Side Arrivals -->
+    <div class="cl-arrivals-grid">
+
+        <section class="cl-panel cl-panel--flush" aria-labelledby="pendingTitle">
+            <div class="cl-panel-head-bar">
+                <h2 class="cl-panel-title" id="pendingTitle">Arrivées à associer</h2>
+                <span class="cl-count-pill">{{ arrivees_en_attente|length }} en attente</span>
+            </div>
+
+            <div class="cl-chrono-scroll">
+                <table class="cl-clean-table">
+                    <thead>
+                        <tr>
+                            <th>Heure</th>
+                            <th>Dossard</th>
+                            <th aria-label="Supprimer"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if arrivees_en_attente %}
+                            {% for arrivee in arrivees_en_attente %}
+                            <tr>
+                                <td class="cl-mono-strong">{{ arrivee.timestamp.strftime("%H:%M:%S.%f")[:-4] }}</td>
+                                <td>
+                                    <form
+                                        method="POST"
+                                        class="cl-assoc-form"
+                                        action="{{ url_for('chronometrage.associer_arrivee', arrivee_id=arrivee.id) }}"
+                                    >
+                                        <input
+                                            type="text"
+                                            name="dossard"
+                                            class="cl-bib-input"
+                                            placeholder="N°"
+                                            inputmode="numeric"
+                                            autocomplete="off"
+                                            required
+                                            aria-label="Numéro de dossard"
+                                        >
+                                        <button type="submit" class="cl-btn-assoc">Associer</button>
+                                    </form>
+                                </td>
+                                <td style="text-align: right;">
+                                    <form
+                                        method="POST"
+                                        class="cl-delete-form"
+                                        action="{{ url_for('chronometrage.supprimer_arrivee', arrivee_id=arrivee.id) }}"
+                                    >
+                                        <button
+                                            type="submit"
+                                            class="cl-trash-btn"
+                                            title="Supprimer cette arrivée"
+                                            aria-label="Supprimer cette arrivée"
+                                        >
+                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <polyline points="3 6 5 6 21 6"></polyline>
+                                                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"></path>
+                                            </svg>
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr>
+                                <td colspan="3" class="cl-empty-cell">Aucune arrivée en attente.</td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="cl-panel cl-panel--flush" aria-labelledby="assocTitle">
+            <div class="cl-panel-head-bar">
+                <h2 class="cl-panel-title" id="assocTitle">Arrivées associées</h2>
+                <span class="cl-pill-green">{{ arrivees_associees|length }} arrivée{{ 's' if arrivees_associees|length > 1 else '' }}</span>
+            </div>
+
+            <div class="cl-chrono-scroll">
+                <table class="cl-clean-table">
+                    <thead>
+                        <tr>
+                            <th>Dossard</th>
+                            <th>Coureur</th>
+                            <th>Cat.</th>
+                            <th>Départ</th>
+                            <th>Arrivée</th>
+                            <th>Temps</th>
+                            <th aria-label="Supprimer"></th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if arrivees_associees %}
+                            {% for arrivee in arrivees_associees %}
+                            <tr>
+                                <td class="cl-bib-text">#{{ arrivee.dossard }}</td>
+                                <td><strong>{{ arrivee.nom }}</strong> {{ arrivee.prenom }}</td>
+                                <td class="cl-cat-text">{{ arrivee.categorie }}</td>
+                                <td class="cl-mono">{{ arrivee.heure_depart.strftime("%H:%M:%S") if arrivee.heure_depart else "—" }}</td>
+                                <td class="cl-mono">{{ arrivee.timestamp.strftime("%H:%M:%S.%f")[:-4] }}</td>
+                                <td class="cl-live-time">{{ arrivee.temps }}</td>
+                                <td style="text-align: right;">
+                                    <form
+                                        method="POST"
+                                        class="cl-delete-form"
+                                        action="{{ url_for('chronometrage.supprimer_arrivee', arrivee_id=arrivee.id) }}"
+                                    >
+                                        <button
+                                            type="submit"
+                                            class="cl-trash-btn"
+                                            title="Supprimer cette arrivée"
+                                            aria-label="Supprimer l'arrivée du dossard {{ arrivee.dossard }}"
+                                        >
+                                            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <polyline points="3 6 5 6 21 6"></polyline>
+                                                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"></path>
+                                            </svg>
+                                        </button>
+                                    </form>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr>
+                                <td colspan="7" class="cl-empty-cell">Aucune arrivée associée.</td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </section>
 
     </div>
 
+    <!-- Zone 3: Single Calm Tabbed Panel -->
+    <section class="cl-panel cl-panel--flush" aria-label="Partants et gestion des coureurs">
+        <div class="cl-tab-bar">
+            <div class="cl-segmented-tabs" role="tablist">
+                <button
+                    type="button"
+                    class="cl-segmented-tab is-active"
+                    data-tab="starters"
+                    role="tab"
+                    aria-selected="true"
+                >
+                    Prochains partants
+                    <span class="cl-tab-badge" id="startersTabCount">{{ prochains_partants|length }}</span>
+                </button>
+                <button
+                    type="button"
+                    class="cl-segmented-tab"
+                    data-tab="riders"
+                    role="tab"
+                    aria-selected="false"
+                >
+                    Gestion des coureurs
+                    <span class="cl-tab-badge">{{ coureurs_a_gerer|length }}</span>
+                </button>
+            </div>
 
-
-    <!-- ==================================================
-         ARRIVEE MANQUEE
-    ================================================== -->
-
-    <div
-        id="arrivalMissedOverlay"
-        class="arrival-missed-overlay"
-        hidden
-        onclick="fermerArriveeManquee()"
-    ></div>
-
-
-    <div
-        id="arrivalMissedPopup"
-        class="arrival-missed-popup"
-        hidden
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="arrivalMissedTitle"
-    >
-
-        <div
-            id="arrivalMissedTitle"
-            class="arrival-missed-title"
-        >
-            Arrivée manquée
-        </div>
-
-
-        <div class="arrival-missed-description">
-
-            Saisissez l'heure à laquelle le coureur
-            est passé sur la ligne d'arrivée.
-
-        </div>
-
-
-        <form
-            method="POST"
-            action="{{ url_for(
-                'chronometrage.enregistrer_arrivee_passee'
-            ) }}"
-        >
-
-            <label
-                for="arrivalMissedTime"
-                class="arrival-missed-label"
+            <input
+                type="search"
+                id="managementSearch"
+                class="cl-table-filter"
+                placeholder="Dossard ou nom…"
+                autocomplete="off"
+                aria-label="Rechercher un coureur"
+                hidden
             >
-                Heure de passage
-            </label>
+        </div>
 
+        <div class="cl-tab-pane" id="paneStarters" role="tabpanel">
+            <div class="cl-chrono-scroll">
+                <table class="cl-clean-table">
+                    <thead>
+                        <tr>
+                            <th>Dossard</th>
+                            <th>Coureur</th>
+                            <th>Départ</th>
+                            <th style="text-align: right;">Compte à rebours</th>
+                        </tr>
+                    </thead>
+                    <tbody id="startersBody">
+                        {% if prochains_partants %}
+                            {% for coureur in prochains_partants %}
+                            <tr
+                                class="starter"
+                                data-start-time="{{ coureur.heure_depart.strftime('%H:%M:%S') }}"
+                            >
+                                <td class="cl-bib-text">#{{ coureur.dossard }}</td>
+                                <td><strong>{{ coureur.nom }}</strong> {{ coureur.prenom }}</td>
+                                <td class="cl-mono">{{ coureur.heure_depart.strftime("%H:%M:%S") }}</td>
+                                <td style="text-align: right;">
+                                    <span class="cl-countdown-text starter-countdown">Départ dans 00:00:00</span>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr class="starter-empty-row">
+                                <td colspan="4" class="cl-empty-cell">Aucun départ à venir.</td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
 
+        <div class="cl-tab-pane" id="paneRiders" role="tabpanel" hidden>
+            <div class="cl-chrono-scroll">
+                <table class="cl-clean-table">
+                    <thead>
+                        <tr>
+                            <th>Dossard</th>
+                            <th>Coureur</th>
+                            <th>Statut</th>
+                            <th style="text-align: right;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% if coureurs_a_gerer %}
+                            {% for coureur in coureurs_a_gerer %}
+                            {% if coureur.en_course %}
+                                {% set status_class = 'cl-st-pill--course' %}
+                            {% elif coureur.statut == 'pret' %}
+                                {% set status_class = 'cl-st-pill--pret' %}
+                            {% elif coureur.statut == 'arrive' %}
+                                {% set status_class = 'cl-st-pill--arrive' %}
+                            {% else %}
+                                {% set status_class = 'cl-st-pill--err' %}
+                            {% endif %}
+                            <tr
+                                class="management-row"
+                                data-search="{{ coureur.dossard }} #{{ coureur.dossard }} {{ coureur.nom }} {{ coureur.prenom }}"
+                                data-statut="{{ coureur.statut }}"
+                                data-start-time="{{ coureur.heure_depart.strftime('%H:%M:%S') if coureur.heure_depart else '' }}"
+                            >
+                                <td class="cl-bib-text">#{{ coureur.dossard }}</td>
+                                <td><strong>{{ coureur.nom }}</strong> {{ coureur.prenom }}</td>
+                                <td>
+                                    <span class="cl-st-pill management-status {{ status_class }}">{{ coureur.statut_affichage }}</span>
+                                </td>
+                                <td style="text-align: right;">
+                                    <div class="cl-st-actions">
+                                        {% if coureur.statut == 'pret' %}
+                                            <form
+                                                method="POST"
+                                                class="cl-status-form status-action-dns"
+                                                action="{{ url_for('chronometrage.modifier_statut_coureur', coureur_id=coureur.id) }}"
+                                                {% if coureur.en_course %}hidden{% endif %}
+                                            >
+                                                <input type="hidden" name="statut" value="dns">
+                                                <button type="submit" class="cl-st-btn">DNS</button>
+                                            </form>
+
+                                            <form
+                                                method="POST"
+                                                class="cl-status-form status-action-course"
+                                                action="{{ url_for('chronometrage.modifier_statut_coureur', coureur_id=coureur.id) }}"
+                                                {% if not coureur.en_course %}hidden{% endif %}
+                                            >
+                                                <input type="hidden" name="statut" value="dnf">
+                                                <button type="submit" class="cl-st-btn cl-st-btn--danger">DNF</button>
+                                            </form>
+
+                                            <form
+                                                method="POST"
+                                                class="cl-status-form status-action-course"
+                                                action="{{ url_for('chronometrage.modifier_statut_coureur', coureur_id=coureur.id) }}"
+                                                {% if not coureur.en_course %}hidden{% endif %}
+                                            >
+                                                <input type="hidden" name="statut" value="dsq">
+                                                <button type="submit" class="cl-st-btn cl-st-btn--danger">DSQ</button>
+                                            </form>
+                                        {% elif coureur.statut == 'inscrit' %}
+                                            <form
+                                                method="POST"
+                                                class="cl-status-form"
+                                                action="{{ url_for('chronometrage.modifier_statut_coureur', coureur_id=coureur.id) }}"
+                                            >
+                                                <input type="hidden" name="statut" value="dns">
+                                                <button type="submit" class="cl-st-btn">DNS</button>
+                                            </form>
+                                        {% elif coureur.statut == 'arrive' %}
+                                            <form
+                                                method="POST"
+                                                class="cl-status-form"
+                                                action="{{ url_for('chronometrage.modifier_statut_coureur', coureur_id=coureur.id) }}"
+                                            >
+                                                <input type="hidden" name="statut" value="dsq">
+                                                <button type="submit" class="cl-st-btn cl-st-btn--danger">DSQ</button>
+                                            </form>
+                                        {% elif coureur.statut in ['dns', 'dnf', 'dsq'] %}
+                                            <form
+                                                method="POST"
+                                                class="cl-status-form"
+                                                action="{{ url_for('chronometrage.modifier_statut_coureur', coureur_id=coureur.id) }}"
+                                            >
+                                                <input type="hidden" name="statut" value="pret">
+                                                <button type="submit" class="cl-st-btn cl-st-btn--restore">Remettre en course</button>
+                                            </form>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr>
+                                <td colspan="4" class="cl-empty-cell">Aucun coureur.</td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <footer class="cl-app-footer">
+        <span>ChronoLive · Module Chronométrage</span>
+        <span>Base locale · Chronométrage actif</span>
+    </footer>
+
+</div>
+
+<!-- Missed arrival modal -->
+<div
+    id="arrivalMissedModal"
+    class="cl-modal-overlay"
+    hidden
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="arrivalMissedTitle"
+>
+    <div class="cl-modal cl-modal--left">
+        <h3 class="cl-modal-title" id="arrivalMissedTitle">Arrivée manquée</h3>
+        <p class="cl-modal-message">
+            Saisissez l'heure à laquelle le coureur est passé sur la ligne d'arrivée.
+        </p>
+
+        <form method="POST" action="{{ url_for('chronometrage.enregistrer_arrivee_passee') }}">
+            <label for="arrivalMissedTime" class="cl-label">Heure de passage</label>
             <input
                 type="text"
                 id="arrivalMissedTime"
                 name="heure"
-                class="arrival-missed-input"
+                class="cl-modal-time-input"
                 placeholder="HH:MM:SS.CC"
                 autocomplete="off"
                 inputmode="decimal"
                 required
             >
 
-
-            <div class="arrival-missed-actions">
-
-                <button
-                    type="button"
-                    class="arrival-missed-cancel-button"
-                    onclick="fermerArriveeManquee()"
-                >
-                    Annuler
-                </button>
-
-
-                <button
-                    type="submit"
-                    class="arrival-missed-submit-button"
-                >
-                    Enregistrer
-                </button>
-
+            <div class="cl-modal-actions">
+                <button type="button" class="cl-btn cl-btn--secondary" id="btnCancelMissed">Annuler</button>
+                <button type="submit" class="cl-btn cl-btn--primary">Enregistrer</button>
             </div>
-
         </form>
-
     </div>
-
-
-
-    <!-- ==================================================
-         ARRIVEES
-    ================================================== -->
-
-    <div class="section arrivals-section">
-
-
-        <div class="section-title">
-            Arrivées
-        </div>
-
-
-        <div class="arrivals-grid">
-
-
-            <!-- ==================================================
-                 ARRIVEES A ASSOCIER
-            ================================================== -->
-
-            <div class="panel">
-
-
-                <div class="panel-header">
-
-                    <h2 class="panel-title">
-                        Arrivées à associer
-                    </h2>
-
-
-                    <span class="count">
-
-                        {{ arrivees_en_attente|length }}
-
-                        en attente
-
-                    </span>
-
-                </div>
-
-
-                <div class="table-container">
-
-
-                    {% if arrivees_en_attente %}
-
-
-                    <table>
-
-                        <thead>
-
-                            <tr>
-
-                                <th>
-                                    Heure
-                                </th>
-
-                                <th>
-                                    Dossard
-                                </th>
-
-                                <th>
-                                    Action
-                                </th>
-
-                            </tr>
-
-                        </thead>
-
-
-                        <tbody>
-
-
-                        {% for arrivee in arrivees_en_attente %}
-
-
-                        <tr>
-
-
-                            <td class="timestamp">
-
-                                {{ arrivee.timestamp }}
-
-                            </td>
-
-
-                            <td>
-
-                                <form
-                                    id="associer-{{ arrivee.id }}"
-                                    method="POST"
-                                    class="associate-form"
-                                    action="{{ url_for(
-                                        'chronometrage.associer_arrivee',
-                                        arrivee_id=arrivee.id
-                                    ) }}"
-                                >
-
-                                    <input
-                                        type="text"
-                                        name="dossard"
-                                        placeholder="Dossard"
-                                        inputmode="numeric"
-                                        autocomplete="off"
-                                        required
-                                    >
-
-                                </form>
-
-                            </td>
-
-
-                            <td>
-
-                                <button
-                                    type="submit"
-                                    form="associer-{{ arrivee.id }}"
-                                    class="associate-button"
-                                >
-                                    Associer
-                                </button>
-
-
-                                <form
-                                    method="POST"
-                                    class="delete-form"
-                                    action="{{ url_for(
-                                        'chronometrage.supprimer_arrivee',
-                                        arrivee_id=arrivee.id
-                                    ) }}"
-                                    onsubmit="
-                                        return confirm(
-                                            'Supprimer cette arrivée ?'
-                                        );
-                                    "
-                                >
-
-                                    <button
-                                        type="submit"
-                                        class="delete-button"
-                                    >
-                                        Supprimer
-                                    </button>
-
-                                </form>
-
-                            </td>
-
-
-                        </tr>
-
-
-                        {% endfor %}
-
-
-                        </tbody>
-
-                    </table>
-
-
-                    {% else %}
-
-
-                    <div class="empty">
-
-                        Aucune arrivée en attente.
-
-                    </div>
-
-
-                    {% endif %}
-
-
-                </div>
-
-            </div>
-
-
-
-            <!-- ==================================================
-                 ARRIVEES ASSOCIEES
-            ================================================== -->
-
-            <div class="panel">
-
-
-                <div class="panel-header">
-
-                    <h2 class="panel-title">
-                        Arrivées associées
-                    </h2>
-
-
-                    <span
-                        class="count count-green"
-                    >
-
-                        {{ arrivees_associees|length }}
-
-                        arrivées
-
-                    </span>
-
-                </div>
-
-
-                <div class="table-container">
-
-
-                    {% if arrivees_associees %}
-
-
-                    <table>
-
-                        <thead>
-
-                            <tr>
-
-                                <th>
-                                    Dossard
-                                </th>
-
-                                <th>
-                                    Nom
-                                </th>
-
-                                <th>
-                                    Cat.
-                                </th>
-
-                                <th>
-                                    Départ
-                                </th>
-
-                                <th>
-                                    Arrivée
-                                </th>
-
-                                <th>
-                                    Temps
-                                </th>
-
-                                <th>
-                                    Action
-                                </th>
-
-                            </tr>
-
-                        </thead>
-
-
-                        <tbody>
-
-
-                        {% for arrivee in arrivees_associees %}
-
-
-                        <tr>
-
-
-                            <td class="bib">
-
-                                #{{ arrivee.dossard }}
-
-                            </td>
-
-
-                            <td>
-
-                                {{ arrivee.nom }}
-                                {{ arrivee.prenom }}
-
-                            </td>
-
-
-                            <td>
-
-                                <span class="category">
-
-                                    {{ arrivee.categorie }}
-
-                                </span>
-
-                            </td>
-
-
-                            <td class="timestamp">
-
-                                {{ arrivee.heure_depart }}
-
-                            </td>
-
-
-                            <td class="timestamp">
-
-                                {{ arrivee.timestamp }}
-
-                            </td>
-
-
-                            <td class="time">
-
-                                {{ arrivee.temps }}
-
-                            </td>
-
-
-                            <td>
-
-                                <form
-                                    method="POST"
-                                    class="delete-form"
-                                    action="{{ url_for(
-                                        'chronometrage.supprimer_arrivee',
-                                        arrivee_id=arrivee.id
-                                    ) }}"
-                                    onsubmit="
-                                        return confirm(
-                                            'Supprimer cette arrivée ?'
-                                        );
-                                    "
-                                >
-
-                                    <button
-                                        type="submit"
-                                        class="delete-button"
-                                    >
-                                        Supprimer
-                                    </button>
-
-                                </form>
-
-                            </td>
-
-
-                        </tr>
-
-
-                        {% endfor %}
-
-
-                        </tbody>
-
-                    </table>
-
-
-                    {% else %}
-
-
-                    <div class="empty">
-
-                        Aucune arrivée associée.
-
-                    </div>
-
-
-                    {% endif %}
-
-
-                </div>
-
-            </div>
-
-
-        </div>
-
-    </div>
-
-
-
-    <!-- ==================================================
-         PROCHAINS PARTANTS
-    ================================================== -->
-
-    <div class="section">
-
-
-        <div class="section-title">
-            Prochains partants
-        </div>
-
-
-        <div class="starters-list">
-
-
-            {% if prochains_partants %}
-
-
-                {% for coureur in prochains_partants %}
-
-
-                <div
-                    class="starter"
-                    data-start-time="{{ coureur.heure_depart }}"
-                >
-
-
-                    <div class="starter-left">
-
-
-                        <div class="starter-name">
-
-                            #{{ coureur.dossard }}
-
-                            {{ coureur.nom }}
-                            {{ coureur.prenom }}
-
-                        </div>
-
-
-                        <div class="starter-departure">
-
-                            Départ :
-
-                            {{ coureur.heure_depart }}
-
-                        </div>
-
-
-                    </div>
-
-
-                    <div class="starter-countdown">
-
-                        Départ dans 00:00:00
-
-                    </div>
-
-
-                </div>
-
-
-                {% endfor %}
-
-
-            {% else %}
-
-
-            <div class="empty">
-
-                Aucun départ à venir.
-
-            </div>
-
-
-            {% endif %}
-
-
-        </div>
-
-    </div>
-
-
-
-    <!-- ==================================================
-         COUREURS A GERER
-    ================================================== -->
-
-    <div class="section">
-
-
-        <div class="section-title">
-            Gestion des coureurs
-        </div>
-
-
-        <div class="management-search">
-
-            <input
-                type="text"
-                id="managementSearch"
-                placeholder="Rechercher par dossard, nom ou prénom..."
-                autocomplete="off"
-            >
-
-        </div>
-
-
-        <div class="management-panel">
-
-
-            <div class="management-table-container">
-
-
-                <table class="management-table">
-
-                    <tbody>
-
-
-                    {% if coureurs_a_gerer %}
-
-
-                        {% for coureur in coureurs_a_gerer %}
-
-
-                        <tr
-                            class="management-row"
-                            data-search="
-                                {{ coureur.dossard }}
-                                {{ coureur.nom }}
-                                {{ coureur.prenom }}
-                            "
-                            data-statut="{{ coureur.statut }}"
-                            data-start-time="{{ coureur.heure_depart or '' }}"
-                        >
-
-
-                            <td class="management-rider">
-
-                                #{{ coureur.dossard }}
-
-                                {{ coureur.nom }}
-                                {{ coureur.prenom }}
-
-                            </td>
-
-
-                            <td class="management-status">
-
-                                {{ coureur.statut_affichage }}
-
-                            </td>
-
-
-                            <td class="management-actions">
-
-
-                                <!-- ======================================
-                                     COUREUR PRET
-                                ====================================== -->
-
-                                {% if coureur.statut == 'pret' %}
-
-
-                                    <!-- DNS : visible avant le départ -->
-
-                                    <form
-                                        method="POST"
-                                        class="status-form status-action status-action-dns"
-                                        action="{{ url_for(
-                                            'chronometrage.modifier_statut_coureur',
-                                            coureur_id=coureur.id
-                                        ) }}"
-                                    >
-
-                                        <input
-                                            type="hidden"
-                                            name="statut"
-                                            value="dns"
-                                        >
-
-                                        <button
-                                            type="submit"
-                                            class="status-button"
-                                        >
-                                            DNS
-                                        </button>
-
-                                    </form>
-
-
-                                    <!-- DNF : visible après le départ -->
-
-                                    <form
-                                        method="POST"
-                                        class="status-form status-action status-action-course"
-                                        action="{{ url_for(
-                                            'chronometrage.modifier_statut_coureur',
-                                            coureur_id=coureur.id
-                                        ) }}"
-                                        hidden
-                                    >
-
-                                        <input
-                                            type="hidden"
-                                            name="statut"
-                                            value="dnf"
-                                        >
-
-                                        <button
-                                            type="submit"
-                                            class="status-button"
-                                        >
-                                            DNF
-                                        </button>
-
-                                    </form>
-
-
-                                    <!-- DSQ : visible après le départ -->
-
-                                    <form
-                                        method="POST"
-                                        class="status-form status-action status-action-course"
-                                        action="{{ url_for(
-                                            'chronometrage.modifier_statut_coureur',
-                                            coureur_id=coureur.id
-                                        ) }}"
-                                        hidden
-                                    >
-
-                                        <input
-                                            type="hidden"
-                                            name="statut"
-                                            value="dsq"
-                                        >
-
-                                        <button
-                                            type="submit"
-                                            class="status-button"
-                                        >
-                                            DSQ
-                                        </button>
-
-                                    </form>
-
-
-                                <!-- ======================================
-                                     COUREUR INSCRIT
-                                ====================================== -->
-
-                                {% elif coureur.statut == 'inscrit' %}
-
-                                    <form
-                                        method="POST"
-                                        class="status-form"
-                                        action="{{ url_for(
-                                            'chronometrage.modifier_statut_coureur',
-                                            coureur_id=coureur.id
-                                        ) }}"
-                                    >
-
-                                        <input
-                                            type="hidden"
-                                            name="statut"
-                                            value="dns"
-                                        >
-
-                                        <button
-                                            type="submit"
-                                            class="status-button"
-                                        >
-                                            DNS
-                                        </button>
-
-                                    </form>
-
-
-                                <!-- ======================================
-                                     COUREUR ARRIVE
-                                ====================================== -->
-
-                                {% elif coureur.statut == 'arrive' %}
-
-                                    <form
-                                        method="POST"
-                                        class="status-form"
-                                        action="{{ url_for(
-                                            'chronometrage.modifier_statut_coureur',
-                                            coureur_id=coureur.id
-                                        ) }}"
-                                    >
-
-                                        <input
-                                            type="hidden"
-                                            name="statut"
-                                            value="dsq"
-                                        >
-
-                                        <button
-                                            type="submit"
-                                            class="status-button"
-                                        >
-                                            DSQ
-                                        </button>
-
-                                    </form>
-
-
-                                <!-- ======================================
-                                     STATUT TERMINAL
-                                ====================================== -->
-
-                                {% elif coureur.statut in [
-                                    'dns',
-                                    'dnf',
-                                    'dsq'
-                                ] %}
-
-                                    <form
-                                        method="POST"
-                                        class="status-form"
-                                        action="{{ url_for(
-                                            'chronometrage.modifier_statut_coureur',
-                                            coureur_id=coureur.id
-                                        ) }}"
-                                    >
-
-                                        <input
-                                            type="hidden"
-                                            name="statut"
-                                            value="pret"
-                                        >
-
-                                        <button
-                                            type="submit"
-                                            class="status-button restore-button"
-                                        >
-                                            Remettre en course
-                                        </button>
-
-                                    </form>
-
-                                {% endif %}
-
-
-                            </td>
-
-
-                        </tr>
-
-
-                        {% endfor %}
-
-
-                    {% else %}
-
-
-                        <tr>
-
-                            <td
-                                colspan="3"
-                                class="empty"
-                            >
-
-                                Aucun coureur.
-
-                            </td>
-
-                        </tr>
-
-
-                    {% endif %}
-
-
-                    </tbody>
-
-                </table>
-
-
-            </div>
-
-        </div>
-
-    </div>
-
-
-
-    <!-- ==================================================
-         FOOTER
-    ================================================== -->
-
-    <div class="footer">
-
-
-        <div class="footer-left">
-
-            <span class="footer-dot"></span>
-
-            ChronoLive · Module Chronométrage
-
-        </div>
-
-
-        <div>
-
-            Base locale · Chronométrage actif
-
-        </div>
-
-    </div>
-
 </div>
 
-
-
-<!-- ==================================================
-     POPUP ERREUR
-================================================== -->
-
+<!-- Error modal -->
 {% if request.args.get("erreur") %}
-
 <div
-    class="error-overlay"
-    onclick="fermerErreur()"
-></div>
-
-
-<div
-    class="error-popup"
+    id="errorModal"
+    class="cl-modal-overlay"
     role="alertdialog"
     aria-modal="true"
+    aria-labelledby="errorModalTitle"
 >
-
-    <div class="error-popup-title">
-        ⚠️ Erreur
+    <div class="cl-modal">
+        <span class="cl-modal-icon cl-modal-icon--danger" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                <line x1="12" y1="9" x2="12" y2="13"></line>
+                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+            </svg>
+        </span>
+        <h3 class="cl-modal-title" id="errorModalTitle">Erreur</h3>
+        <p class="cl-modal-message">{{ request.args.get("erreur") }}</p>
+        <button type="button" class="cl-btn cl-btn--primary" id="btnCloseError">OK</button>
     </div>
-
-
-    <div class="error-popup-message">
-
-        {{ request.args.get("erreur") }}
-
-    </div>
-
-
-    <button
-        type="button"
-        class="error-popup-button"
-        onclick="fermerErreur()"
-    >
-        OK
-    </button>
-
 </div>
-
 {% endif %}
 
-
-
 <script>
+const TAB_STORAGE_KEY = "chronolive_chrono_tab";
 
-/* ==========================================================
-   MODE CHRONOMETRAGE
-========================================================== */
+const modeSelector = document.getElementById("modeSelector");
+const modeSwitch = document.getElementById("modeSwitch");
+const modeManualLabel = document.getElementById("modeManualLabel");
+const modeAutoLabel = document.getElementById("modeAutoLabel");
+const modeStatus = document.getElementById("modeStatus");
 
-const modeSelector =
-    document.getElementById(
-        "modeSelector"
+const clockEl = document.getElementById("clock");
+const clockHero = document.getElementById("clockHero");
+const arrivalForm = document.getElementById("arrivalForm");
+
+const missedModal = document.getElementById("arrivalMissedModal");
+const missedTimeInput = document.getElementById("arrivalMissedTime");
+const btnOpenMissed = document.getElementById("btnOpenMissed");
+const btnCancelMissed = document.getElementById("btnCancelMissed");
+
+const managementSearch = document.getElementById("managementSearch");
+const startersBody = document.getElementById("startersBody");
+const startersTabCount = document.getElementById("startersTabCount");
+const tabButtons = document.querySelectorAll("[data-tab]");
+const paneStarters = document.getElementById("paneStarters");
+const paneRiders = document.getElementById("paneRiders");
+
+/**
+ * Pad an integer to 2 digits.
+ */
+function pad2(value) {
+    return String(value).padStart(2, "0");
+}
+
+/**
+ * Convert HH:MM[:SS] string into seconds since midnight.
+ */
+function timeToSeconds(value) {
+    const parts = String(value || "").split(":");
+    return (
+        Number(parts[0] || 0) * 3600
+        + Number(parts[1] || 0) * 60
+        + Number(parts[2] || 0)
     );
+}
 
+/**
+ * Format seconds as HH:MM:SS.
+ */
+function formatCountdown(totalSeconds) {
+    const safeSeconds = Math.max(0, Math.floor(totalSeconds));
+    const hours = Math.floor(safeSeconds / 3600);
+    const minutes = Math.floor((safeSeconds % 3600) / 60);
+    const seconds = safeSeconds % 60;
+    return `${pad2(hours)}:${pad2(minutes)}:${pad2(seconds)}`;
+}
 
-const modeSwitch =
-    document.getElementById(
-        "modeSwitch"
+/**
+ * Format the current wall-clock time as HH:MM:SS.CC.
+ */
+function formatCurrentTimeWithCentiseconds() {
+    const now = new Date();
+    const cs = Math.floor(now.getMilliseconds() / 10);
+    return (
+        `${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}.${pad2(cs)}`
     );
+}
 
-
-const modeManualLabel =
-    document.getElementById(
-        "modeManualLabel"
-    );
-
-
-const modeAutoLabel =
-    document.getElementById(
-        "modeAutoLabel"
-    );
-
-
-const modeStatus =
-    document.getElementById(
-        "modeStatus"
-    );
-
-
-function updateChronometrageMode() {
-
-    const autoAvailable =
-        modeSelector
-            ? modeSelector.dataset.autoAvailable === "true"
-            : false;
+/**
+ * Keep the manual/auto timing switch UI synchronized with capability state.
+ */
+function updateTimingMode() {
+    const autoAvailable = modeSelector
+        ? modeSelector.dataset.autoAvailable === "true"
+        : false;
 
     if (!autoAvailable) {
-
         modeSwitch.checked = false;
-
-        modeAutoLabel.classList.remove(
-            "active"
-        );
-
-        modeManualLabel.classList.add(
-            "active"
-        );
-
-        modeStatus.classList.add(
-            "unavailable"
-        );
-
-        modeStatus.textContent =
-            "● Mode manuel actif (mode auto non disponible)";
-
+        modeAutoLabel.classList.remove("active");
+        modeManualLabel.classList.add("active");
+        modeStatus.classList.add("unavailable");
+        modeStatus.textContent = "● Mode manuel actif (mode auto non disponible)";
         return;
     }
 
-    modeStatus.classList.remove(
-        "unavailable"
-    );
-
-    const modeAuto =
-        modeSwitch.checked;
-
-
-    if (modeAuto) {
-
-        modeManualLabel.classList.remove(
-            "active"
-        );
-
-
-        modeAutoLabel.classList.add(
-            "active"
-        );
-
-
-        modeStatus.textContent =
-            "● Mode automatique actif";
-
+    modeStatus.classList.remove("unavailable");
+    if (modeSwitch.checked) {
+        modeManualLabel.classList.remove("active");
+        modeAutoLabel.classList.add("active");
+        modeStatus.textContent = "● Mode automatique actif";
     } else {
+        modeAutoLabel.classList.remove("active");
+        modeManualLabel.classList.add("active");
+        modeStatus.textContent = "● Mode manuel actif";
+    }
+}
 
-        modeAutoLabel.classList.remove(
-            "active"
-        );
+/**
+ * Update the centiseconds clock display.
+ */
+function updateClock() {
+    const now = new Date();
+    const cs = pad2(Math.floor(now.getMilliseconds() / 10));
+    clockEl.textContent = "";
+    clockEl.appendChild(
+        document.createTextNode(`${pad2(now.getHours())}:${pad2(now.getMinutes())}:${pad2(now.getSeconds())}`)
+    );
+    const csSpan = document.createElement("span");
+    csSpan.className = "clock-centiseconds";
+    csSpan.textContent = `.${cs}`;
+    clockEl.appendChild(csSpan);
+}
 
+/**
+ * Update starter countdown cells and remove starters whose departure time passed.
+ */
+function updateCountdowns() {
+    const now = new Date();
+    const currentSeconds =
+        now.getHours() * 3600
+        + now.getMinutes() * 60
+        + now.getSeconds()
+        + now.getMilliseconds() / 1000;
 
-        modeManualLabel.classList.add(
-            "active"
-        );
+    const starters = Array.from(startersBody.querySelectorAll("tr.starter"));
+    let remaining = 0;
 
+    starters.forEach((row) => {
+        const startTime = row.dataset.startTime;
+        if (!startTime) {
+            return;
+        }
+        const diff = timeToSeconds(startTime) - currentSeconds;
+        if (diff <= 0) {
+            row.remove();
+            return;
+        }
+        remaining += 1;
+        const countdownEl = row.querySelector(".starter-countdown");
+        if (countdownEl) {
+            countdownEl.textContent = `Départ dans ${formatCountdown(diff)}`;
+            countdownEl.classList.toggle("is-soon", diff <= 30);
+        }
+    });
 
-        modeStatus.textContent =
-            "● Mode manuel actif";
-
+    if (startersTabCount) {
+        startersTabCount.textContent = remaining;
     }
 
+    if (remaining === 0 && !startersBody.querySelector(".starter-empty-row")) {
+        const emptyRow = document.createElement("tr");
+        emptyRow.className = "starter-empty-row";
+        const emptyCell = document.createElement("td");
+        emptyCell.colSpan = 4;
+        emptyCell.className = "cl-empty-cell";
+        emptyCell.textContent = "Aucun départ à venir.";
+        emptyRow.appendChild(emptyCell);
+        startersBody.appendChild(emptyRow);
+    }
 }
 
+/**
+ * Transition ready riders between PRÊT and EN COURSE as start times pass.
+ */
+function updateManagementStatuses() {
+    const now = new Date();
+    const currentSeconds =
+        now.getHours() * 3600
+        + now.getMinutes() * 60
+        + now.getSeconds()
+        + now.getMilliseconds() / 1000;
 
+    document.querySelectorAll(".management-row").forEach((row) => {
+        if (row.dataset.statut !== "pret") {
+            return;
+        }
+
+        const startTime = row.dataset.startTime;
+        const statusCell = row.querySelector(".management-status");
+        const dnsAction = row.querySelector(".status-action-dns");
+        const courseActions = row.querySelectorAll(".status-action-course");
+
+        if (!startTime) {
+            if (statusCell) {
+                statusCell.textContent = "PRÊT";
+                statusCell.classList.add("cl-st-pill--pret");
+                statusCell.classList.remove("cl-st-pill--course");
+            }
+            if (dnsAction) {
+                dnsAction.hidden = false;
+            }
+            courseActions.forEach((action) => {
+                action.hidden = true;
+            });
+            return;
+        }
+
+        const onCourse = timeToSeconds(startTime) <= currentSeconds;
+        if (statusCell) {
+            statusCell.textContent = onCourse ? "EN COURSE" : "PRÊT";
+            statusCell.classList.toggle("cl-st-pill--course", onCourse);
+            statusCell.classList.toggle("cl-st-pill--pret", !onCourse);
+        }
+        if (dnsAction) {
+            dnsAction.hidden = onCourse;
+        }
+        courseActions.forEach((action) => {
+            action.hidden = !onCourse;
+        });
+    });
+}
+
+/**
+ * Switch between Prochains partants and Gestion des coureurs tabs.
+ */
+function activateTab(tabName) {
+    tabButtons.forEach((button) => {
+        const active = button.dataset.tab === tabName;
+        button.classList.toggle("is-active", active);
+        button.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    paneStarters.hidden = tabName !== "starters";
+    paneRiders.hidden = tabName !== "riders";
+    managementSearch.hidden = tabName !== "riders";
+    try {
+        sessionStorage.setItem(TAB_STORAGE_KEY, tabName);
+    } catch (_error) {
+        // Ignore storage restrictions.
+    }
+}
+
+/**
+ * Open the missed arrival modal pre-filled with the current timestamp.
+ */
+function openMissedModal() {
+    missedModal.hidden = false;
+    missedTimeInput.value = formatCurrentTimeWithCentiseconds();
+    missedTimeInput.focus();
+    missedTimeInput.select();
+}
+
+/**
+ * Close the missed arrival modal.
+ */
+function closeMissedModal() {
+    missedModal.hidden = true;
+}
+
+/**
+ * Dismiss the error modal and strip the erreur query parameter from the URL.
+ */
+function closeErrorModal() {
+    const modal = document.getElementById("errorModal");
+    if (modal) {
+        modal.remove();
+        const url = new URL(window.location.href);
+        if (url.searchParams.has("erreur")) {
+            url.searchParams.delete("erreur");
+            window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+        }
+    }
+}
+
+/**
+ * Check if any modal dialog is currently visible.
+ */
+function isAnyModalOpen() {
+    return !missedModal.hidden || Boolean(document.getElementById("errorModal"));
+}
+
+// Wire timing mode switch.
 if (modeSwitch) {
-
-    modeSwitch.addEventListener(
-        "change",
-        updateChronometrageMode
-    );
-
-
-    updateChronometrageMode();
-
+    modeSwitch.addEventListener("change", updateTimingMode);
+    updateTimingMode();
 }
 
+// Wire delete confirmation without inline handlers.
+document.querySelectorAll(".cl-delete-form").forEach((form) => {
+    form.addEventListener("submit", (event) => {
+        if (!confirm("Supprimer cette arrivée ?")) {
+            event.preventDefault();
+        }
+    });
+});
 
-/* ==========================================================
-   HORLOGE
-========================================================== */
-
-function updateClock() {
-
-    const now =
-        new Date();
-
-
-    const hours =
-        String(
-            now.getHours()
-        ).padStart(
-            2,
-            "0"
-        );
-
-
-    const minutes =
-        String(
-            now.getMinutes()
-        ).padStart(
-            2,
-            "0"
-        );
-
-
-    const seconds =
-        String(
-            now.getSeconds()
-        ).padStart(
-            2,
-            "0"
-        );
-
-
-    const centiseconds =
-        String(
-            Math.floor(
-                now.getMilliseconds() / 10
-            )
-        ).padStart(
-            2,
-            "0"
-        );
-
-
-    document.getElementById(
-        "clock"
-    ).innerHTML = `
-
-        ${hours}:${minutes}:${seconds}
-
-        <span class="clock-centiseconds">
-            .${centiseconds}
-        </span>
-
-    `;
-
+// Wire tabs and restore active tab across POST redirects.
+tabButtons.forEach((button) => {
+    button.addEventListener("click", () => activateTab(button.dataset.tab));
+});
+try {
+    const savedTab = sessionStorage.getItem(TAB_STORAGE_KEY);
+    if (savedTab === "riders" || savedTab === "starters") {
+        activateTab(savedTab);
+    }
+} catch (_error) {
+    // Ignore storage restrictions.
 }
 
+// Wire rider management search filter.
+managementSearch.addEventListener("input", () => {
+    const query = managementSearch.value.trim().toLowerCase();
+    document.querySelectorAll(".management-row").forEach((row) => {
+        const haystack = (row.dataset.search || "").toLowerCase();
+        row.style.display = haystack.includes(query) ? "" : "none";
+    });
+});
 
-setInterval(
-    updateClock,
-    10
-);
+// Wire missed arrival modal.
+btnOpenMissed.addEventListener("click", openMissedModal);
+btnCancelMissed.addEventListener("click", closeMissedModal);
+missedModal.addEventListener("click", (event) => {
+    if (event.target === missedModal) {
+        closeMissedModal();
+    }
+});
 
+// Wire error modal dismissal.
+const errorModal = document.getElementById("errorModal");
+if (errorModal) {
+    document.getElementById("btnCloseError").addEventListener("click", closeErrorModal);
+    errorModal.addEventListener("click", (event) => {
+        if (event.target === errorModal) {
+            closeErrorModal();
+        }
+    });
+}
+
+// Global keyboard shortcuts: Escape closes modals, Space records an arrival safely.
+document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+        closeErrorModal();
+        closeMissedModal();
+        return;
+    }
+
+    if (event.code === "Space") {
+        const activeTag = (document.activeElement && document.activeElement.tagName || "").toLowerCase();
+        const isTypingTarget = ["input", "select", "textarea", "button", "a"].includes(activeTag);
+        if (!isAnyModalOpen() && !isTypingTarget) {
+            event.preventDefault();
+            clockHero.classList.add("is-flash");
+            arrivalForm.submit();
+        }
+    }
+});
 
 updateClock();
-
-
-
-/* ==========================================================
-   ARRIVEE MANQUEE
-========================================================== */
-
-function ouvrirArriveeManquee() {
-
-    const overlay =
-        document.getElementById(
-            "arrivalMissedOverlay"
-        );
-
-
-    const popup =
-        document.getElementById(
-            "arrivalMissedPopup"
-        );
-
-
-    const input =
-        document.getElementById(
-            "arrivalMissedTime"
-        );
-
-
-    if (overlay) {
-
-        overlay.hidden = false;
-
-    }
-
-
-    if (popup) {
-
-        popup.hidden = false;
-
-    }
-
-
-    if (input) {
-
-        input.focus();
-
-    }
-
-}
-
-
-function fermerArriveeManquee() {
-
-    const overlay =
-        document.getElementById(
-            "arrivalMissedOverlay"
-        );
-
-
-    const popup =
-        document.getElementById(
-            "arrivalMissedPopup"
-        );
-
-
-    if (overlay) {
-
-        overlay.hidden = true;
-
-    }
-
-
-    if (popup) {
-
-        popup.hidden = true;
-
-    }
-
-}
-
-
-
-/* ==========================================================
-   COMPTE A REBOURS
-========================================================== */
-
-function convertirHeureEnSecondes(
-    heure
-) {
-
-    const morceaux =
-        heure.split(":");
-
-
-    return (
-        Number(morceaux[0]) * 3600 +
-        Number(morceaux[1]) * 60 +
-        Number(morceaux[2])
-    );
-}
-
-
-function formaterCompteARebours(
-    secondes
-) {
-
-    secondes =
-        Math.max(
-            0,
-            Math.floor(secondes)
-        );
-
-
-    const heures =
-        Math.floor(
-            secondes / 3600
-        );
-
-
-    const minutes =
-        Math.floor(
-            (secondes % 3600) / 60
-        );
-
-
-    const secondesRestantes =
-        secondes % 60;
-
-
-    return (
-
-        String(heures).padStart(
-            2,
-            "0"
-        )
-
-        + ":"
-
-        + String(minutes).padStart(
-            2,
-            "0"
-        )
-
-        + ":"
-
-        + String(
-            secondesRestantes
-        ).padStart(
-            2,
-            "0"
-        )
-    );
-}
-
-
-function updateCountdowns() {
-
-    const now =
-        new Date();
-
-
-    const currentSeconds =
-        now.getHours() * 3600 +
-        now.getMinutes() * 60 +
-        now.getSeconds() +
-        now.getMilliseconds() / 1000;
-
-
-    document
-        .querySelectorAll(
-            ".starter"
-        )
-        .forEach(
-            function(starter) {
-
-                const startTime =
-                    starter.dataset.startTime;
-
-
-                if (!startTime) {
-
-                    return;
-
-                }
-
-
-                const startSeconds =
-                    convertirHeureEnSecondes(
-                        startTime
-                    );
-
-
-                const difference =
-                    startSeconds -
-                    currentSeconds;
-
-
-                /* Le coureur vient de partir :
-                   on le retire immédiatement du tableau. */
-
-                if (difference <= 0) {
-
-                    starter.remove();
-
-                    return;
-
-                }
-
-
-                const countdown =
-                    starter.querySelector(
-                        ".starter-countdown"
-                    );
-
-
-                if (countdown) {
-
-                    countdown.textContent =
-                        "Départ dans " +
-                        formaterCompteARebours(
-                            difference
-                        );
-
-                }
-
-            }
-        );
-}
-
-
-setInterval(
-    updateCountdowns,
-    1000
-);
-
-
 updateCountdowns();
-
-
-
-/* ==========================================================
-   GESTION DYNAMIQUE DES STATUTS
-========================================================== */
-
-function updateManagementStatuses() {
-
-    const now =
-        new Date();
-
-
-    const currentSeconds =
-        now.getHours() * 3600 +
-        now.getMinutes() * 60 +
-        now.getSeconds() +
-        now.getMilliseconds() / 1000;
-
-
-    document
-        .querySelectorAll(
-            ".management-row"
-        )
-        .forEach(
-            function(row) {
-
-                const statut =
-                    row.dataset.statut;
-
-
-                /* Seuls les coureurs "prêts"
-                   peuvent passer dynamiquement
-                   entre PRÊT et EN COURSE. */
-
-                if (statut !== "pret") {
-
-                    return;
-
-                }
-
-
-                const startTime =
-                    row.dataset.startTime;
-
-
-                const statusCell =
-                    row.querySelector(
-                        ".management-status"
-                    );
-
-
-                const dnsAction =
-                    row.querySelector(
-                        ".status-action-dns"
-                    );
-
-
-                const courseActions =
-                    row.querySelectorAll(
-                        ".status-action-course"
-                    );
-
-
-                /* Sans heure de départ :
-                   le coureur reste PRÊT. */
-
-                if (!startTime) {
-
-                    if (statusCell) {
-
-                        statusCell.textContent =
-                            "PRÊT";
-
-                    }
-
-
-                    if (dnsAction) {
-
-                        dnsAction.hidden = false;
-
-                    }
-
-
-                    courseActions.forEach(
-                        function(action) {
-
-                            action.hidden = true;
-
-                        }
-                    );
-
-                    return;
-
-                }
-
-
-                const startSeconds =
-                    convertirHeureEnSecondes(
-                        startTime
-                    );
-
-
-                const enCourse =
-                    startSeconds <=
-                    currentSeconds;
-
-
-                /* Mise à jour du statut affiché */
-
-                if (statusCell) {
-
-                    statusCell.textContent =
-                        enCourse
-                            ? "EN COURSE"
-                            : "PRÊT";
-
-                }
-
-
-                /* Avant le départ :
-                   DNS uniquement. */
-
-                if (dnsAction) {
-
-                    dnsAction.hidden =
-                        enCourse;
-
-                }
-
-
-                /* Après le départ :
-                   DNF + DSQ. */
-
-                courseActions.forEach(
-                    function(action) {
-
-                        action.hidden =
-                            !enCourse;
-
-                    }
-                );
-
-            }
-        );
-}
-
-
 updateManagementStatuses();
-
-
-setInterval(
-    updateManagementStatuses,
-    1000
-);
-
-
-
-/* ==========================================================
-   RECHERCHE COUREURS
-========================================================== */
-
-const managementSearch =
-    document.getElementById(
-        "managementSearch"
-    );
-
-
-if (managementSearch) {
-
-    managementSearch.addEventListener(
-        "input",
-        function() {
-
-            const recherche =
-                this.value
-                    .toLowerCase()
-                    .trim();
-
-
-            document
-                .querySelectorAll(
-                    ".management-row"
-                )
-                .forEach(
-                    function(row) {
-
-                        const texte =
-                            row.dataset.search
-                                .toLowerCase();
-
-
-                        row.style.display =
-                            texte.includes(
-                                recherche
-                            )
-                                ? ""
-                                : "none";
-
-                    }
-                );
-
-        }
-    );
-
-}
-
-
-
-/* ==========================================================
-   POPUP ERREUR
-========================================================== */
-
-function fermerErreur() {
-
-    const popup =
-        document.querySelector(
-            ".error-popup"
-        );
-
-
-    const overlay =
-        document.querySelector(
-            ".error-overlay"
-        );
-
-
-    if (popup) {
-
-        popup.remove();
-
-    }
-
-
-    if (overlay) {
-
-        overlay.remove();
-
-    }
-
-}
-
-
-document.addEventListener(
-    "keydown",
-    function(event) {
-
-        if (event.key === "Escape") {
-
-            fermerErreur();
-
-            fermerArriveeManquee();
-
-        }
-
-    }
-);
-
+setInterval(updateClock, 10);
+setInterval(updateCountdowns, 1000);
+setInterval(updateManagementStatuses, 1000);
 </script>
 
-
 </body>
-
 </html>
-
