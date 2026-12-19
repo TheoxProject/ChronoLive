@@ -80,6 +80,7 @@ def construire_classement(session):
             "dossard": coureur.dossard,
             "nom": coureur.nom,
             "prenom": coureur.prenom,
+            "club": coureur.club or "",
             "categorie": coureur.categorie,
             "categorie_ffc": (
                 coureur.categorie_ffc
@@ -145,6 +146,7 @@ def classement_live():
             course_nom=course.nom,
             course_lieu=course.lieu,
             course_date=course.date,
+            course_type=course.type_course,
         )
 
     finally:
