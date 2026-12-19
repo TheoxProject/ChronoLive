@@ -434,7 +434,13 @@ class ModularArchitectureTestCase(unittest.TestCase):
         pub_disabled_html = pub_disabled_resp.get_data(as_text=True)
         self.assertIn("Classement en direct momentanément indisponible", pub_disabled_html)
         self.assertIn("Vérification automatique", pub_disabled_html)
+        self.assertIn("chronolive.css", pub_disabled_html)
+        self.assertIn("cl-standby-card", pub_disabled_html)
+        self.assertIn("Diffusion en pause", pub_disabled_html)
         self.assertNotIn("Accès interdit", pub_disabled_html)
+        self.assertNotIn("/controle", pub_disabled_html)
+        self.assertNotIn("/dashboard", pub_disabled_html)
+        self.assertNotIn("https://", pub_disabled_html)
 
         stream_disabled_resp = client.get("/classement_live/stream", base_url=public_url)
         self.assertEqual(stream_disabled_resp.status_code, 503)
@@ -445,6 +451,9 @@ class ModularArchitectureTestCase(unittest.TestCase):
         priv_disabled_html = priv_disabled_resp.get_data(as_text=True)
         self.assertIn("Gestionnaire de modules", priv_disabled_html)
         self.assertIn("/controle", priv_disabled_html)
+        self.assertIn("chronolive.css", priv_disabled_html)
+        self.assertIn("cl-standby-card", priv_disabled_html)
+        self.assertNotIn("https://", priv_disabled_html)
 
         # Private routes remain strictly 403 on public port even when live ranking is standby.
         self.assertEqual(client.get("/dashboard", base_url=public_url).status_code, 403)
@@ -596,6 +605,9 @@ class ModularArchitectureTestCase(unittest.TestCase):
         self.assertIn("Debug Database est désactivé", priv_html)
         self.assertIn("Gestionnaire de modules", priv_html)
         self.assertIn("/controle", priv_html)
+        self.assertIn("chronolive.css", priv_html)
+        self.assertIn("cl-standby-card", priv_html)
+        self.assertNotIn("https://", priv_html)
 
     def test_debug_database_renders_with_current_schema(self) -> None:
         self._init_temp_race_db(with_ready_rider=True)
