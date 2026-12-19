@@ -15,6 +15,9 @@
 # La page est uniquement accessible sur le serveur privé.
 #-----------
 
+from datetime import datetime
+from pathlib import Path
+
 from flask import (
     Blueprint,
     abort,
@@ -22,10 +25,22 @@ from flask import (
     request,
 )
 
+import database as db_module
 from config import PORT_PRIVE, STATUTS
 from core import ModuleSpec
 from database import Session
 from models import Arrivee, Course, Coureur
+
+
+def _get_active_db_filename() -> str | None:
+    """Return the active SQLite filename if a file-backed database is bound."""
+    active_engine = db_module.engine
+    if active_engine is None:
+        return None
+    raw_db = getattr(active_engine.url, "database", None)
+    if not raw_db or raw_db == ":memory:":
+        return None
+    return Path(raw_db).name
 
 
 debug_database_bp = Blueprint(
@@ -93,6 +108,9 @@ def database():
             arrivees=arrivees,
             statuts=STATUTS,
             formater_valeur=formater_valeur,
+            db_filename=_get_active_db_filename(),
+            port_prive=PORT_PRIVE,
+            rendered_at=datetime.now().strftime("%H:%M:%S"),
         )
 
     finally:
