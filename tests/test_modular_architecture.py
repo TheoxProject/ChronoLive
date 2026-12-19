@@ -12,11 +12,13 @@ import unittest
 from datetime import date, datetime, time
 from pathlib import Path
 
+from unittest.mock import patch
+
 from flask import Blueprint
 
 import app as chronolive_app
 import database
-from config import PORT_PRIVE, PORT_PUBLIC, STATUT_PRET, TYPE_CLM
+from config import PORT_PRIVE, PORT_PUBLIC, STATUT_ARRIVE, STATUT_PRET, TYPE_CLM, TYPE_GRIMPEE
 from core import ModuleSpec
 from models import Arrivee, Base, Coureur, Course
 from sqlalchemy import create_engine
@@ -153,7 +155,7 @@ class ModularArchitectureTestCase(unittest.TestCase):
         nav_html = nav_match.group(1)
         self.assertIn("Inscriptions", nav_html)
         self.assertIn("Chronométrage", nav_html)
-        self.assertIn("Résultats / exports", nav_html)
+        self.assertIn("Résultats", nav_html)
         self.assertNotIn("Classement live", nav_html)
 
         # Dashboard JSON payload reflects active race DB and disabled public ranking.
@@ -351,11 +353,26 @@ class ModularArchitectureTestCase(unittest.TestCase):
 
         pre_resp = client.get("/controle", base_url=private_url)
         self.assertEqual(pre_resp.status_code, 200)
-        self.assertIn("GESTIONNAIRE DE MODULES", pre_resp.get_data(as_text=True))
+        pre_html = pre_resp.get_data(as_text=True)
+        self.assertIn("GESTIONNAIRE DE MODULES", pre_html)
+        self.assertIn("chronolive.css", pre_html)
+        self.assertIn("cl-ctrl-workspace", pre_html)
+        self.assertIn('id="topologyBoard"', pre_html)
+        self.assertIn('id="pcbSvg"', pre_html)
+        self.assertIn('id="node-core"', pre_html)
+        self.assertIn('id="coreChipsGrid"', pre_html)
+        self.assertIn('id="eventLog"', pre_html)
+        self.assertIn('id="inspCommandSection"', pre_html)
+        self.assertIn('id="inspCommandCode"', pre_html)
+        self.assertIn('id="inspCopyCmdBtn"', pre_html)
+        self.assertNotIn("à chaud", pre_html.lower())
+        self.assertNotIn('mod.name === "chronometrage" ? "green"', pre_html)
+        self.assertNotIn("https://", pre_html)
 
         pre_data = client.get("/controle/data", base_url=private_url).get_json()
         self.assertFalse(pre_data["race_loaded"])
         self.assertIsNone(pre_data["course"])
+        self.assertEqual(pre_data["tailscale_command"], f"tailscale funnel {PORT_PUBLIC}")
 
         # Public port strictly blocks /controle and /controle/data.
         self.assertEqual(client.get("/controle", base_url=public_url).status_code, 403)
@@ -417,7 +434,13 @@ class ModularArchitectureTestCase(unittest.TestCase):
         pub_disabled_html = pub_disabled_resp.get_data(as_text=True)
         self.assertIn("Classement en direct momentanément indisponible", pub_disabled_html)
         self.assertIn("Vérification automatique", pub_disabled_html)
+        self.assertIn("chronolive.css", pub_disabled_html)
+        self.assertIn("cl-standby-card", pub_disabled_html)
+        self.assertIn("Diffusion en pause", pub_disabled_html)
         self.assertNotIn("Accès interdit", pub_disabled_html)
+        self.assertNotIn("/controle", pub_disabled_html)
+        self.assertNotIn("/dashboard", pub_disabled_html)
+        self.assertNotIn("https://", pub_disabled_html)
 
         stream_disabled_resp = client.get("/classement_live/stream", base_url=public_url)
         self.assertEqual(stream_disabled_resp.status_code, 503)
@@ -428,6 +451,9 @@ class ModularArchitectureTestCase(unittest.TestCase):
         priv_disabled_html = priv_disabled_resp.get_data(as_text=True)
         self.assertIn("Gestionnaire de modules", priv_disabled_html)
         self.assertIn("/controle", priv_disabled_html)
+        self.assertIn("chronolive.css", priv_disabled_html)
+        self.assertIn("cl-standby-card", priv_disabled_html)
+        self.assertNotIn("https://", priv_disabled_html)
 
         # Private routes remain strictly 403 on public port even when live ranking is standby.
         self.assertEqual(client.get("/dashboard", base_url=public_url).status_code, 403)
@@ -579,16 +605,25 @@ class ModularArchitectureTestCase(unittest.TestCase):
         self.assertIn("Debug Database est désactivé", priv_html)
         self.assertIn("Gestionnaire de modules", priv_html)
         self.assertIn("/controle", priv_html)
+        self.assertIn("chronolive.css", priv_html)
+        self.assertIn("cl-standby-card", priv_html)
+        self.assertNotIn("https://", priv_html)
 
     def test_debug_database_renders_with_current_schema(self) -> None:
         self._init_temp_race_db(with_ready_rider=True)
         session = database.Session()
         try:
-            session.add(
-                Arrivee(
-                    timestamp=datetime(2026, 9, 29, 9, 12, 34),
-                    dossard_coureur=42,
-                )
+            session.add_all(
+                [
+                    Arrivee(
+                        timestamp=datetime(2026, 9, 29, 9, 12, 34),
+                        dossard_coureur=42,
+                    ),
+                    Arrivee(
+                        timestamp=datetime(2026, 9, 29, 9, 13, 0),
+                        dossard_coureur=None,
+                    ),
+                ]
             )
             session.commit()
         finally:
@@ -597,15 +632,33 @@ class ModularArchitectureTestCase(unittest.TestCase):
         flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
         client = flask_app.test_client()
         private_url = f"http://127.0.0.1:{PORT_PRIVE}"
+        public_url = f"http://127.0.0.1:{PORT_PUBLIC}"
 
         resp = client.get("/debug/database/", base_url=private_url)
         self.assertEqual(resp.status_code, 200)
         html = resp.get_data(as_text=True)
+        self.assertIn("chronolive.css", html)
+        self.assertIn("cl-db-panel", html)
+        self.assertIn("cl-db-null", html)
+        self.assertIn("NULL", html)
+        self.assertIn('id="coureursSearch"', html)
+        self.assertIn('id="coureursStatusFilter"', html)
+        self.assertIn('data-arrivees-filter="unlinked"', html)
+        self.assertIn('href="/dashboard"', html)
+        self.assertIn('href="/controle"', html)
         self.assertIn("Test Modular Race", html)
         self.assertIn("DUPONT", html)
         self.assertIn("09:01:00", html)
         self.assertIn("2026-09-29 09:12:34", html)
+        self.assertIn("2026-09-29 09:13:00", html)
         self.assertNotIn("1900-01-01", html)
+        self.assertNotIn("https://", html)
+
+        # Public port strictly rejects debug database access.
+        self.assertEqual(
+            client.get("/debug/database/", base_url=public_url).status_code,
+            403,
+        )
 
     def test_detection_live_private_only_and_accessible_before_and_during_race(self) -> None:
         flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
@@ -615,13 +668,23 @@ class ModularArchitectureTestCase(unittest.TestCase):
 
         self.assertFalse(database.base_est_initialisee())
         home_html = client.get("/", base_url=private_url).get_data(as_text=True)
-        self.assertIn("Suivi détection", home_html)
+        self.assertNotIn("Suivi détection", home_html)
+        self.assertNotIn('href="/detection"', home_html)
 
         pre_page = client.get("/detection", base_url=private_url)
         self.assertEqual(pre_page.status_code, 200)
         pre_html = pre_page.get_data(as_text=True)
         self.assertIn("Suivi Détection", pre_html)
         self.assertIn("Hors course", pre_html)
+        self.assertIn("chronolive.css", pre_html)
+        self.assertIn("cl-det-workspace", pre_html)
+        self.assertIn('id="videoStage"', pre_html)
+        self.assertIn('id="roiCanvas"', pre_html)
+        self.assertIn('id="activeTracksList"', pre_html)
+        self.assertIn('id="historyTableBody"', pre_html)
+        self.assertIn('id="phoneGuide"', pre_html)
+        self.assertNotIn("https://", pre_html)
+        self.assertNotIn("innerHTML", pre_html)
 
         pre_data = client.get("/detection/data", base_url=private_url).get_json()
         self.assertFalse(pre_data["race_loaded"])
@@ -703,6 +766,566 @@ class ModularArchitectureTestCase(unittest.TestCase):
             self.assertEqual(rider.statut, STATUT_PRET)
         finally:
             session.close()
+
+    def test_partition_home_races_selects_featured_upcoming_and_past(self) -> None:
+        empty = database.partition_home_races([], reference_date=date(2026, 9, 20))
+        self.assertIsNone(empty["featured_race"])
+        self.assertFalse(empty["featured_is_upcoming"])
+        self.assertFalse(empty["featured_is_today"])
+        self.assertEqual(empty["upcoming_races"], [])
+        self.assertEqual(empty["past_races"], [])
+
+        sample = [
+            {"nom": "Past Old", "date": date(2026, 5, 10), "fichier": Path("2026-05-10_old.db")},
+            {"nom": "Future Far", "date": date(2026, 10, 4), "fichier": Path("2026-10-04_far.db")},
+            {"nom": "Today Race", "date": date(2026, 9, 20), "fichier": Path("2026-09-20_today.db")},
+            {"nom": "Future Near", "date": date(2026, 9, 25), "fichier": Path("2026-09-25_near.db")},
+            {"nom": "Past Recent", "date": date(2026, 7, 14), "fichier": Path("2026-07-14_recent.db")},
+        ]
+
+        with_today = database.partition_home_races(sample, reference_date=date(2026, 9, 20))
+        self.assertEqual(with_today["featured_race"]["nom"], "Today Race")
+        self.assertTrue(with_today["featured_is_upcoming"])
+        self.assertTrue(with_today["featured_is_today"])
+        self.assertEqual(
+            [r["nom"] for r in with_today["upcoming_races"]],
+            ["Future Near", "Future Far"],
+        )
+        self.assertEqual(
+            [r["nom"] for r in with_today["past_races"]],
+            ["Past Recent", "Past Old"],
+        )
+
+        future_only = [r for r in sample if r["nom"] != "Today Race"]
+        with_future = database.partition_home_races(future_only, reference_date=date(2026, 9, 20))
+        self.assertEqual(with_future["featured_race"]["nom"], "Future Near")
+        self.assertTrue(with_future["featured_is_upcoming"])
+        self.assertFalse(with_future["featured_is_today"])
+        self.assertEqual([r["nom"] for r in with_future["upcoming_races"]], ["Future Far"])
+        self.assertEqual([r["nom"] for r in with_future["past_races"]], ["Past Recent", "Past Old"])
+
+        past_only = [r for r in sample if r["date"] < date(2026, 9, 20)]
+        with_past = database.partition_home_races(past_only, reference_date=date(2026, 9, 20))
+        self.assertEqual(with_past["featured_race"]["nom"], "Past Recent")
+        self.assertFalse(with_past["featured_is_upcoming"])
+        self.assertFalse(with_past["featured_is_today"])
+        self.assertEqual(with_past["upcoming_races"], [])
+        self.assertEqual([r["nom"] for r in with_past["past_races"]], ["Past Old"])
+
+    def test_pre_race_ui_and_shared_stylesheet_served_cleanly(self) -> None:
+        flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
+        client = flask_app.test_client()
+        private_url = f"http://127.0.0.1:{PORT_PRIVE}"
+        public_url = f"http://127.0.0.1:{PORT_PUBLIC}"
+
+        # Shared stylesheet is served before race load on private port and on public port.
+        for base in (private_url, public_url):
+            css_resp = client.get("/static/css/chronolive.css", base_url=base)
+            self.assertEqual(css_resp.status_code, 200)
+            self.assertIn("--cl-accent", css_resp.get_data(as_text=True))
+            css_resp.close()
+
+        # New race form uses the shared stylesheet and keeps required inputs.
+        new_resp = client.get("/nouvelle_course", base_url=private_url)
+        self.assertEqual(new_resp.status_code, 200)
+        new_html = new_resp.get_data(as_text=True)
+        self.assertIn("chronolive.css", new_html)
+        self.assertIn('name="nom"', new_html)
+        self.assertIn('name="type_course"', new_html)
+
+        # Populated home page sorts newest-first, renders featured race + timeline, and styles edit form.
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_courses = Path(tmp_dir)
+            with patch.object(database, "COURSES_DIR", tmp_courses):
+                past_path = database.creer_base_course(
+                    nom="Past Crit Race",
+                    date_course=date(2025, 6, 15),
+                    lieu="Voiron",
+                    type_course=TYPE_CLM,
+                    heure_depart=time(14, 0),
+                )
+                upcoming_path = database.creer_base_course(
+                    nom="Next Hill Climb",
+                    date_course=date(2099, 9, 20),
+                    lieu="Tullins",
+                    type_course=TYPE_GRIMPEE,
+                    heure_depart=time(9, 0),
+                )
+
+                listed = database.lister_courses()
+                self.assertEqual(
+                    [c["fichier"].name for c in listed],
+                    [upcoming_path.name, past_path.name],
+                )
+
+                home_resp = client.get("/", base_url=private_url)
+                self.assertEqual(home_resp.status_code, 200)
+                home_html = home_resp.get_data(as_text=True)
+                self.assertIn("chronolive.css", home_html)
+                self.assertIn("Gestionnaire de modules", home_html)
+                self.assertNotIn("Suivi détection", home_html)
+                self.assertIn("Prochaine course", home_html)
+                self.assertIn("Next Hill Climb", home_html)
+                self.assertIn("Past Crit Race", home_html)
+                self.assertIn("Passées", home_html)
+
+                edit_resp = client.get(
+                    f"/modifier_course/{upcoming_path.name}",
+                    base_url=private_url,
+                )
+                self.assertEqual(edit_resp.status_code, 200)
+                edit_html = edit_resp.get_data(as_text=True)
+                self.assertIn("chronolive.css", edit_html)
+                self.assertIn("Next Hill Climb", edit_html)
+                self.assertIn("Départ commun", edit_html)
+
+        # Shared stylesheet stays accessible after a race DB is initialized.
+        self._init_temp_race_db(with_ready_rider=False)
+        css_after = client.get("/static/css/chronolive.css", base_url=private_url)
+        self.assertEqual(css_after.status_code, 200)
+        css_after.close()
+
+    def test_dashboard_cockpit_ui_and_race_type_payload(self) -> None:
+        self._init_temp_race_db(with_ready_rider=True)
+        flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
+        client = flask_app.test_client()
+        private_url = f"http://127.0.0.1:{PORT_PRIVE}"
+        public_url = f"http://127.0.0.1:{PORT_PUBLIC}"
+
+        dash_resp = client.get("/dashboard", base_url=private_url)
+        self.assertEqual(dash_resp.status_code, 200)
+        dash_html = dash_resp.get_data(as_text=True)
+
+        self.assertIn("chronolive.css", dash_html)
+        self.assertIn("cl-cockpit", dash_html)
+        self.assertIn('id="raceFilter"', dash_html)
+        self.assertIn('id="pendingArrivalsCard"', dash_html)
+        self.assertIn('class="system-module-button"', dash_html)
+        self.assertIn('<nav class="navigation">', dash_html)
+        nav_match = re.search(
+            r'<nav class="navigation">(.*?)</nav>',
+            dash_html,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(nav_match)
+        nav_labels = re.findall(
+            r'<span class="nav-label">([^<]+)</span>',
+            nav_match.group(1),
+        )
+        self.assertEqual(
+            nav_labels,
+            ["Inscriptions", "Chronométrage", "Résultats", "Classement live", "Détection"],
+        )
+        self.assertIn("Test Modular Race", dash_html)
+        self.assertIn("CLM", dash_html)
+        self.assertNotIn("https://", dash_html)
+
+        data_resp = client.get("/dashboard/data", base_url=private_url)
+        self.assertEqual(data_resp.status_code, 200)
+        payload = data_resp.get_json()
+        self.assertEqual(payload["course"]["type_course"], TYPE_CLM)
+
+        self.assertEqual(client.get("/dashboard", base_url=public_url).status_code, 403)
+
+    def test_inscription_ui_and_rider_crud_flow(self) -> None:
+        self._init_temp_race_db(with_ready_rider=True)
+        flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
+        client = flask_app.test_client()
+        private_url = f"http://127.0.0.1:{PORT_PRIVE}"
+        public_url = f"http://127.0.0.1:{PORT_PUBLIC}"
+
+        # Private port renders redesigned offline UI; public port blocks it.
+        resp = client.get("/inscription", base_url=private_url)
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn("chronolive.css", html)
+        self.assertIn("cl-split-layout", html)
+        self.assertIn('id="ridersTable"', html)
+        self.assertIn('id="searchInput"', html)
+        self.assertIn('id="categoryFilter"', html)
+        self.assertIn('id="sexFilter"', html)
+        self.assertIn("data-ready-filter", html)
+        self.assertIn("Test Modular Race", html)
+        self.assertIn("CLM", html)
+        self.assertIn("DUPONT", html)
+        self.assertNotIn("https://", html)
+        self.assertEqual(client.get("/inscription", base_url=public_url).status_code, 403)
+
+        # Create rider via POST /ajouter_coureur.
+        add_resp = client.post(
+            "/ajouter_coureur",
+            data={
+                "prenom": "Alice",
+                "nom": "MARTIN",
+                "licence": "48079999",
+                "club": "UC Tullins",
+                "sexe": "F",
+                "date_naissance": "1998-04-12",
+                "categorie": "Femme",
+                "categorie_ffc": "Open2",
+            },
+            base_url=private_url,
+            follow_redirects=False,
+        )
+        self.assertEqual(add_resp.status_code, 302)
+
+        session = database.Session()
+        try:
+            alice = session.query(Coureur).filter_by(nom="MARTIN", prenom="Alice").first()
+            self.assertIsNotNone(alice)
+            alice_id = alice.id
+        finally:
+            session.close()
+
+        after_add = client.get("/inscription", base_url=private_url).get_data(as_text=True)
+        self.assertIn("MARTIN", after_add)
+        self.assertIn("Alice", after_add)
+
+        # Edit rider to assign bib + CLM start time with seconds -> status becomes ready.
+        edit_resp = client.post(
+            f"/modifier_coureur/{alice_id}",
+            data={
+                "prenom": "Alice",
+                "nom": "MARTIN",
+                "licence": "48079999",
+                "club": "UC Tullins",
+                "sexe": "F",
+                "date_naissance": "1998-04-12",
+                "categorie": "Femme",
+                "categorie_ffc": "Open2",
+                "dossard": "77",
+                "heure_depart": "09:15:30",
+            },
+            base_url=private_url,
+            follow_redirects=False,
+        )
+        self.assertEqual(edit_resp.status_code, 302)
+
+        session = database.Session()
+        try:
+            alice = session.query(Coureur).filter_by(id=alice_id).first()
+            self.assertIsNotNone(alice)
+            self.assertEqual(alice.dossard, 77)
+            self.assertEqual(alice.statut, STATUT_PRET)
+        finally:
+            session.close()
+
+        after_edit = client.get("/inscription", base_url=private_url).get_data(as_text=True)
+        self.assertIn("#77", after_edit)
+        self.assertIn("09:15:30", after_edit)
+
+        # Delete rider via POST /supprimer_coureur/<id>.
+        del_resp = client.post(
+            f"/supprimer_coureur/{alice_id}",
+            base_url=private_url,
+            follow_redirects=False,
+        )
+        self.assertEqual(del_resp.status_code, 302)
+
+        after_del = client.get("/inscription", base_url=private_url).get_data(as_text=True)
+        self.assertNotIn("MARTIN", after_del)
+
+    def test_chronometrage_ui_missed_arrival_and_status_flow(self) -> None:
+        self._init_temp_race_db(with_ready_rider=True)
+        flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
+        client = flask_app.test_client()
+        private_url = f"http://127.0.0.1:{PORT_PRIVE}"
+        public_url = f"http://127.0.0.1:{PORT_PUBLIC}"
+
+        # Private port renders redesigned offline UI; public port blocks it.
+        resp = client.get("/chronometrage", base_url=private_url)
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn("chronolive.css", html)
+        self.assertIn("cl-chrono-hero", html)
+        self.assertIn("cl-arrivals-grid", html)
+        self.assertIn('id="arrivalForm"', html)
+        self.assertIn('id="paneStarters"', html)
+        self.assertIn('id="paneRiders"', html)
+        self.assertIn('id="managementSearch"', html)
+        self.assertIn("CLM", html)
+        self.assertIn("Test Modular Race", html)
+        self.assertNotIn("https://", html)
+        self.assertEqual(client.get("/chronometrage", base_url=public_url).status_code, 403)
+
+        # Record a missed arrival with centiseconds.
+        missed_resp = client.post(
+            "/enregistrer_arrivee_passee",
+            data={"heure": "09:12:34.56"},
+            base_url=private_url,
+            follow_redirects=False,
+        )
+        self.assertEqual(missed_resp.status_code, 302)
+
+        after_missed = client.get("/chronometrage", base_url=private_url).get_data(as_text=True)
+        self.assertIn("09:12:34.56", after_missed)
+
+        # Associate the missed arrival with rider #42.
+        session = database.Session()
+        try:
+            arrival = session.query(Arrivee).first()
+            rider = session.query(Coureur).filter_by(dossard=42).first()
+            self.assertIsNotNone(arrival)
+            self.assertIsNotNone(rider)
+            arrival_id = arrival.id
+            rider_id = rider.id
+        finally:
+            session.close()
+
+        assoc_resp = client.post(
+            f"/associer_arrivee/{arrival_id}",
+            data={"dossard": "42"},
+            base_url=private_url,
+            follow_redirects=False,
+        )
+        self.assertEqual(assoc_resp.status_code, 302)
+
+        after_assoc = client.get("/chronometrage", base_url=private_url).get_data(as_text=True)
+        self.assertIn("#42", after_assoc)
+        self.assertIn("DUPONT", after_assoc)
+        self.assertIn("09:12:34.56", after_assoc)
+
+        # Transition arrived rider to DSQ and restore back to ready.
+        dsq_resp = client.post(
+            f"/modifier_statut/{rider_id}",
+            data={"statut": "dsq"},
+            base_url=private_url,
+            follow_redirects=False,
+        )
+        self.assertEqual(dsq_resp.status_code, 302)
+
+        session = database.Session()
+        try:
+            rider = session.query(Coureur).filter_by(id=rider_id).first()
+            self.assertIsNotNone(rider)
+            self.assertEqual(rider.statut, "dsq")
+        finally:
+            session.close()
+
+        restore_resp = client.post(
+            f"/modifier_statut/{rider_id}",
+            data={"statut": "pret"},
+            base_url=private_url,
+            follow_redirects=False,
+        )
+        self.assertEqual(restore_resp.status_code, 302)
+
+        session = database.Session()
+        try:
+            rider = session.query(Coureur).filter_by(id=rider_id).first()
+            self.assertIsNotNone(rider)
+            self.assertEqual(rider.statut, STATUT_PRET)
+            self.assertEqual(session.query(Arrivee).count(), 0)
+        finally:
+            session.close()
+
+    def test_results_ui_live_data_and_export_flow(self) -> None:
+        self._init_temp_race_db(with_ready_rider=False)
+        session = database.Session()
+        try:
+            session.add_all(
+                [
+                    Coureur(
+                        nom="DUPONT",
+                        prenom="Jean",
+                        club="UC Tullins",
+                        sexe="M",
+                        date_naissance=date(1995, 5, 10),
+                        categorie="Open",
+                        categorie_ffc="Open1",
+                        dossard=42,
+                        heure_depart=time(9, 1, 0),
+                        heure_arrivee=time(9, 21, 0),
+                        temps_centisecondes=120000,
+                        statut=STATUT_ARRIVE,
+                    ),
+                    Coureur(
+                        nom="MARTIN",
+                        prenom="Alice",
+                        club="VC Voiron",
+                        sexe="F",
+                        date_naissance=date(1998, 4, 12),
+                        categorie="Femme",
+                        categorie_ffc="Open2",
+                        dossard=77,
+                        heure_depart=time(9, 2, 0),
+                        heure_arrivee=time(9, 24, 30),
+                        temps_centisecondes=135050,
+                        statut=STATUT_ARRIVE,
+                    ),
+                ]
+            )
+            session.commit()
+        finally:
+            session.close()
+
+        flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
+        client = flask_app.test_client()
+        private_url = f"http://127.0.0.1:{PORT_PRIVE}"
+        public_url = f"http://127.0.0.1:{PORT_PUBLIC}"
+
+        # Private port renders redesigned offline UI with retractable export & live indicator.
+        resp = client.get("/resultats", base_url=private_url)
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn("chronolive.css", html)
+        self.assertIn("cl-split-layout", html)
+        self.assertIn('id="btnToggleExport"', html)
+        self.assertIn('id="liveRefreshPill"', html)
+        self.assertIn('id="resultsTable"', html)
+        self.assertIn('id="exportButton"', html)
+        self.assertIn("CLM", html)
+        self.assertIn("Test Modular Race", html)
+        self.assertIn("DUPONT", html)
+        self.assertIn("MARTIN", html)
+        self.assertNotIn("https://", html)
+
+        # Public port strictly blocks all results routes.
+        for path in ("/resultats", "/resultats/data", "/export_resultats"):
+            self.assertEqual(client.get(path, base_url=public_url).status_code, 403)
+
+        # Live JSON endpoint: scratch ranking, ordering, gap, counts, updated_at.
+        scratch_resp = client.get("/resultats/data?type=scratch", base_url=private_url)
+        self.assertEqual(scratch_resp.status_code, 200)
+        scratch = scratch_resp.get_json()
+        self.assertEqual(scratch["titre"], "Classement Scratch")
+        self.assertEqual(scratch["total"], 2)
+        self.assertEqual([r["dossard"] for r in scratch["resultats"]], [42, 77])
+        self.assertEqual(scratch["resultats"][0]["ecart_centisecondes"], 0)
+        self.assertEqual(scratch["resultats"][1]["ecart_centisecondes"], 15050)
+        self.assertEqual(scratch["category_counts"]["Open"], 1)
+        self.assertEqual(scratch["category_counts"]["Femme"], 1)
+        self.assertEqual(scratch["category_ffc_counts"]["Open1"], 1)
+        self.assertEqual(scratch["category_ffc_counts"]["Open2"], 1)
+        self.assertRegex(scratch["updated_at"], r"^\d{2}:\d{2}:\d{2}$")
+
+        # Category filter.
+        cat_resp = client.get("/resultats/data?type=categorie&valeur=Open", base_url=private_url)
+        self.assertEqual(cat_resp.status_code, 200)
+        cat_data = cat_resp.get_json()
+        self.assertEqual(cat_data["titre"], "Classement Open")
+        self.assertEqual([r["dossard"] for r in cat_data["resultats"]], [42])
+
+        # FFC category filter.
+        ffc_resp = client.get("/resultats/data?type=categorie_ffc&valeur=Open2", base_url=private_url)
+        self.assertEqual(ffc_resp.status_code, 200)
+        ffc_data = ffc_resp.get_json()
+        self.assertEqual(ffc_data["titre"], "Classement FFC Open2")
+        self.assertEqual([r["dossard"] for r in ffc_data["resultats"]], [77])
+
+        # Sex filter.
+        sex_resp = client.get("/resultats/data?type=sexe&valeur=F", base_url=private_url)
+        self.assertEqual(sex_resp.status_code, 200)
+        sex_data = sex_resp.get_json()
+        self.assertEqual(sex_data["titre"], "Classement Femmes")
+        self.assertEqual([r["dossard"] for r in sex_data["resultats"]], [77])
+
+        # Invalid ranking type rejected.
+        bad_resp = client.get("/resultats/data?type=bogus", base_url=private_url)
+        self.assertEqual(bad_resp.status_code, 400)
+
+        # CSV export & all-categories ZIP export.
+        csv_resp = client.get("/export_resultats?type=scratch&format=csv", base_url=private_url)
+        self.assertEqual(csv_resp.status_code, 200)
+        self.assertIn("text/csv", csv_resp.headers.get("Content-Type", ""))
+        csv_text = csv_resp.get_data(as_text=True)
+        self.assertIn("DUPONT", csv_text)
+        self.assertIn("MARTIN", csv_text)
+        csv_resp.close()
+
+        zip_resp = client.get("/export_resultats?type=categorie&format=csv", base_url=private_url)
+        self.assertEqual(zip_resp.status_code, 200)
+        self.assertEqual(zip_resp.mimetype, "application/zip")
+        zip_resp.close()
+
+    def test_classement_live_public_ui_and_sse_payload(self) -> None:
+        self._init_temp_race_db(with_ready_rider=False)
+        session = database.Session()
+        try:
+            session.add_all(
+                [
+                    Coureur(
+                        nom="DUPONT",
+                        prenom="Jean",
+                        club="UC Tullins",
+                        sexe="M",
+                        date_naissance=date(1995, 5, 10),
+                        categorie="Open",
+                        categorie_ffc="Open1",
+                        dossard=42,
+                        heure_depart=time(9, 1, 0),
+                        heure_arrivee=time(9, 21, 0),
+                        temps_centisecondes=120000,
+                        statut=STATUT_ARRIVE,
+                    ),
+                    Coureur(
+                        nom="MARTIN",
+                        prenom="Alice",
+                        club="VC Voiron",
+                        sexe="F",
+                        date_naissance=date(1998, 4, 12),
+                        categorie="Femme",
+                        categorie_ffc="Open2",
+                        dossard=77,
+                        heure_depart=time(9, 2, 0),
+                        heure_arrivee=time(9, 24, 30),
+                        temps_centisecondes=135050,
+                        statut=STATUT_ARRIVE,
+                    ),
+                ]
+            )
+            session.commit()
+        finally:
+            session.close()
+
+        flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
+        client = flask_app.test_client()
+        public_url = f"http://127.0.0.1:{PORT_PUBLIC}"
+
+        # Public page renders offline amber-graphite UI with zero operator links.
+        resp = client.get("/classement_live", base_url=public_url)
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn("chronolive.css", html)
+        self.assertIn("cl-live-panel", html)
+        self.assertIn('data-stream-url="/classement_live/stream"', html)
+        self.assertIn('id="categoryFilter"', html)
+        self.assertIn('id="sexFilter"', html)
+        self.assertIn('id="searchInput"', html)
+        self.assertIn("CLM", html)
+        self.assertIn("Test Modular Race", html)
+        self.assertIn("UC Tullins", html)
+        self.assertIn("DUPONT", html)
+        self.assertIn("MARTIN", html)
+        self.assertNotIn("https://", html)
+        for forbidden_href in (
+            'href="/dashboard"',
+            'href="/controle"',
+            'href="/chronometrage"',
+            'href="/inscription"',
+            'href="/resultats"',
+        ):
+            self.assertNotIn(forbidden_href, html)
+
+        # SSE stream emits initial JSON ranking including club, temps, and ecart.
+        stream_resp = client.get(
+            "/classement_live/stream",
+            base_url=public_url,
+            buffered=False,
+        )
+        try:
+            self.assertEqual(stream_resp.status_code, 200)
+            self.assertIn("text/event-stream", stream_resp.headers.get("Content-Type", ""))
+            first_chunk = next(iter(stream_resp.response))
+            chunk_text = first_chunk.decode("utf-8") if isinstance(first_chunk, bytes) else first_chunk
+            self.assertTrue(chunk_text.startswith("data: "))
+            payload = json.loads(chunk_text[len("data: "):].strip())
+            self.assertEqual([r["dossard"] for r in payload], [42, 77])
+            self.assertEqual(payload[0]["club"], "UC Tullins")
+            self.assertIn("temps", payload[0])
+            self.assertIn("ecart", payload[0])
+        finally:
+            stream_resp.close()
 
 
 if __name__ == "__main__":

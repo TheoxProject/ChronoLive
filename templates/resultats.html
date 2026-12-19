@@ -1,1362 +1,963 @@
 <!DOCTYPE html>
 <html lang="fr">
-
 <head>
-
     <meta charset="UTF-8">
-
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0"
-    >
-
-    <title>
-        ChronoLive - Résultats
-    </title>
-
-
-    <style>
-
-        * {
-            box-sizing: border-box;
-        }
-
-
-        body {
-
-            margin: 0;
-
-            font-family:
-                Arial,
-                Helvetica,
-                sans-serif;
-
-            background: #f4f6f8;
-
-            color: #1f2933;
-        }
-
-
-        /* =====================================================
-           HEADER
-           ===================================================== */
-
-        .header {
-
-            height: 64px;
-
-            background: #111827;
-
-            color: white;
-
-            display: flex;
-
-            align-items: center;
-
-            justify-content: space-between;
-
-            padding: 0 30px;
-        }
-
-
-        .header-left {
-
-            font-size: 22px;
-
-            font-weight: 700;
-        }
-
-
-        .header-right {
-
-            font-size: 18px;
-
-            font-weight: 600;
-
-            opacity: 0.95;
-        }
-
-
-        /* =====================================================
-           CONTENU
-           ===================================================== */
-
-        .page {
-
-            width: 100%;
-
-            max-width: 1000px;
-
-            margin: 0 auto;
-
-            padding: 40px 20px 60px;
-        }
-
-
-        .main-panel {
-
-            background: white;
-
-            border-radius: 14px;
-
-            box-shadow:
-                0 4px 18px rgba(
-                    0,
-                    0,
-                    0,
-                    0.08
-                );
-
-            padding: 32px;
-        }
-
-
-        h1 {
-
-            margin: 0 0 30px;
-
-            font-size: 28px;
-        }
-
-
-        /* =====================================================
-           CONTROLES
-           ===================================================== */
-
-        .control-group {
-
-            margin-bottom: 28px;
-        }
-
-
-        .control-label {
-
-            display: block;
-
-            margin-bottom: 10px;
-
-            font-size: 16px;
-
-            font-weight: 600;
-        }
-
-
-        select {
-
-            width: 100%;
-
-            height: 46px;
-
-            padding: 0 14px;
-
-            border: 1px solid #d1d5db;
-
-            border-radius: 8px;
-
-            background: white;
-
-            font-size: 15px;
-
-            color: #111827;
-
-            cursor: pointer;
-        }
-
-
-        select:focus {
-
-            outline: none;
-
-            border-color: #2563eb;
-        }
-
-
-        /* =====================================================
-           SLIDER CATEGORIE / FFC
-           ===================================================== */
-
-        .category-toggle {
-
-            display: flex;
-
-            align-items: center;
-
-            gap: 14px;
-
-            width: fit-content;
-        }
-
-
-        .toggle-label {
-
-            font-size: 15px;
-
-            font-weight: 600;
-
-            white-space: nowrap;
-
-            color: #6b7280;
-
-            transition:
-                color 0.2s ease;
-        }
-
-
-        #labelCategorie {
-
-            color: #111827;
-        }
-
-
-        .switch {
-
-            position: relative;
-
-            display: inline-block;
-
-            width: 52px;
-
-            height: 28px;
-
-            flex-shrink: 0;
-        }
-
-
-        .switch input {
-
-            opacity: 0;
-
-            width: 0;
-
-            height: 0;
-        }
-
-
-        .slider {
-
-            position: absolute;
-
-            inset: 0;
-
-            background: #d1d5db;
-
-            border-radius: 999px;
-
-            cursor: pointer;
-
-            transition:
-                background 0.2s ease;
-        }
-
-
-        .slider::before {
-
-            content: "";
-
-            position: absolute;
-
-            width: 22px;
-
-            height: 22px;
-
-            left: 3px;
-
-            top: 3px;
-
-            background: white;
-
-            border-radius: 50%;
-
-            box-shadow:
-                0 1px 4px rgba(
-                    0,
-                    0,
-                    0,
-                    0.2
-                );
-
-            transition:
-                transform 0.2s ease;
-        }
-
-
-        .switch input:checked + .slider {
-
-            background: #111827;
-        }
-
-
-        .switch input:checked + .slider::before {
-
-            transform:
-                translateX(24px);
-        }
-
-
-        /* =====================================================
-           FORMAT
-           ===================================================== */
-
-        .format-options {
-
-            display: flex;
-
-            flex-wrap: wrap;
-
-            gap: 25px;
-        }
-
-
-        .format-option {
-
-            display: flex;
-
-            align-items: center;
-
-            gap: 8px;
-
-            font-size: 15px;
-
-            cursor: pointer;
-        }
-
-
-        .format-option input {
-
-            width: 17px;
-
-            height: 17px;
-
-            cursor: pointer;
-        }
-
-
-        /* =====================================================
-           APERCU
-           ===================================================== */
-
-        .preview-title {
-
-            font-size: 20px;
-
-            font-weight: 700;
-
-            margin-bottom: 14px;
-        }
-
-
-        .table-container {
-
-            width: 100%;
-
-            overflow-x: auto;
-
-            border: 1px solid #e5e7eb;
-
-            border-radius: 10px;
-        }
-
-
-        table {
-
-            width: 100%;
-
-            border-collapse: collapse;
-
-            min-width: 700px;
-        }
-
-
-        thead {
-
-            background: #f3f4f6;
-        }
-
-
-        th,
-        td {
-
-            padding: 13px 14px;
-
-            text-align: left;
-
-            border-bottom: 1px solid #e5e7eb;
-
-            font-size: 14px;
-
-            white-space: nowrap;
-        }
-
-
-        th {
-
-            font-weight: 700;
-
-            color: #374151;
-        }
-
-
-        tbody tr:last-child td {
-
-            border-bottom: none;
-        }
-
-
-        tbody tr:hover {
-
-            background: #f9fafb;
-        }
-
-
-        .empty-row {
-
-            text-align: center;
-
-            color: #6b7280;
-
-            padding: 28px;
-        }
-
-
-        /* =====================================================
-           BOUTON EXPORT
-           ===================================================== */
-
-        .export-container {
-
-            display: flex;
-
-            justify-content: center;
-
-            margin-top: 32px;
-        }
-
-
-        .export-button {
-
-            border: none;
-
-            border-radius: 9px;
-
-            padding: 13px 32px;
-
-            background: #111827;
-
-            color: white;
-
-            font-size: 16px;
-
-            font-weight: 600;
-
-            cursor: pointer;
-
-            transition:
-                background 0.15s ease,
-                transform 0.1s ease;
-        }
-
-
-        .export-button:hover {
-
-            background: #1f2937;
-        }
-
-
-        .export-button:active {
-
-            transform: scale(0.98);
-        }
-
-
-        /* =====================================================
-           MOBILE
-           ===================================================== */
-
-        @media (max-width: 700px) {
-
-            .header {
-
-                padding: 0 18px;
-            }
-
-
-            .header-left {
-
-                font-size: 19px;
-            }
-
-
-            .header-right {
-
-                font-size: 15px;
-            }
-
-
-            .page {
-
-                padding: 20px 12px 40px;
-            }
-
-
-            .main-panel {
-
-                padding: 22px 18px;
-            }
-
-
-            h1 {
-
-                font-size: 24px;
-            }
-
-
-            .format-options {
-
-                gap: 16px;
-
-                flex-direction: column;
-            }
-
-
-            .category-toggle {
-
-                width: 100%;
-
-                justify-content: center;
-            }
-
-
-            .table-container {
-
-                border-radius: 8px;
-            }
-
-        }
-
-    </style>
-
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ChronoLive — Résultats · {{ course_nom }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/chronolive.css') }}">
 </head>
+<body data-course-type="{{ course_type }}">
 
+{% if course_type == 'CLM' %}
+    {% set race_badge_class = 'cl-badge--clm' %}
+{% elif course_type == 'Grimpée' %}
+    {% set race_badge_class = 'cl-badge--grimpee' %}
+{% elif course_type == 'Critérium' %}
+    {% set race_badge_class = 'cl-badge--criterium' %}
+{% else %}
+    {% set race_badge_class = 'cl-badge--clm' %}
+{% endif %}
 
-<body>
+{% set is_category_mode = type_classement in ('categorie', 'categorie_ffc') %}
+{% set is_ffc_mode = type_classement == 'categorie_ffc' %}
+{% set is_zip_mode = is_category_mode and not valeur %}
 
+<div class="cl-app-shell">
 
-    <!-- =====================================================
-         HEADER
-         ===================================================== -->
+    <header class="cl-app-header">
+        <div class="cl-app-header-left">
+            <div class="cl-app-brand">
+                <span class="cl-app-brand-mark" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="14" r="8"></circle>
+                        <path d="M12 10v4l2 2M9 2h6"></path>
+                    </svg>
+                </span>
+                <span>ChronoLive</span>
+            </div>
 
-    <header class="header">
+            <span class="cl-app-divider" aria-hidden="true"></span>
 
-        <div class="header-left">
-            ChronoLive
+            <div class="cl-race-context">
+                <div class="cl-race-title-row">
+                    <span class="cl-race-name">{{ course_nom }}</span>
+                    <span class="cl-badge {{ race_badge_class }}">{{ course_type }}</span>
+                </div>
+                <div class="cl-race-meta">
+                    {% if course_lieu %}{{ course_lieu }}{% endif %}
+                    {% if course_lieu and course_date %} · {% endif %}
+                    {% if course_date %}{{ course_date.strftime("%d/%m/%Y") }}{% endif %}
+                </div>
+            </div>
         </div>
 
+        <div class="cl-header-actions">
+            <div class="cl-status-pill" id="liveRefreshPill" title="Actualisation automatique toutes les 3 secondes">
+                <span class="cl-status-dot" id="liveRefreshDot" aria-hidden="true"></span>
+                <span>Direct</span>
+                <span class="cl-status-time" id="lastSyncTime">{{ updated_at }}</span>
+            </div>
 
-        <div class="header-right">
-            {{ course_nom }}
+            <a class="cl-topbar-link" href="{{ url_for('dashboard.dashboard') }}">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M19 12H5M12 19l-7-7 7-7"></path>
+                </svg>
+                <span>Tableau de bord</span>
+            </a>
         </div>
-
     </header>
 
+    <main class="cl-split-layout" id="resultsLayout">
 
-    <!-- =====================================================
-         CONTENU
-         ===================================================== -->
-
-    <main class="page">
-
-        <section class="main-panel">
-
-            <h1>
-                Export des résultats
-            </h1>
-
-
-            <!-- =================================================
-                 TYPE DE CLASSEMENT
-                 ================================================= -->
-
-            <div class="control-group">
-
-                <label
-                    class="control-label"
-                    for="typeClassement"
+        <!-- Retractable Export Settings Panel -->
+        <aside class="cl-panel cl-split-aside" aria-labelledby="exportPanelTitle">
+            <div class="cl-panel-head-row">
+                <h2 class="cl-panel-title" id="exportPanelTitle">Paramètres d'export</h2>
+                <button
+                    type="button"
+                    class="cl-icon-btn"
+                    id="btnHideExport"
+                    title="Masquer le panneau d'export"
+                    aria-label="Masquer le panneau d'export"
                 >
-                    Type de classement
-                </label>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                        <line x1="9" y1="3" x2="9" y2="21"></line>
+                        <path d="M15 9l-3 3 3 3"></path>
+                    </svg>
+                </button>
+            </div>
 
+            <div class="cl-results-stack">
 
-                <select
-                    id="typeClassement"
-                >
+                <!-- 1. Ranking Type -->
+                <div class="cl-results-control">
+                    <div class="cl-results-control-label">Type de classement</div>
+                    <div class="cl-segmented-tabs cl-segmented-tabs--full" role="tablist" aria-label="Type de classement">
+                        <button
+                            type="button"
+                            class="cl-segmented-tab {% if type_classement == 'scratch' %}is-active{% endif %}"
+                            data-type="scratch"
+                            role="tab"
+                            aria-selected="{{ 'true' if type_classement == 'scratch' else 'false' }}"
+                        >Scratch</button>
+                        <button
+                            type="button"
+                            class="cl-segmented-tab {% if is_category_mode %}is-active{% endif %}"
+                            data-type="categorie"
+                            role="tab"
+                            aria-selected="{{ 'true' if is_category_mode else 'false' }}"
+                        >Catégorie</button>
+                        <button
+                            type="button"
+                            class="cl-segmented-tab {% if type_classement == 'sexe' %}is-active{% endif %}"
+                            data-type="sexe"
+                            role="tab"
+                            aria-selected="{{ 'true' if type_classement == 'sexe' else 'false' }}"
+                        >Sexe</button>
+                    </div>
+                </div>
 
-                    <option
-                        value="scratch"
-                        {% if type_classement == "scratch" %}
-                        selected
+                <!-- 2a. Category Sub-selection -->
+                <div class="cl-results-subbox" id="categorySubBlock" {% if not is_category_mode %}hidden{% endif %}>
+                    <div class="cl-results-control-label">Référentiel &amp; sélection</div>
+                    <div class="cl-segmented-tabs cl-segmented-tabs--pair" role="group" aria-label="Type de catégorie">
+                        <button
+                            type="button"
+                            class="cl-segmented-tab {% if not is_ffc_mode %}is-active{% endif %}"
+                            data-cat-mode="standard"
+                        >Catégories</button>
+                        <button
+                            type="button"
+                            class="cl-segmented-tab {% if is_ffc_mode %}is-active{% endif %}"
+                            data-cat-mode="ffc"
+                        >Catégories FFC</button>
+                    </div>
+
+                    <select id="categorySelect" class="cl-results-select" aria-label="Sélection de catégorie">
+                        {% if is_ffc_mode %}
+                            <option value="" {% if not valeur %}selected{% endif %}>Toutes les catégories FFC</option>
+                            {% for cat in categories_ffc %}
+                            <option value="{{ cat }}" {% if valeur == cat %}selected{% endif %}>{{ cat }} ({{ category_ffc_counts.get(cat, 0) }})</option>
+                            {% endfor %}
+                        {% else %}
+                            <option value="" {% if not valeur %}selected{% endif %}>Toutes les catégories</option>
+                            {% for cat in categories %}
+                            <option value="{{ cat }}" {% if valeur == cat %}selected{% endif %}>{{ cat }} ({{ category_counts.get(cat, 0) }})</option>
+                            {% endfor %}
                         {% endif %}
-                    >
-                        Scratch
-                    </option>
+                    </select>
 
-
-                    <option
-                        value="categorie"
-                        {% if type_classement in [
-                            "categorie",
-                            "categorie_ffc"
-                        ] %}
-                        selected
-                        {% endif %}
-                    >
-                        Catégorie
-                    </option>
-
-
-                    <option
-                        value="sexe"
-                        {% if type_classement == "sexe" %}
-                        selected
-                        {% endif %}
-                    >
-                        Sexe
-                    </option>
-
-                </select>
-
-            </div>
-
-
-            <!-- =================================================
-                 MODE CATEGORIE
-                 ================================================= -->
-
-            <div
-                class="control-group"
-                id="modeCategorieContainer"
-                {% if type_classement not in [
-                    "categorie",
-                    "categorie_ffc"
-                ] %}
-                style="display: none;"
-                {% endif %}
-            >
-
-                <div class="control-label">
-                    Type de catégorie
+                    <div class="cl-results-zip-notice" id="zipNotice" {% if not is_zip_mode %}hidden{% endif %}>
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <rect x="2" y="4" width="20" height="5" rx="2"></rect>
+                            <path d="M4 9v9a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9"></path>
+                            <path d="M10 13h4"></path>
+                        </svg>
+                        <span>Archive ZIP : génère un fichier distinct par catégorie ayant au moins un coureur classé.</span>
+                    </div>
                 </div>
 
-
-                <div class="category-toggle">
-
-                    <span
-                        class="toggle-label"
-                        id="labelCategorie"
-                    >
-                        Catégorie
-                    </span>
-
-
-                    <label class="switch">
-
-                        <input
-                            type="checkbox"
-                            id="modeFfc"
-                            {% if type_classement == "categorie_ffc" %}
-                            checked
-                            {% endif %}
-                        >
-
-                        <span class="slider"></span>
-
-                    </label>
-
-
-                    <span
-                        class="toggle-label"
-                        id="labelCategorieFfc"
-                    >
-                        Catégorie FFC
-                    </span>
-
+                <!-- 2b. Sex Sub-selection -->
+                <div class="cl-results-subbox" id="sexSubBlock" {% if type_classement != 'sexe' %}hidden{% endif %}>
+                    <div class="cl-results-control-label">Sexe</div>
+                    <div class="cl-segmented-tabs cl-segmented-tabs--pair" role="group" aria-label="Sélection du sexe">
+                        <button
+                            type="button"
+                            class="cl-segmented-tab {% if valeur != 'F' %}is-active{% endif %}"
+                            data-sex="M"
+                        >Hommes</button>
+                        <button
+                            type="button"
+                            class="cl-segmented-tab {% if valeur == 'F' %}is-active{% endif %}"
+                            data-sex="F"
+                        >Femmes</button>
+                    </div>
                 </div>
 
-            </div>
+                <!-- 3. Output Format Cards -->
+                <div class="cl-results-control">
+                    <div class="cl-results-control-label">Format de fichier</div>
+                    <div class="cl-format-grid" role="radiogroup" aria-label="Format de fichier">
+                        <label class="cl-format-card is-selected" data-format-card="pdf">
+                            <input type="radio" name="format" value="pdf" checked>
+                            <span class="cl-format-icon" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path>
+                                    <polyline points="14 2 14 8 20 8"></polyline>
+                                    <path d="M8 13h8"></path>
+                                    <path d="M8 17h5"></path>
+                                </svg>
+                            </span>
+                            <span class="cl-format-text">
+                                <span class="cl-format-name">PDF</span>
+                                <span class="cl-format-desc">Impression</span>
+                            </span>
+                        </label>
 
+                        <label class="cl-format-card" data-format-card="png">
+                            <input type="radio" name="format" value="png">
+                            <span class="cl-format-icon" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                                    <circle cx="9" cy="9" r="2"></circle>
+                                    <path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"></path>
+                                </svg>
+                            </span>
+                            <span class="cl-format-text">
+                                <span class="cl-format-name">PNG</span>
+                                <span class="cl-format-desc">Image</span>
+                            </span>
+                        </label>
 
-            <!-- =================================================
-                 SELECTION
-                 ================================================= -->
+                        <label class="cl-format-card" data-format-card="excel">
+                            <input type="radio" name="format" value="excel">
+                            <span class="cl-format-icon" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <path d="M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                                    <path d="M3 9h18"></path>
+                                    <path d="M3 15h18"></path>
+                                    <path d="M9 9v12"></path>
+                                </svg>
+                            </span>
+                            <span class="cl-format-text">
+                                <span class="cl-format-name">Excel</span>
+                                <span class="cl-format-desc">Tableur .xlsx</span>
+                            </span>
+                        </label>
 
-            <div
-                class="control-group"
-                id="valeurContainer"
-                {% if type_classement == "scratch" %}
-                style="display: none;"
-                {% endif %}
-            >
-
-                <label
-                    class="control-label"
-                    for="valeurClassement"
-                >
-                    {% if type_classement == "categorie_ffc" %}
-                        Catégorie FFC
-                    {% elif type_classement == "categorie" %}
-                        Catégorie
-                    {% elif type_classement == "sexe" %}
-                        Sexe
-                    {% else %}
-                        Sélection
-                    {% endif %}
-                </label>
-
-
-                <select
-                    id="valeurClassement"
-                >
-
-                    {% if type_classement == "categorie" %}
-
-                        <option
-                            value=""
-                            {% if not valeur %}
-                            selected
-                            {% endif %}
-                        >
-                            Toutes les catégories
-                        </option>
-
-
-                        {% for categorie in categories %}
-
-                            <option
-                                value="{{ categorie }}"
-                                {% if valeur == categorie %}
-                                selected
-                                {% endif %}
-                            >
-                                {{ categorie }}
-                            </option>
-
-                        {% endfor %}
-
-                    {% elif type_classement == "categorie_ffc" %}
-
-                        <option
-                            value=""
-                            {% if not valeur %}
-                            selected
-                            {% endif %}
-                        >
-                            Toutes les catégories FFC
-                        </option>
-
-
-                        {% for categorie_ffc in categories_ffc %}
-
-                            <option
-                                value="{{ categorie_ffc }}"
-                                {% if valeur == categorie_ffc %}
-                                selected
-                                {% endif %}
-                            >
-                                {{ categorie_ffc }}
-                            </option>
-
-                        {% endfor %}
-
-                    {% elif type_classement == "sexe" %}
-
-                        <option
-                            value="M"
-                            {% if valeur == "M" %}
-                            selected
-                            {% endif %}
-                        >
-                            Hommes
-                        </option>
-
-
-                        <option
-                            value="F"
-                            {% if valeur == "F" %}
-                            selected
-                            {% endif %}
-                        >
-                            Femmes
-                        </option>
-
-                    {% endif %}
-
-                </select>
-
-            </div>
-
-
-            <!-- =================================================
-                 FORMAT
-                 ================================================= -->
-
-            <div class="control-group">
-
-                <div class="control-label">
-                    Format
+                        <label class="cl-format-card" data-format-card="csv">
+                            <input type="radio" name="format" value="csv">
+                            <span class="cl-format-icon" aria-hidden="true">
+                                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                    <polyline points="4 17 10 11 4 5"></polyline>
+                                    <line x1="12" y1="19" x2="20" y2="19"></line>
+                                </svg>
+                            </span>
+                            <span class="cl-format-text">
+                                <span class="cl-format-name">CSV</span>
+                                <span class="cl-format-desc">Données .csv</span>
+                            </span>
+                        </label>
+                    </div>
                 </div>
 
-
-                <div class="format-options">
-
-                    <label class="format-option">
-
-                        <input
-                            type="radio"
-                            name="format"
-                            value="pdf"
-                            checked
-                        >
-
-                        <span>
-                            PDF
-                        </span>
-
-                    </label>
-
-
-                    <label class="format-option">
-
-                        <input
-                            type="radio"
-                            name="format"
-                            value="png"
-                        >
-
-                        <span>
-                            PNG
-                        </span>
-
-                    </label>
-
-
-                    <label class="format-option">
-
-                        <input
-                            type="radio"
-                            name="format"
-                            value="excel"
-                        >
-
-                        <span>
-                            Excel
-                        </span>
-
-                    </label>
-
-
-                    <label class="format-option">
-
-                        <input
-                            type="radio"
-                            name="format"
-                            value="csv"
-                        >
-
-                        <span>
-                            CSV
-                        </span>
-
-                    </label>
-
+                <!-- 4. Export CTA -->
+                <div class="cl-results-export-footer">
+                    <button
+                        type="button"
+                        class="cl-btn-export"
+                        id="exportButton"
+                        {% if not resultats %}disabled{% endif %}
+                    >
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                            <polyline points="7 10 12 15 17 10"></polyline>
+                            <line x1="12" y1="15" x2="12" y2="3"></line>
+                        </svg>
+                        <span id="exportLabel">{% if is_zip_mode %}Exporter l'archive ZIP (PDF){% else %}Exporter en PDF{% endif %}</span>
+                    </button>
+                    <div class="cl-output-filename">
+                        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"></path>
+                            <polyline points="14 2 14 8 20 8"></polyline>
+                        </svg>
+                        <span id="outputFilename">{% if is_zip_mode %}{% if is_ffc_mode %}resultats_categories_ffc.zip{% else %}resultats_categories.zip{% endif %}{% else %}resultats_{{ type_classement }}{% if type_classement != 'scratch' and valeur %}_{{ valeur }}{% endif %}.pdf{% endif %}</span>
+                    </div>
                 </div>
 
             </div>
+        </aside>
 
-
-            <!-- =================================================
-                 APERCU
-                 ================================================= -->
-
-            <div class="control-group">
-
-                <div class="preview-title">
-                    Aperçu
-                </div>
-
-
-                <div class="table-container">
-
-                    <table>
-
-                        <thead>
-
-                            <tr>
-
-                                <th>
-                                    Pos.
-                                </th>
-
-                                <th>
-                                    Dossard
-                                </th>
-
-                                <th>
-                                    Coureur
-                                </th>
-
-                                <th>
-                                    Sexe
-                                </th>
-
-                                <th>
-                                    Catégorie
-                                </th>
-
-                                <th>
-                                    Temps
-                                </th>
-
-                                <th>
-                                    Écart
-                                </th>
-
-                            </tr>
-
-                        </thead>
-
-
-                        <tbody>
-
-                            {% if resultats %}
-
-                                {% for coureur in resultats %}
-
-                                    <tr>
-
-                                        <td>
-                                            {{ coureur.position }}
-                                        </td>
-
-
-                                        <td>
-                                            #{{ coureur.dossard }}
-                                        </td>
-
-
-                                        <td>
-                                            {{ coureur.nom }}
-                                            {{ coureur.prenom }}
-                                        </td>
-
-
-                                        <td>
-                                            {{ coureur.sexe }}
-                                        </td>
-
-
-                                        <td>
-
-                                            {% if type_classement == "categorie_ffc" %}
-
-                                                {{ coureur.categorie_ffc }}
-
-                                            {% else %}
-
-                                                {{ coureur.categorie }}
-
-                                            {% endif %}
-
-                                        </td>
-
-
-                                        <td>
-                                            {{
-                                                formater_temps(
-                                                    coureur.temps_centisecondes
-                                                )
-                                            }}
-                                        </td>
-
-
-                                        <td>
-
-                                            {% if coureur.ecart_centisecondes == 0 %}
-
-                                                -
-
-                                            {% else %}
-
-                                                +{{
-                                                    formater_temps(
-                                                        coureur.ecart_centisecondes
-                                                    )
-                                                }}
-
-                                            {% endif %}
-
-                                        </td>
-
-                                    </tr>
-
-                                {% endfor %}
-
-                            {% else %}
-
-                                <tr>
-
-                                    <td
-                                        colspan="7"
-                                        class="empty-row"
-                                    >
-                                        Aucun résultat
-                                    </td>
-
-                                </tr>
-
-                            {% endif %}
-
-                        </tbody>
-
-                    </table>
-
-                </div>
-
-            </div>
-
-
-            <!-- =================================================
-                 EXPORT
-                 ================================================= -->
-
-            <div class="export-container">
+        <!-- Main Ranking Preview Panel -->
+        <section class="cl-panel" aria-labelledby="rankingTitle">
+            <div class="cl-panel-header">
+                <h2 class="cl-panel-title">
+                    <span id="rankingTitle">{{ titre }}</span>
+                    <span class="cl-count-pill" id="rankingCount">{{ resultats|length }} {% if resultats|length > 1 %}classés{% else %}classé{% endif %}</span>
+                </h2>
 
                 <button
                     type="button"
-                    class="export-button"
-                    id="exportButton"
+                    class="cl-btn-toggle-form"
+                    id="btnToggleExport"
+                    aria-expanded="true"
+                    aria-controls="resultsLayout"
                 >
-                    Exporter
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                        <line x1="9" y1="3" x2="9" y2="21"></line>
+                    </svg>
+                    <span id="btnToggleExportLabel">Masquer l'export</span>
                 </button>
-
             </div>
 
+            <div class="cl-table-toolbar">
+                <div class="cl-search-field">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <path d="m21 21-4.3-4.3"></path>
+                    </svg>
+                    <input
+                        type="search"
+                        id="searchInput"
+                        class="cl-table-filter"
+                        placeholder="Dossard, nom, club…"
+                        autocomplete="off"
+                    >
+                </div>
+
+                <div class="cl-segmented-tabs" role="group" aria-label="Nombre de lignes affichées">
+                    <button type="button" class="cl-segmented-tab" data-view-limit="5">Top 5</button>
+                    <button type="button" class="cl-segmented-tab is-active" data-view-limit="all">Tout</button>
+                </div>
+            </div>
+
+            <!-- Quiet Summary Strip -->
+            <div class="cl-results-summary" id="summaryStrip" {% if not resultats %}hidden{% endif %}>
+                <div class="cl-results-summary-item">
+                    <span class="cl-results-summary-key">Meilleur temps</span>
+                    <span class="cl-results-summary-val" id="summaryBestTime">{% if resultats %}{{ formater_temps(resultats[0].temps_centisecondes) }}{% else %}—{% endif %}</span>
+                    <span class="cl-results-summary-sub" id="summaryLeader">{% if resultats %}{{ resultats[0].nom }} {{ resultats[0].prenom }}{% else %}—{% endif %}</span>
+                </div>
+                <div class="cl-results-summary-item">
+                    <span class="cl-results-summary-key">Affichés</span>
+                    <span class="cl-results-summary-val" id="summaryDisplayed">{{ resultats|length }} / {{ resultats|length }}</span>
+                </div>
+                <div class="cl-results-summary-item">
+                    <span class="cl-results-summary-key">Écart 1er → dernier</span>
+                    <span class="cl-results-summary-val" id="summarySpread">{% if resultats and resultats[-1].ecart_centisecondes > 0 %}+{{ formater_temps(resultats[-1].ecart_centisecondes) }}{% else %}—{% endif %}</span>
+                </div>
+            </div>
+
+            <!-- Clean Airy Table -->
+            <div class="cl-results-table-wrap">
+                <table class="cl-clean-table" id="resultsTable">
+                    <thead>
+                        <tr>
+                            <th>Pos.</th>
+                            <th>Dossard</th>
+                            <th>Coureur</th>
+                            <th class="col-center">Sexe</th>
+                            <th>Catégorie</th>
+                            <th class="col-num">Temps</th>
+                            <th class="col-num">Écart</th>
+                        </tr>
+                    </thead>
+                    <tbody id="resultsTbody">
+                        {% if resultats %}
+                            {% for coureur in resultats %}
+                            <tr>
+                                <td>
+                                    {% if coureur.position <= 3 %}
+                                    <span class="cl-pos-cell is-podium">
+                                        <span class="cl-podium-dot cl-podium-dot--{{ coureur.position }}" aria-hidden="true"></span>
+                                        {{ coureur.position }}
+                                    </span>
+                                    {% else %}
+                                    <span class="cl-pos-cell is-plain">{{ coureur.position }}</span>
+                                    {% endif %}
+                                </td>
+                                <td><span class="cl-bib-text">#{{ coureur.dossard }}</span></td>
+                                <td>
+                                    <div class="cl-rider-name">{{ coureur.nom }} {{ coureur.prenom }}</div>
+                                    {% if coureur.club %}
+                                    <div class="cl-rider-club">{{ coureur.club }}</div>
+                                    {% endif %}
+                                </td>
+                                <td class="col-center"><span class="cl-sex-text">{{ coureur.sexe }}</span></td>
+                                <td>
+                                    <span class="cl-cat-text">
+                                        {% if is_ffc_mode %}{{ coureur.categorie_ffc }}{% else %}{{ coureur.categorie }}{% endif %}
+                                    </span>
+                                </td>
+                                <td class="col-num"><span class="cl-mono-strong">{{ formater_temps(coureur.temps_centisecondes) }}</span></td>
+                                <td class="col-num">
+                                    <span class="cl-gap-text">
+                                        {% if coureur.ecart_centisecondes == 0 %}—{% else %}+{{ formater_temps(coureur.ecart_centisecondes) }}{% endif %}
+                                    </span>
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        {% else %}
+                            <tr>
+                                <td colspan="7" class="cl-results-empty">
+                                    <div class="cl-results-empty-stack">
+                                        <span class="cl-results-empty-icon" aria-hidden="true">
+                                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                                                <circle cx="11" cy="11" r="8"></circle>
+                                                <path d="m21 21-4.3-4.3"></path>
+                                            </svg>
+                                        </span>
+                                        <div class="cl-results-empty-title">Aucun coureur classé</div>
+                                        <div class="cl-results-empty-hint">Les résultats apparaîtront automatiquement dès l'arrivée d'un coureur.</div>
+                                    </div>
+                                </td>
+                            </tr>
+                        {% endif %}
+                    </tbody>
+                </table>
+            </div>
         </section>
 
     </main>
 
+    <footer class="cl-app-footer">
+        <span>ChronoLive · Résultats &amp; Exports</span>
+        <span>Actualisation automatique toutes les 3 s · Hors ligne</span>
+    </footer>
 
-    <!-- =====================================================
-         JAVASCRIPT
-         ===================================================== -->
+</div>
 
-    <script>
+<script>
+    (function () {
+        "use strict";
 
-        const resultatsUrl =
-            "{{ url_for('resultats.page_resultats') }}";
+        const resultatsUrl = {{ url_for('resultats.page_resultats') | tojson }};
+        const resultatsDataUrl = {{ url_for('resultats.resultats_data') | tojson }};
+        const exportResultatsUrl = {{ url_for('resultats.export_resultats') | tojson }};
+        const CATEGORIES = {{ categories | tojson }};
+        const CATEGORIES_FFC = {{ categories_ffc | tojson }};
 
+        const FORMAT_LABELS = {
+            pdf: { name: "PDF", ext: "pdf" },
+            png: { name: "PNG", ext: "png" },
+            excel: { name: "Excel", ext: "xlsx" },
+            csv: { name: "CSV", ext: "csv" },
+        };
 
-        const exportResultatsUrl =
-            "{{ url_for('resultats.export_resultats') }}";
+        const EXPORT_COLLAPSED_KEY = "chronolive_results_export_collapsed";
+        const REFRESH_INTERVAL_MS = 3000;
 
-        const typeClassement =
-            document.getElementById(
-                "typeClassement"
-            );
+        const initialType = {{ type_classement | tojson }};
+        const state = {
+            type: (initialType === "categorie" || initialType === "categorie_ffc") ? "categorie" : initialType,
+            catMode: initialType === "categorie_ffc" ? "ffc" : "standard",
+            valeur: {{ valeur | tojson }},
+            format: "pdf",
+            viewLimit: "all",
+            search: "",
+            rows: [],
+            titre: {{ titre | tojson }},
+            categoryCounts: {{ category_counts | tojson }},
+            categoryFfcCounts: {{ category_ffc_counts | tojson }},
+            updatedAt: {{ updated_at | tojson }},
+        };
 
+        const resultsLayout = document.getElementById("resultsLayout");
+        const btnHideExport = document.getElementById("btnHideExport");
+        const btnToggleExport = document.getElementById("btnToggleExport");
+        const btnToggleExportLabel = document.getElementById("btnToggleExportLabel");
+        const liveRefreshDot = document.getElementById("liveRefreshDot");
+        const lastSyncTime = document.getElementById("lastSyncTime");
 
-        const modeCategorieContainer =
-            document.getElementById(
-                "modeCategorieContainer"
-            );
+        const typeButtons = document.querySelectorAll("[data-type]");
+        const catModeButtons = document.querySelectorAll("[data-cat-mode]");
+        const sexButtons = document.querySelectorAll("[data-sex]");
+        const viewLimitButtons = document.querySelectorAll("[data-view-limit]");
+        const formatCards = document.querySelectorAll("[data-format-card]");
 
+        const categorySubBlock = document.getElementById("categorySubBlock");
+        const sexSubBlock = document.getElementById("sexSubBlock");
+        const categorySelect = document.getElementById("categorySelect");
+        const zipNotice = document.getElementById("zipNotice");
+        const exportButton = document.getElementById("exportButton");
+        const exportLabel = document.getElementById("exportLabel");
+        const outputFilename = document.getElementById("outputFilename");
 
-        const modeFfc =
-            document.getElementById(
-                "modeFfc"
-            );
+        const rankingTitle = document.getElementById("rankingTitle");
+        const rankingCount = document.getElementById("rankingCount");
+        const searchInput = document.getElementById("searchInput");
+        const summaryStrip = document.getElementById("summaryStrip");
+        const summaryBestTime = document.getElementById("summaryBestTime");
+        const summaryLeader = document.getElementById("summaryLeader");
+        const summaryDisplayed = document.getElementById("summaryDisplayed");
+        const summarySpread = document.getElementById("summarySpread");
+        const resultsTbody = document.getElementById("resultsTbody");
 
+        let isFetching = false;
+        let pendingRefetch = false;
+        let requestSeq = 0;
 
-        const labelCategorie =
-            document.getElementById(
-                "labelCategorie"
-            );
+        function getEffectiveType() {
+            if (state.type === "categorie") {
+                return state.catMode === "ffc" ? "categorie_ffc" : "categorie";
+            }
+            return state.type;
+        }
 
+        function sanitizeFilenamePart(value) {
+            return String(value).replace(/[\\/*?:"<>|]/g, "_");
+        }
 
-        const labelCategorieFfc =
-            document.getElementById(
-                "labelCategorieFfc"
-            );
+        function computeFilename(effectiveType, valeur, format) {
+            const isZip = (effectiveType === "categorie" || effectiveType === "categorie_ffc") && !valeur;
+            if (isZip) {
+                return effectiveType === "categorie"
+                    ? "resultats_categories.zip"
+                    : "resultats_categories_ffc.zip";
+            }
+            const ext = FORMAT_LABELS[format].ext;
+            let name = "resultats_" + effectiveType;
+            if (effectiveType !== "scratch" && valeur) {
+                name += "_" + sanitizeFilenamePart(valeur);
+            }
+            return name + "." + ext;
+        }
 
+        function buildScopeParams() {
+            const effectiveType = getEffectiveType();
+            const params = new URLSearchParams();
+            params.set("type", effectiveType);
+            if (effectiveType !== "scratch" && state.valeur) {
+                params.set("valeur", state.valeur);
+            }
+            return params;
+        }
 
-        const valeurContainer =
-            document.getElementById(
-                "valeurContainer"
-            );
+        function syncBrowserUrl() {
+            const params = buildScopeParams();
+            const nextUrl = resultatsUrl + "?" + params.toString();
+            try {
+                window.history.replaceState(null, "", nextUrl);
+            } catch (_err) {
+                // Ignore history restrictions
+            }
+        }
 
+        function populateCategoryOptions() {
+            const isFfc = state.catMode === "ffc";
+            const categories = isFfc ? CATEGORIES_FFC : CATEGORIES;
+            const counts = isFfc ? state.categoryFfcCounts : state.categoryCounts;
+            const currentValue = state.valeur;
 
-        const valeurClassement =
-            document.getElementById(
-                "valeurClassement"
-            );
+            categorySelect.textContent = "";
 
+            const allOpt = document.createElement("option");
+            allOpt.value = "";
+            allOpt.textContent = isFfc ? "Toutes les catégories FFC" : "Toutes les catégories";
+            categorySelect.appendChild(allOpt);
 
-        /* =====================================================
-           STYLE DES LABELS
-           ===================================================== */
+            categories.forEach((cat) => {
+                const count = counts && Object.prototype.hasOwnProperty.call(counts, cat) ? counts[cat] : 0;
+                const opt = document.createElement("option");
+                opt.value = cat;
+                opt.textContent = cat + " (" + count + ")";
+                categorySelect.appendChild(opt);
+            });
 
-        function mettreAJourLabels() {
-
-            if (modeFfc.checked) {
-
-                labelCategorie.style.color =
-                    "#6b7280";
-
-                labelCategorieFfc.style.color =
-                    "#111827";
-
+            if (currentValue && categories.includes(currentValue)) {
+                categorySelect.value = currentValue;
             } else {
-
-                labelCategorie.style.color =
-                    "#111827";
-
-                labelCategorieFfc.style.color =
-                    "#6b7280";
+                state.valeur = "";
+                categorySelect.value = "";
             }
         }
 
+        function createEmptyRow(title, hint) {
+            const tr = document.createElement("tr");
+            const td = document.createElement("td");
+            td.colSpan = 7;
+            td.className = "cl-results-empty";
 
-        /* =====================================================
-           TYPE EFFECTIF
-           ===================================================== */
+            const stack = document.createElement("div");
+            stack.className = "cl-results-empty-stack";
 
-        function obtenirTypeClassement() {
+            const iconWrap = document.createElement("span");
+            iconWrap.className = "cl-results-empty-icon";
+            iconWrap.setAttribute("aria-hidden", "true");
+            const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            svg.setAttribute("width", "20");
+            svg.setAttribute("height", "20");
+            svg.setAttribute("viewBox", "0 0 24 24");
+            svg.setAttribute("fill", "none");
+            svg.setAttribute("stroke", "currentColor");
+            svg.setAttribute("stroke-width", "1.8");
+            svg.setAttribute("stroke-linecap", "round");
+            svg.setAttribute("stroke-linejoin", "round");
+            const c = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+            c.setAttribute("cx", "11");
+            c.setAttribute("cy", "11");
+            c.setAttribute("r", "8");
+            const p = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            p.setAttribute("d", "m21 21-4.3-4.3");
+            svg.appendChild(c);
+            svg.appendChild(p);
+            iconWrap.appendChild(svg);
 
-            if (
-                typeClassement.value
-                === "categorie"
-            ) {
+            const titleEl = document.createElement("div");
+            titleEl.className = "cl-results-empty-title";
+            titleEl.textContent = title;
 
-                if (modeFfc.checked) {
+            const hintEl = document.createElement("div");
+            hintEl.className = "cl-results-empty-hint";
+            hintEl.textContent = hint;
 
-                    return "categorie_ffc";
-                }
-
-                return "categorie";
-            }
-
-
-            return typeClassement.value;
+            stack.appendChild(iconWrap);
+            stack.appendChild(titleEl);
+            stack.appendChild(hintEl);
+            td.appendChild(stack);
+            tr.appendChild(td);
+            return tr;
         }
 
+        function updateControls() {
+            const effectiveType = getEffectiveType();
+            const isZip = (effectiveType === "categorie" || effectiveType === "categorie_ffc") && !state.valeur;
 
-        /* =====================================================
-           RECHARGEMENT DE LA PAGE
-           ===================================================== */
+            typeButtons.forEach((btn) => {
+                const active = btn.dataset.type === state.type;
+                btn.classList.toggle("is-active", active);
+                btn.setAttribute("aria-selected", active ? "true" : "false");
+            });
 
-        function mettreAJourPage() {
+            catModeButtons.forEach((btn) => {
+                btn.classList.toggle("is-active", btn.dataset.catMode === state.catMode);
+            });
 
-            const type =
-                typeClassement.value;
+            sexButtons.forEach((btn) => {
+                btn.classList.toggle("is-active", btn.dataset.sex === state.valeur);
+            });
 
+            viewLimitButtons.forEach((btn) => {
+                btn.classList.toggle("is-active", btn.dataset.viewLimit === state.viewLimit);
+            });
 
-            const params =
-                new URLSearchParams();
+            formatCards.forEach((card) => {
+                const active = card.dataset.formatCard === state.format;
+                card.classList.toggle("is-selected", active);
+                const input = card.querySelector("input");
+                if (input) input.checked = active;
+            });
 
+            categorySubBlock.hidden = state.type !== "categorie";
+            sexSubBlock.hidden = state.type !== "sexe";
+            zipNotice.hidden = !isZip;
 
-            if (
-                type === "categorie"
-            ) {
+            const formatName = FORMAT_LABELS[state.format].name;
+            exportLabel.textContent = isZip
+                ? "Exporter l'archive ZIP (" + formatName + ")"
+                : "Exporter en " + formatName;
+            outputFilename.textContent = computeFilename(effectiveType, state.valeur, state.format);
+            exportButton.disabled = state.rows.length === 0;
+        }
 
-                if (modeFfc.checked) {
+        function renderTable() {
+            const effectiveType = getEffectiveType();
+            const fullRanking = state.rows;
 
-                    params.set(
-                        "type",
-                        "categorie_ffc"
+            rankingTitle.textContent = state.titre;
+            rankingCount.textContent = fullRanking.length + (fullRanking.length > 1 ? " classés" : " classé");
+
+            const query = state.search.trim().toLowerCase();
+            let visibleRows = fullRanking;
+            if (query) {
+                visibleRows = fullRanking.filter((r) => {
+                    return (
+                        String(r.dossard).includes(query) ||
+                        ("#" + r.dossard).includes(query) ||
+                        (r.nom || "").toLowerCase().includes(query) ||
+                        (r.prenom || "").toLowerCase().includes(query) ||
+                        (r.club || "").toLowerCase().includes(query)
                     );
+                });
+            }
 
+            const totalFiltered = visibleRows.length;
+            if (state.viewLimit === "5") {
+                visibleRows = visibleRows.slice(0, 5);
+            }
+
+            if (fullRanking.length === 0) {
+                summaryStrip.hidden = true;
+            } else {
+                summaryStrip.hidden = false;
+                const leader = fullRanking[0];
+                const last = fullRanking[fullRanking.length - 1];
+                summaryBestTime.textContent = leader.temps;
+                summaryLeader.textContent = leader.nom + " " + leader.prenom;
+                summaryDisplayed.textContent = visibleRows.length + " / " + totalFiltered;
+                summarySpread.textContent = last.ecart || "—";
+            }
+
+            resultsTbody.textContent = "";
+            if (fullRanking.length === 0) {
+                resultsTbody.appendChild(
+                    createEmptyRow(
+                        "Aucun coureur classé",
+                        "Les résultats apparaîtront automatiquement dès l'arrivée d'un coureur."
+                    )
+                );
+                return;
+            }
+
+            if (visibleRows.length === 0) {
+                resultsTbody.appendChild(
+                    createEmptyRow(
+                        "Aucun résultat pour cette recherche",
+                        "Essayez un autre nom, club ou numéro de dossard."
+                    )
+                );
+                return;
+            }
+
+            visibleRows.forEach((rider) => {
+                const tr = document.createElement("tr");
+
+                const tdPos = document.createElement("td");
+                const posWrap = document.createElement("span");
+                if (rider.position <= 3) {
+                    posWrap.className = "cl-pos-cell is-podium";
+                    const dot = document.createElement("span");
+                    dot.className = "cl-podium-dot cl-podium-dot--" + rider.position;
+                    dot.setAttribute("aria-hidden", "true");
+                    posWrap.appendChild(dot);
                 } else {
-
-                    params.set(
-                        "type",
-                        "categorie"
-                    );
+                    posWrap.className = "cl-pos-cell is-plain";
                 }
+                posWrap.appendChild(document.createTextNode(String(rider.position)));
+                tdPos.appendChild(posWrap);
+                tr.appendChild(tdPos);
 
-            } else {
+                const tdBib = document.createElement("td");
+                const bibSpan = document.createElement("span");
+                bibSpan.className = "cl-bib-text";
+                bibSpan.textContent = "#" + rider.dossard;
+                tdBib.appendChild(bibSpan);
+                tr.appendChild(tdBib);
 
-                params.set(
-                    "type",
-                    type
-                );
-            }
+                const tdRider = document.createElement("td");
+                const nameDiv = document.createElement("div");
+                nameDiv.className = "cl-rider-name";
+                nameDiv.textContent = rider.nom + " " + rider.prenom;
+                tdRider.appendChild(nameDiv);
+                if (rider.club) {
+                    const clubDiv = document.createElement("div");
+                    clubDiv.className = "cl-rider-club";
+                    clubDiv.textContent = rider.club;
+                    tdRider.appendChild(clubDiv);
+                }
+                tr.appendChild(tdRider);
 
+                const tdSex = document.createElement("td");
+                tdSex.className = "col-center";
+                const sexSpan = document.createElement("span");
+                sexSpan.className = "cl-sex-text";
+                sexSpan.textContent = rider.sexe;
+                tdSex.appendChild(sexSpan);
+                tr.appendChild(tdSex);
 
-            if (
-                type !== "scratch"
-                && valeurClassement.value
-            ) {
+                const tdCat = document.createElement("td");
+                const catSpan = document.createElement("span");
+                catSpan.className = "cl-cat-text";
+                catSpan.textContent = effectiveType === "categorie_ffc"
+                    ? rider.categorie_ffc
+                    : rider.categorie;
+                tdCat.appendChild(catSpan);
+                tr.appendChild(tdCat);
 
-                params.set(
-                    "valeur",
-                    valeurClassement.value
-                );
-            }
+                const tdTime = document.createElement("td");
+                tdTime.className = "col-num";
+                const timeSpan = document.createElement("span");
+                timeSpan.className = "cl-mono-strong";
+                timeSpan.textContent = rider.temps;
+                tdTime.appendChild(timeSpan);
+                tr.appendChild(tdTime);
 
+                const tdGap = document.createElement("td");
+                tdGap.className = "col-num";
+                const gapSpan = document.createElement("span");
+                gapSpan.className = "cl-gap-text";
+                gapSpan.textContent = rider.ecart || "—";
+                tdGap.appendChild(gapSpan);
+                tr.appendChild(tdGap);
 
-            window.location.href =
-                resultatsUrl
-                + "?"
-                + params.toString();
+                resultsTbody.appendChild(tr);
+            });
         }
 
+        function setConnectionStatus(ok, timeText) {
+            if (liveRefreshDot) {
+                liveRefreshDot.classList.toggle("warning", !ok);
+            }
+            if (ok && timeText && lastSyncTime) {
+                lastSyncTime.textContent = timeText;
+            }
+        }
 
-        /* =====================================================
-           CHANGEMENT DU TYPE
-           ===================================================== */
+        async function fetchRankingData() {
+            if (isFetching) {
+                pendingRefetch = true;
+                return;
+            }
+            isFetching = true;
+            const seq = ++requestSeq;
+            const params = buildScopeParams();
 
-        typeClassement.addEventListener(
-            "change",
-            function() {
-
-                const type =
-                    typeClassement.value;
-
-
-                if (
-                    type === "scratch"
-                ) {
-
-                    window.location.href =
-                        resultatsUrl
-                        + "?type=scratch";
-
+            try {
+                const response = await fetch(resultatsDataUrl + "?" + params.toString(), {
+                    cache: "no-store",
+                });
+                if (!response.ok) {
+                    throw new Error("HTTP " + response.status);
+                }
+                const payload = await response.json();
+                if (seq !== requestSeq) {
                     return;
                 }
-
-
-                if (
-                    type === "sexe"
-                ) {
-
-                    window.location.href =
-                        resultatsUrl
-                        + "?type=sexe&valeur=M";
-
-                    return;
+                state.rows = Array.isArray(payload.resultats) ? payload.resultats : [];
+                state.titre = payload.titre || state.titre;
+                if (payload.category_counts) {
+                    state.categoryCounts = payload.category_counts;
                 }
-
-
-                modeFfc.checked =
-                    false;
-
-                mettreAJourLabels();
-
-
-                window.location.href =
-                    resultatsUrl
-                    + "?type=categorie";
-            }
-        );
-
-
-        /* =====================================================
-           CHANGEMENT CATEGORIE / FFC
-           ===================================================== */
-
-        modeFfc.addEventListener(
-            "change",
-            function() {
-
-                mettreAJourLabels();
-
-                mettreAJourPage();
-            }
-        );
-
-
-        /* =====================================================
-           CHANGEMENT DE CATEGORIE
-           ===================================================== */
-
-        valeurClassement.addEventListener(
-            "change",
-            function() {
-
-                mettreAJourPage();
-            }
-        );
-
-
-        /* =====================================================
-           EXPORT
-           ===================================================== */
-
-        document
-            .getElementById(
-                "exportButton"
-            )
-            .addEventListener(
-                "click",
-                function() {
-
-                    const type =
-                        obtenirTypeClassement();
-
-
-                    const valeur =
-                        valeurClassement.value;
-
-
-                    const format =
-                        document.querySelector(
-                            'input[name="format"]:checked'
-                        ).value;
-
-
-                    const params =
-                        new URLSearchParams();
-
-
-                    params.set(
-                        "type",
-                        type
-                    );
-
-
-                    if (
-                        type !== "scratch"
-                        && valeur
-                    ) {
-
-                        params.set(
-                            "valeur",
-                            valeur
-                        );
-                    }
-
-
-                    params.set(
-                        "format",
-                        format
-                    );
-
-
-                    window.location.href =
-                        exportResultatsUrl
-                        + "?"
-                        + params.toString();
+                if (payload.category_ffc_counts) {
+                    state.categoryFfcCounts = payload.category_ffc_counts;
                 }
-            );
+                state.updatedAt = payload.updated_at || state.updatedAt;
 
+                if (state.type === "categorie") {
+                    populateCategoryOptions();
+                }
+                updateControls();
+                renderTable();
+                setConnectionStatus(true, state.updatedAt);
+            } catch (_err) {
+                if (seq === requestSeq) {
+                    setConnectionStatus(false);
+                }
+            } finally {
+                isFetching = false;
+                if (pendingRefetch) {
+                    pendingRefetch = false;
+                    fetchRankingData();
+                }
+            }
+        }
 
-        /* =====================================================
-           INITIALISATION
-           ===================================================== */
+        function setExportCollapsed(collapsed) {
+            resultsLayout.classList.toggle("is-collapsed", collapsed);
+            btnToggleExport.classList.toggle("is-cta", collapsed);
+            btnToggleExport.setAttribute("aria-expanded", collapsed ? "false" : "true");
+            btnToggleExportLabel.textContent = collapsed
+                ? "Paramètres d'export"
+                : "Masquer l'export";
+            try {
+                sessionStorage.setItem(EXPORT_COLLAPSED_KEY, collapsed ? "1" : "0");
+            } catch (_err) {
+                // Ignore storage restrictions
+            }
+        }
 
-        mettreAJourLabels();
+        // Event bindings
+        btnHideExport.addEventListener("click", () => {
+            setExportCollapsed(true);
+        });
 
-    </script>
+        btnToggleExport.addEventListener("click", () => {
+            setExportCollapsed(!resultsLayout.classList.contains("is-collapsed"));
+        });
+
+        typeButtons.forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const nextType = btn.dataset.type;
+                if (nextType === state.type) return;
+                state.type = nextType;
+                if (nextType === "scratch") {
+                    state.valeur = "";
+                } else if (nextType === "categorie") {
+                    state.catMode = "standard";
+                    state.valeur = "";
+                    populateCategoryOptions();
+                } else if (nextType === "sexe") {
+                    state.valeur = "M";
+                }
+                updateControls();
+                syncBrowserUrl();
+                fetchRankingData();
+            });
+        });
+
+        catModeButtons.forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const nextMode = btn.dataset.catMode;
+                if (nextMode === state.catMode) return;
+                state.catMode = nextMode;
+                state.valeur = "";
+                populateCategoryOptions();
+                updateControls();
+                syncBrowserUrl();
+                fetchRankingData();
+            });
+        });
+
+        categorySelect.addEventListener("change", () => {
+            state.valeur = categorySelect.value;
+            updateControls();
+            syncBrowserUrl();
+            fetchRankingData();
+        });
+
+        sexButtons.forEach((btn) => {
+            btn.addEventListener("click", () => {
+                const nextSex = btn.dataset.sex;
+                if (nextSex === state.valeur) return;
+                state.valeur = nextSex;
+                updateControls();
+                syncBrowserUrl();
+                fetchRankingData();
+            });
+        });
+
+        formatCards.forEach((card) => {
+            card.addEventListener("click", () => {
+                state.format = card.dataset.formatCard;
+                updateControls();
+            });
+        });
+
+        viewLimitButtons.forEach((btn) => {
+            btn.addEventListener("click", () => {
+                state.viewLimit = btn.dataset.viewLimit;
+                updateControls();
+                renderTable();
+            });
+        });
+
+        searchInput.addEventListener("input", () => {
+            state.search = searchInput.value;
+            renderTable();
+        });
+
+        exportButton.addEventListener("click", () => {
+            const params = buildScopeParams();
+            params.set("format", state.format);
+            window.location.href = exportResultatsUrl + "?" + params.toString();
+        });
+
+        // Initialization
+        let initialCollapsed = false;
+        try {
+            initialCollapsed = sessionStorage.getItem(EXPORT_COLLAPSED_KEY) === "1";
+        } catch (_err) {
+            initialCollapsed = false;
+        }
+        setExportCollapsed(initialCollapsed);
+        updateControls();
+        fetchRankingData();
+
+        window.setInterval(() => {
+            if (document.visibilityState === "visible") {
+                fetchRankingData();
+            }
+        }, REFRESH_INTERVAL_MS);
+
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible") {
+                fetchRankingData();
+            }
+        });
+    })();
+</script>
 
 </body>
-
 </html>
-

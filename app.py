@@ -58,6 +58,7 @@ from database import (
     creer_base_course,
     initialiser_base,
     lister_courses,
+    partition_home_races,
 )
 
 from models import Course, Coureur
@@ -247,6 +248,11 @@ def create_app(
 
         endpoint = request.endpoint
 
+        # Read-only static assets (shared stylesheets, etc.) stay accessible
+        # before race selection and on the public port.
+        if endpoint == "static":
+            return
+
         # ----------------------------------------------------
         # ROUTES PUBLIQUES (dynamiques selon modules actifs)
         # ----------------------------------------------------
@@ -320,7 +326,7 @@ def create_app(
                 title=f"{mod_display} est désactivé",
                 message=(
                     "Ce module optionnel est actuellement en veille. Vous "
-                    "pouvez le réactiver à chaud sans redémarrer ChronoLive "
+                    "pouvez le réactiver sans redémarrer ChronoLive "
                     "depuis le Gestionnaire de modules."
                 ),
                 badge_label="Module en veille",
@@ -395,10 +401,13 @@ def create_app(
             )
 
         courses = lister_courses()
+        partition = partition_home_races(courses)
 
         return render_template(
             "courses.html",
             courses=courses,
+            types_course=TYPES_COURSE,
+            **partition,
         )
 
     # --------------------------------------------------------

@@ -1,3071 +1,923 @@
 <!DOCTYPE html>
 <html lang="fr">
-
 <head>
-
     <meta charset="UTF-8">
-
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0"
-    >
-
-    <title>
-        ChronoLive - {{ course_nom }}
-    </title>
-
-    <style>
-
-        * {
-            box-sizing: border-box;
-        }
-
-
-        html,
-        body {
-            margin: 0;
-
-            width: 100%;
-            height: 100%;
-
-            font-family:
-                Arial,
-                Helvetica,
-                sans-serif;
-
-            background: #f4f6f8;
-            color: #1f2937;
-
-            overflow: hidden;
-        }
-
-        /* ==========================================
-        POPUP ERREUR
-        ========================================== */
-
-        .error-overlay {
-
-            position: fixed;
-
-            inset: 0;
-
-            z-index: 999;
-
-            background:
-                rgba(0, 0, 0, 0.45);
-        }
-
-
-        .error-popup {
-
-            position: fixed;
-
-            top: 50%;
-            left: 50%;
-
-            transform:
-                translate(-50%, -50%);
-
-            z-index: 1000;
-
-            min-width: 320px;
-
-            max-width: 450px;
-
-            padding: 24px;
-
-            background: #ffffff;
-
-            border:
-                1px solid #d1d5db;
-
-            border-radius: 12px;
-
-            box-shadow:
-                0 20px 50px
-                rgba(0, 0, 0, 0.30);
-
-            text-align: center;
-        }
-
-
-        .error-popup-title {
-
-            margin-bottom: 10px;
-
-            font-size: 19px;
-
-            font-weight: 700;
-
-            color: #111827;
-        }
-
-
-        .error-popup-message {
-
-            margin-bottom: 20px;
-
-            color: #4b5563;
-
-            font-size: 14px;
-
-            line-height: 1.5;
-
-            word-break: break-word;
-        }
-
-
-        .error-popup-button {
-
-            padding: 9px 25px;
-
-            border: none;
-
-            border-radius: 7px;
-
-            background: #2589e8;
-
-            color: #ffffff;
-
-            font-size: 13px;
-
-            font-weight: 700;
-
-            cursor: pointer;
-        }
-
-
-        .error-popup-button:hover {
-
-            background: #1879d4;
-        }
-
-        /* ==========================================
-           HEADER
-        ========================================== */
-
-        header {
-            height: 64px;
-
-            background: #111827;
-            color: white;
-
-            padding: 0 30px;
-
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-
-            gap: 20px;
-        }
-
-
-        .header-left {
-            display: flex;
-            align-items: center;
-
-            gap: 18px;
-        }
-
-
-        header h1 {
-            margin: 0;
-
-            font-size: 22px;
-        }
-
-
-        .course-name {
-            padding-left: 18px;
-
-            border-left:
-                1px solid #374151;
-
-            font-size: 15px;
-
-            font-weight: 600;
-
-            color: #e5e7eb;
-        }
-
-
-        .header-right {
-            color: #9ca3af;
-
-            font-size: 13px;
-
-            white-space: nowrap;
-        }
-
-
-        /* ==========================================
-           PAGE
-        ========================================== */
-
-        .page {
-            height:
-                calc(100vh - 64px);
-
-            padding:
-                20px 25px;
-
-            max-width: 1800px;
-
-            margin: 0 auto;
-        }
-
-
-        .layout {
-            height: 100%;
-
-            display: grid;
-
-            grid-template-columns:
-                360px minmax(0, 1fr);
-
-            gap: 20px;
-
-            align-items: stretch;
-        }
-
-
-        /* ==========================================
-           CARDS
-        ========================================== */
-
-        .card {
-            background: white;
-
-            border-radius: 14px;
-
-            padding: 22px;
-
-            box-shadow:
-                0 4px 15px
-                rgba(0, 0, 0, 0.06);
-        }
-
-
-        .form-card {
-            overflow-y: auto;
-        }
-
-
-        .table-card {
-            min-width: 0;
-            min-height: 0;
-
-            display: flex;
-            flex-direction: column;
-        }
-
-
-        .card h2 {
-            margin: 0 0 20px 0;
-
-            font-size: 20px;
-        }
-
-
-        /* ==========================================
-           FORMULAIRE
-        ========================================== */
-
-        .form-group {
-            margin-bottom: 15px;
-        }
-
-
-        label {
-            display: block;
-
-            margin-bottom: 7px;
-
-            font-size: 13px;
-
-            font-weight: 600;
-
-            color: #374151;
-        }
-
-
-        input,
-        select {
-            width: 100%;
-
-            padding: 10px 12px;
-
-            border:
-                1px solid #d1d5db;
-
-            border-radius: 8px;
-
-            background: white;
-
-            font-size: 14px;
-        }
-
-
-        input:focus,
-        select:focus {
-
-            outline: none;
-
-            border-color: #2563eb;
-
-            box-shadow:
-                0 0 0 3px
-                rgba(37, 99, 235, 0.12);
-        }
-
-
-        .form-row {
-            display: grid;
-
-            grid-template-columns:
-                1fr 1fr;
-
-            gap: 12px;
-        }
-
-
-        /* ==========================================
-           BOUTONS
-        ========================================== */
-
-        button {
-
-            border: none;
-
-            border-radius: 8px;
-
-            padding:
-                9px 13px;
-
-            font-size: 13px;
-
-            font-weight: 600;
-
-            cursor: pointer;
-
-            transition:
-                opacity 0.15s,
-                transform 0.05s;
-        }
-
-
-        button:hover {
-            opacity: 0.85;
-        }
-
-
-        button:active {
-            transform:
-                scale(0.98);
-        }
-
-
-        .btn-primary {
-
-            width: 100%;
-
-            padding: 11px;
-
-            background: #2563eb;
-
-            color: white;
-        }
-
-
-        .btn-edit {
-
-            background: #e5e7eb;
-
-            color: #374151;
-        }
-
-
-        .btn-save {
-
-            background: #16a34a;
-
-            color: white;
-        }
-
-
-        .btn-cancel {
-
-            background: #e5e7eb;
-
-            color: #374151;
-        }
-
-
-        .btn-delete {
-
-            background: #fee2e2;
-
-            color: #dc2626;
-        }
-
-
-        /* ==========================================
-           HEADER DU TABLEAU
-        ========================================== */
-
-        .table-header {
-
-            display: flex;
-
-            justify-content:
-                space-between;
-
-            align-items: center;
-
-            gap: 20px;
-
-            margin-bottom: 15px;
-
-            flex-shrink: 0;
-        }
-
-
-        .table-header-title {
-
-            display: flex;
-
-            align-items: flex-start;
-
-            gap: 10px;
-        }
-
-
-        .table-header-title-content {
-
-            display: flex;
-
-            flex-direction: column;
-
-            gap: 4px;
-        }
-
-
-        .table-header h2 {
-            margin: 0;
-        }
-
-
-        .inscription-count {
-
-            display: inline-flex;
-
-            align-items: center;
-
-            justify-content: center;
-
-            min-width: 30px;
-
-            height: 26px;
-
-            padding: 0 9px;
-
-            border-radius: 999px;
-
-            background: #eef2ff;
-
-            color: #3730a3;
-
-            font-size: 13px;
-
-            font-weight: 700;
-        }
-
-
-        .ready-info {
-
-            display: flex;
-
-            align-items: center;
-
-            gap: 8px;
-
-            font-size: 12px;
-
-            color: #6b7280;
-        }
-
-
-        .ready-count {
-
-            display: inline-flex;
-
-            align-items: center;
-
-            justify-content: center;
-
-            min-width: 28px;
-
-            height: 22px;
-
-            padding: 0 7px;
-
-            border-radius: 999px;
-
-            background: #edf4ef;
-
-            color: #5b8e73;
-
-            font-size: 12px;
-
-            font-weight: 700;
-        }
-
-
-        /* ==========================================
-           FILTRES + RECHERCHE
-        ========================================== */
-
-        .filters {
-
-            display: flex;
-
-            align-items: flex-end;
-
-            gap: 10px;
-
-            flex-wrap: wrap;
-        }
-
-
-        .filter-container {
-
-            display: flex;
-
-            flex-direction: column;
-
-            gap: 5px;
-        }
-
-
-        .filter-container label {
-
-            margin: 0;
-
-            font-size: 11px;
-
-            text-transform:
-                uppercase;
-
-            color: #6b7280;
-        }
-
-
-        .filter-container select {
-
-            width: 140px;
-
-            padding:
-                9px 10px;
-
-            font-size: 13px;
-        }
-
-
-        .search-container {
-
-            position: relative;
-
-            width: 300px;
-
-            flex-shrink: 0;
-        }
-
-
-        .search-container input {
-
-            padding-left: 38px;
-        }
-
-
-        .search-icon {
-
-            position: absolute;
-
-            left: 13px;
-            top: 50%;
-
-            transform:
-                translateY(-50%);
-
-            color: #9ca3af;
-
-            pointer-events: none;
-        }
-
-
-        /* ==========================================
-           TABLEAU
-        ========================================== */
-
-        .table-container {
-
-            flex: 1;
-
-            min-height: 0;
-
-            border:
-                1px solid #e5e7eb;
-
-            border-radius: 10px;
-
-            overflow: hidden;
-        }
-
-
-        .table-scroll {
-
-            width: 100%;
-            height: 100%;
-
-            overflow-y: auto;
-            overflow-x: auto;
-        }
-
-
-        table {
-
-            width: 100%;
-
-            border-collapse: collapse;
-
-            min-width: 1250px;
-        }
-
-
-        thead {
-
-            position: sticky;
-
-            top: 0;
-
-            z-index: 5;
-        }
-
-
-        th {
-
-            position: sticky;
-
-            top: 0;
-
-            background: #f3f4f6;
-
-            color: #4b5563;
-
-            font-size: 11px;
-
-            text-transform:
-                uppercase;
-
-            letter-spacing:
-                0.03em;
-
-            text-align: left;
-
-            padding:
-                11px 10px;
-
-            border-bottom:
-                1px solid #e5e7eb;
-
-            white-space: nowrap;
-
-            user-select: none;
-        }
-
-
-        th.sortable {
-
-            cursor: pointer;
-        }
-
-
-        th.sortable:hover {
-
-            background: #e5e7eb;
-        }
-
-
-        .th-content {
-
-            display: inline-flex;
-
-            align-items: center;
-
-            gap: 6px;
-        }
-
-
-        .sort-icon {
-
-            color: #9ca3af;
-
-            font-size: 12px;
-
-            min-width: 10px;
-        }
-
-
-        th.sort-asc .sort-icon,
-        th.sort-desc .sort-icon {
-
-            color: #2563eb;
-        }
-
-
-        td {
-
-            padding:
-                9px 10px;
-
-            border-bottom:
-                1px solid #f0f0f0;
-
-            font-size: 13px;
-
-            white-space: nowrap;
-
-            vertical-align: middle;
-        }
-
-
-        tbody tr:hover {
-
-            background: #f9fafb;
-        }
-
-
-        /* ==========================================
-           EDITION DANS LE TABLEAU
-        ========================================== */
-
-        .edit-input,
-        .edit-select {
-
-            width: 100%;
-
-            padding:
-                7px 8px;
-
-            font-size: 12px;
-
-            border:
-                1px solid #93c5fd;
-
-            border-radius: 6px;
-        }
-
-
-        .edit-input:focus,
-        .edit-select:focus {
-
-            outline: none;
-
-            border-color: #2563eb;
-
-            box-shadow:
-                0 0 0 2px
-                rgba(37, 99, 235, 0.10);
-        }
-
-
-        .depart-fixe {
-
-            color: #6b7280;
-
-            font-weight: 600;
-        }
-
-
-        /* ==========================================
-           BADGE
-        ========================================== */
-
-        .badge {
-
-            display: inline-block;
-
-            padding:
-                4px 8px;
-
-            border-radius: 6px;
-
-            background: #eef2ff;
-
-            color: #3730a3;
-
-            font-size: 11px;
-
-            font-weight: 600;
-        }
-
-
-        .badge-ffc {
-
-            display: inline-block;
-
-            padding:
-                4px 8px;
-
-            border-radius: 6px;
-
-            background: #f3f4f6;
-
-            color: #4b5563;
-
-            font-size: 11px;
-
-            font-weight: 600;
-        }
-
-
-        .bib {
-
-            font-weight: 700;
-        }
-
-
-        /* ==========================================
-           ACTIONS
-        ========================================== */
-
-        .actions {
-
-            display: flex;
-
-            gap: 5px;
-        }
-
-
-        .actions button {
-
-            min-width: 34px;
-        }
-
-
-        .delete-form {
-
-            display: inline;
-
-            margin: 0;
-        }
-
-
-        /* ==========================================
-           AUCUN RESULTAT
-        ========================================== */
-
-        .no-results {
-
-            display: none;
-
-            text-align: center;
-
-            padding: 30px;
-
-            color: #9ca3af;
-        }
-
-
-        /* ==========================================
-           RESPONSIVE
-        ========================================== */
-
-        @media (max-width: 1200px) {
-
-            .filters {
-                flex-wrap: wrap;
-            }
-
-        }
-
-
-        @media (max-width: 1100px) {
-
-            html,
-            body {
-                overflow: auto;
-            }
-
-
-            .page {
-
-                height: auto;
-            }
-
-
-            .layout {
-
-                height: auto;
-
-                grid-template-columns:
-                    1fr;
-            }
-
-
-            .form-card {
-
-                overflow: visible;
-            }
-
-
-            .table-card {
-
-                min-height: 650px;
-            }
-
-
-            .table-scroll {
-
-                height: 600px;
-            }
-
-        }
-
-
-        @media (max-width: 600px) {
-
-            header {
-
-                padding:
-                    0 18px;
-            }
-
-
-            .page {
-
-                padding:
-                    15px 12px;
-            }
-
-
-            .card {
-
-                padding:
-                    18px;
-            }
-
-
-            .form-row {
-
-                grid-template-columns:
-                    1fr;
-            }
-
-
-            .table-header {
-
-                flex-direction:
-                    column;
-
-                align-items:
-                    stretch;
-            }
-
-
-            .table-header-title {
-
-                justify-content:
-                    flex-start;
-            }
-
-
-            .filters {
-
-                display: grid;
-
-                grid-template-columns:
-                    1fr 1fr;
-
-                width: 100%;
-            }
-
-
-            .filter-container select,
-            .search-container {
-
-                width: 100%;
-            }
-
-
-            .search-container {
-
-                grid-column:
-                    1 / -1;
-            }
-
-
-            .course-name,
-            .header-right {
-
-                display: none;
-            }
-
-        }
-
-    </style>
-
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ChronoLive — Inscriptions · {{ course_nom }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/chronolive.css') }}">
 </head>
-
-
 <body data-course-type="{{ course_type }}">
 
+{% if course_type == 'CLM' %}
+    {% set race_badge_class = 'cl-badge--clm' %}
+{% elif course_type == 'Grimpée' %}
+    {% set race_badge_class = 'cl-badge--grimpee' %}
+{% elif course_type == 'Critérium' %}
+    {% set race_badge_class = 'cl-badge--criterium' %}
+{% else %}
+    {% set race_badge_class = 'cl-badge--clm' %}
+{% endif %}
 
-<!-- ======================================================
-     HEADER
-======================================================= -->
+{% set common_start = course_type in ('Grimpée', 'Critérium') %}
 
-<header>
+<div class="cl-app-shell cl-app-shell--wide">
 
-    <div class="header-left">
+    <header class="cl-app-header">
+        <div class="cl-app-header-left">
+            <div class="cl-app-brand">
+                <span class="cl-app-brand-mark" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="14" r="8"></circle>
+                        <path d="M12 10v4l2 2M9 2h6"></path>
+                    </svg>
+                </span>
+                <span>ChronoLive</span>
+            </div>
 
-        <h1>
-            ChronoLive
-        </h1>
+            <span class="cl-app-divider" aria-hidden="true"></span>
 
-
-        <div class="course-name">
-            {{ course_nom }}
+            <div class="cl-race-context">
+                <div class="cl-race-title-row">
+                    <span class="cl-race-name">{{ course_nom }}</span>
+                    <span class="cl-badge {{ race_badge_class }}">{{ course_type }}</span>
+                </div>
+                <div class="cl-race-meta">
+                    {% if course_lieu %}{{ course_lieu }}{% endif %}
+                    {% if course_lieu and course_date %} · {% endif %}
+                    {% if course_date %}{{ course_date.strftime("%d/%m/%Y") }}{% endif %}
+                </div>
+            </div>
         </div>
 
-    </div>
+        <a class="cl-topbar-link" href="{{ url_for('dashboard.dashboard') }}">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M19 12H5M12 19l-7-7 7-7"></path>
+            </svg>
+            <span>Tableau de bord</span>
+        </a>
+    </header>
 
+    <main class="cl-split-layout" id="splitLayout">
 
-    <div class="header-right">
-
-        {% if course_lieu %}
-
-            {{ course_lieu }}
-
-        {% endif %}
-
-
-        {% if course_date %}
-
-            {% if course_lieu %}
-                ·
-            {% endif %}
-
-            {{ course_date.strftime("%d/%m/%Y") }}
-
-        {% endif %}
-
-    </div>
-
-</header>
-
-
-<div class="page">
-
-    <div class="layout">
-
-
-        <!-- ==================================================
-             INSCRIPTION
-        ================================================== -->
-
-        <div class="card form-card">
-
-            <h2>
-                Inscrire un coureur
-            </h2>
-
+        <aside class="cl-panel cl-split-aside" aria-labelledby="addRiderTitle">
+            <div class="cl-panel-head-row">
+                <h2 class="cl-panel-title" id="addRiderTitle">Inscrire un coureur</h2>
+                <button
+                    type="button"
+                    class="cl-icon-btn"
+                    id="btnHideForm"
+                    title="Masquer le formulaire"
+                    aria-label="Masquer le formulaire"
+                >
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                        <line x1="9" y1="3" x2="9" y2="21"></line>
+                        <path d="M15 9l-3 3 3 3"></path>
+                    </svg>
+                </button>
+            </div>
 
             <form
                 method="POST"
                 action="{{ url_for('inscription.ajouter_coureur') }}"
+                class="cl-form-stack"
             >
-
-
-                <div class="form-row">
-
-
-                    <div class="form-group">
-
-                        <label for="prenom">
-                            Prénom
-                        </label>
-
-                        <input
-                            type="text"
-                            id="prenom"
-                            name="prenom"
-                            required
-                        >
-
+                <div class="cl-form-grid">
+                    <div class="cl-field">
+                        <label class="cl-label" for="prenom">Prénom <span class="cl-required">*</span></label>
+                        <input class="cl-input" type="text" id="prenom" name="prenom" required placeholder="Camille">
                     </div>
-
-
-                    <div class="form-group">
-
-                        <label for="nom">
-                            Nom
-                        </label>
-
-                        <input
-                            type="text"
-                            id="nom"
-                            name="nom"
-                            required
-                        >
-
+                    <div class="cl-field">
+                        <label class="cl-label" for="nom">Nom <span class="cl-required">*</span></label>
+                        <input class="cl-input" type="text" id="nom" name="nom" required placeholder="DURAND">
                     </div>
-
                 </div>
 
-
-                <div class="form-group">
-
-                    <label for="licence">
-                        Licence
-                    </label>
-
-                    <input
-                        type="text"
-                        id="licence"
-                        name="licence"
-                    >
-
+                <div class="cl-form-grid">
+                    <div class="cl-field">
+                        <label class="cl-label" for="licence">Licence</label>
+                        <input class="cl-input" type="text" id="licence" name="licence" placeholder="Optionnel">
+                    </div>
+                    <div class="cl-field">
+                        <label class="cl-label" for="club">Club</label>
+                        <input class="cl-input" type="text" id="club" name="club" placeholder="Optionnel">
+                    </div>
                 </div>
 
-
-                <div class="form-group">
-
-                    <label for="club">
-                        Club
-                    </label>
-
-                    <input
-                        type="text"
-                        id="club"
-                        name="club"
-                    >
-
-                </div>
-
-
-                <div class="form-row">
-
-
-                    <div class="form-group">
-
-                        <label for="sexe">
-                            Sexe
-                        </label>
-
-                        <select
-                            id="sexe"
-                            name="sexe"
-                            required
-                        >
-
-                            <option value="">
-                                -- Sélectionner --
-                            </option>
-
-                            <option value="M">
-                                Homme
-                            </option>
-
-                            <option value="F">
-                                Femme
-                            </option>
-
+                <div class="cl-form-grid">
+                    <div class="cl-field">
+                        <label class="cl-label" for="sexe">Sexe <span class="cl-required">*</span></label>
+                        <select class="cl-input" id="sexe" name="sexe" required>
+                            <option value="">-- Sélectionner --</option>
+                            <option value="M">Homme</option>
+                            <option value="F">Femme</option>
                         </select>
-
                     </div>
-
-
-                    <div class="form-group">
-
-                        <label for="date_naissance">
-                            Naissance
-                        </label>
-
-                        <input
-                            type="date"
-                            id="date_naissance"
-                            name="date_naissance"
-                            required
-                        >
-
+                    <div class="cl-field">
+                        <label class="cl-label" for="date_naissance">Naissance <span class="cl-required">*</span></label>
+                        <input class="cl-input" type="date" id="date_naissance" name="date_naissance" required>
                     </div>
-
                 </div>
 
-
-                <div class="form-group">
-
-                    <label for="categorie">
-                        Catégorie
-                    </label>
-
-                    <select
-                        id="categorie"
-                        name="categorie"
-                        required
-                    >
-
-                        <option value="">
-                            -- Sélectionner --
-                        </option>
-
-
+                <div class="cl-field">
+                    <label class="cl-label" for="categorie">Catégorie <span class="cl-required">*</span></label>
+                    <select class="cl-input" id="categorie" name="categorie" required>
+                        <option value="">-- Sélectionner --</option>
                         {% for categorie in categories %}
-
-                        <option value="{{ categorie }}">
-                            {{ categorie }}
-                        </option>
-
+                        <option value="{{ categorie }}">{{ categorie }}</option>
                         {% endfor %}
-
                     </select>
-
                 </div>
 
-
-                <div class="form-group">
-
-                    <label for="categorie_ffc">
-                        Catégorie FFC
-                    </label>
-
-                    <select
-                        id="categorie_ffc"
-                        name="categorie_ffc"
-                    >
-
-                        <option value="">
-                            -- Aucune --
-                        </option>
-
-
+                <div class="cl-field">
+                    <label class="cl-label" for="categorie_ffc">Catégorie FFC</label>
+                    <select class="cl-input" id="categorie_ffc" name="categorie_ffc">
+                        <option value="">-- Aucune --</option>
                         {% for categorie_ffc in categories_ffc %}
-
-                        <option value="{{ categorie_ffc }}">
-                            {{ categorie_ffc }}
-                        </option>
-
+                        <option value="{{ categorie_ffc }}">{{ categorie_ffc }}</option>
                         {% endfor %}
-
                     </select>
-
                 </div>
 
-
-                <button
-                    type="submit"
-                    class="btn-primary"
-                >
-                    + Inscrire le coureur
+                <button type="submit" class="cl-btn cl-btn--primary cl-btn--full">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <line x1="12" y1="5" x2="12" y2="19"></line>
+                        <line x1="5" y1="12" x2="19" y2="12"></line>
+                    </svg>
+                    <span>Inscrire le coureur</span>
                 </button>
-
-
             </form>
+        </aside>
 
-        </div>
-
-
-
-        <!-- ==================================================
-             TABLEAU
-        ================================================== -->
-
-        <div class="card table-card">
-
-
-            <div class="table-header">
-
-
-                <div class="table-header-title">
-
-                    <div class="table-header-title-content">
-
-                        <h2>
-                            Coureurs inscrits
-                        </h2>
-
-
-                        <div class="ready-info">
-
-                            <span>
-                                Prêts au départ
-                            </span>
-
-
-                            <span
-                                id="readyCount"
-                                class="ready-count"
-                                title="Coureurs ayant un dossard et une heure de départ"
-                            >
-                                0
-                            </span>
-
-                        </div>
-
-                    </div>
-
-
-                    <span
-                        id="inscriptionCount"
-                        class="inscription-count"
-                        title="Nombre de coureurs affichés"
-                    >
-                        {{ coureurs|length }}
+        <section class="cl-panel" aria-labelledby="ridersListTitle">
+            <div class="cl-panel-header">
+                <div class="cl-filter-group">
+                    <h2 class="cl-panel-title" id="ridersListTitle">
+                        Coureurs inscrits
+                        <span class="cl-count-pill" id="inscriptionCount" title="Nombre de coureurs affichés">{{ coureurs|length }}</span>
+                    </h2>
+                    <span class="cl-ready-pill" title="Coureurs ayant un dossard et une heure de départ">
+                        <span class="cl-ready-pill-dot" aria-hidden="true"></span>
+                        <span>Prêts au départ : <span id="readyCount">0</span> / {{ coureurs|length }}</span>
                     </span>
-
                 </div>
 
-
-                <div class="filters">
-
-
-                    <div class="filter-container">
-
-                        <label for="categoryFilter">
-                            Catégorie
-                        </label>
-
-
-                        <select
-                            id="categoryFilter"
-                        >
-
-                            <option value="">
-                                Toutes
-                            </option>
-
-
-                            {% for categorie in categories %}
-
-                            <option value="{{ categorie }}">
-                                {{ categorie }}
-                            </option>
-
-                            {% endfor %}
-
-                        </select>
-
-                    </div>
-
-
-                    <div class="filter-container">
-
-                        <label for="sexFilter">
-                            Sexe
-                        </label>
-
-
-                        <select
-                            id="sexFilter"
-                        >
-
-                            <option value="">
-                                Tous
-                            </option>
-
-
-                            <option value="M">
-                                Homme
-                            </option>
-
-
-                            <option value="F">
-                                Femme
-                            </option>
-
-                        </select>
-
-                    </div>
-
-
-                    <div class="search-container">
-
-                        <span class="search-icon">
-                            🔍
-                        </span>
-
-
-                        <input
-                            type="text"
-                            id="searchInput"
-                            placeholder="Rechercher..."
-                            autocomplete="off"
-                        >
-
-                    </div>
-
-
-                </div>
-
+                <button type="button" class="cl-btn-toggle-form" id="btnToggleForm">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                        <line x1="9" y1="3" x2="9" y2="21"></line>
+                    </svg>
+                    <span id="btnToggleLabel">Masquer le formulaire</span>
+                </button>
             </div>
 
+            <div class="cl-table-toolbar">
+                <div class="cl-segmented-tabs" role="tablist" aria-label="Filtrer par complétude">
+                    <button type="button" class="cl-segmented-tab is-active" data-ready-filter="all" role="tab" aria-selected="true">
+                        Tous <span class="cl-tab-badge" id="countAll">{{ coureurs|length }}</span>
+                    </button>
+                    <button type="button" class="cl-segmented-tab" data-ready-filter="ready" role="tab" aria-selected="false">
+                        Prêts <span class="cl-tab-badge" id="countReady">0</span>
+                    </button>
+                    <button type="button" class="cl-segmented-tab" data-ready-filter="incomplete" role="tab" aria-selected="false">
+                        À compléter <span class="cl-tab-badge cl-tab-badge--warn" id="countIncomplete">0</span>
+                    </button>
+                </div>
 
+                <div class="cl-filter-group">
+                    <select class="cl-filter-select" id="categoryFilter" aria-label="Filtrer par catégorie">
+                        <option value="">Toutes catégories</option>
+                        {% for categorie in categories %}
+                        <option value="{{ categorie }}">{{ categorie }}</option>
+                        {% endfor %}
+                    </select>
 
-            <div class="table-container">
+                    <select class="cl-filter-select" id="sexFilter" aria-label="Filtrer par sexe">
+                        <option value="">Tous sexes</option>
+                        <option value="M">Homme</option>
+                        <option value="F">Femme</option>
+                    </select>
 
+                    <div class="cl-search-field">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        </svg>
+                        <input
+                            type="search"
+                            id="searchInput"
+                            class="cl-table-filter"
+                            placeholder="Rechercher dossard, nom, club…"
+                            autocomplete="off"
+                            aria-label="Rechercher un coureur"
+                        >
+                    </div>
+                </div>
+            </div>
 
-                <div class="table-scroll">
-
-
-                    <table id="ridersTable">
-
-
+            <div class="cl-data-table-box">
+                <div class="cl-data-table-scroll">
+                    <table id="ridersTable" class="cl-data-table">
                         <thead>
-
                             <tr>
-
-
-                                <th
-                                    class="sortable"
-                                    data-column="0"
-                                    data-type="number"
-                                >
-
-                                    <span class="th-content">
-
+                                <th class="sortable" data-key="dossard" data-type="number">
+                                    <span class="cl-th-inner">
                                         Dossard
-
-                                        <span class="sort-icon">
-                                            ↕
-                                        </span>
-
+                                        <svg class="cl-sort-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"></path></svg>
                                     </span>
-
                                 </th>
-
-
-                                <th
-                                    class="sortable"
-                                    data-column="1"
-                                    data-type="text"
-                                >
-
-                                    <span class="th-content">
-
+                                <th class="sortable" data-key="nom" data-type="text">
+                                    <span class="cl-th-inner">
                                         Nom
-
-                                        <span class="sort-icon">
-                                            ↕
-                                        </span>
-
+                                        <svg class="cl-sort-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"></path></svg>
                                     </span>
-
                                 </th>
-
-
-                                <th
-                                    class="sortable"
-                                    data-column="2"
-                                    data-type="text"
-                                >
-
-                                    <span class="th-content">
-
+                                <th class="sortable" data-key="prenom" data-type="text">
+                                    <span class="cl-th-inner">
                                         Prénom
-
-                                        <span class="sort-icon">
-                                            ↕
-                                        </span>
-
+                                        <svg class="cl-sort-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"></path></svg>
                                     </span>
-
                                 </th>
-
-
-                                <th
-                                    class="sortable"
-                                    data-column="3"
-                                    data-type="text"
-                                >
-
-                                    <span class="th-content">
-
+                                <th class="sortable" data-key="licence" data-type="text">
+                                    <span class="cl-th-inner">
                                         Licence
-
-                                        <span class="sort-icon">
-                                            ↕
-                                        </span>
-
+                                        <svg class="cl-sort-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"></path></svg>
                                     </span>
-
                                 </th>
-
-
-                                <th
-                                    class="sortable"
-                                    data-column="4"
-                                    data-type="text"
-                                >
-
-                                    <span class="th-content">
-
+                                <th class="sortable" data-key="club" data-type="text">
+                                    <span class="cl-th-inner">
                                         Club
-
-                                        <span class="sort-icon">
-                                            ↕
-                                        </span>
-
+                                        <svg class="cl-sort-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"></path></svg>
                                     </span>
-
                                 </th>
-
-
-                                <th
-                                    class="sortable"
-                                    data-column="5"
-                                    data-type="text"
-                                >
-
-                                    <span class="th-content">
-
+                                <th class="sortable" data-key="sexe" data-type="text">
+                                    <span class="cl-th-inner">
                                         Sexe
-
-                                        <span class="sort-icon">
-                                            ↕
-                                        </span>
-
+                                        <svg class="cl-sort-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"></path></svg>
                                     </span>
-
                                 </th>
-
-
-                                <th
-                                    class="sortable"
-                                    data-column="6"
-                                    data-type="date"
-                                >
-
-                                    <span class="th-content">
-
+                                <th class="sortable" data-key="naissance" data-type="date">
+                                    <span class="cl-th-inner">
                                         Naissance
-
-                                        <span class="sort-icon">
-                                            ↕
-                                        </span>
-
+                                        <svg class="cl-sort-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"></path></svg>
                                     </span>
-
                                 </th>
-
-
-                                <th
-                                    class="sortable"
-                                    data-column="7"
-                                    data-type="text"
-                                >
-
-                                    <span class="th-content">
-
+                                <th class="sortable" data-key="categorie" data-type="text">
+                                    <span class="cl-th-inner">
                                         Catégorie
-
-                                        <span class="sort-icon">
-                                            ↕
-                                        </span>
-
+                                        <svg class="cl-sort-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"></path></svg>
                                     </span>
-
                                 </th>
-
-
-                                <th
-                                    class="sortable"
-                                    data-column="8"
-                                    data-type="text"
-                                >
-
-                                    <span class="th-content">
-
+                                <th class="sortable" data-key="categorieFfc" data-type="text">
+                                    <span class="cl-th-inner">
                                         Catégorie FFC
-
-                                        <span class="sort-icon">
-                                            ↕
-                                        </span>
-
+                                        <svg class="cl-sort-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"></path></svg>
                                     </span>
-
                                 </th>
-
-
-                                <th
-                                    class="sortable"
-                                    data-column="9"
-                                    data-type="time"
-                                >
-
-                                    <span class="th-content">
-
+                                <th class="sortable" data-key="depart" data-type="time">
+                                    <span class="cl-th-inner">
                                         Départ
-
-                                        <span class="sort-icon">
-                                            ↕
-                                        </span>
-
+                                        <svg class="cl-sort-svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M7 15l5 5 5-5M7 9l5-5 5 5"></path></svg>
                                     </span>
-
                                 </th>
-
-
-                                <th>
-                                    Actions
-                                </th>
-
-
+                                <th class="col-actions">Actions</th>
                             </tr>
-
                         </thead>
 
+                        <tbody id="ridersBody">
+                            {% for coureur in coureurs %}
+                            {% set depart_str = coureur.heure_depart.strftime("%H:%M:%S") if coureur.heure_depart else "" %}
+                            {% set is_ready = (coureur.dossard is not none and coureur.heure_depart is not none) %}
+                            <tr
+                                data-id="{{ coureur.id }}"
+                                data-dossard="{{ coureur.dossard if coureur.dossard is not none else '' }}"
+                                data-nom="{{ coureur.nom }}"
+                                data-prenom="{{ coureur.prenom }}"
+                                data-licence="{{ coureur.licence or '' }}"
+                                data-club="{{ coureur.club or '' }}"
+                                data-sexe="{{ coureur.sexe }}"
+                                data-naissance="{{ coureur.date_naissance }}"
+                                data-categorie="{{ coureur.categorie }}"
+                                data-categorie-ffc="{{ coureur.categorie_ffc or '' }}"
+                                data-depart="{{ depart_str }}"
+                                data-ready="{{ 'true' if is_ready else 'false' }}"
+                                data-search="{{ coureur.dossard if coureur.dossard is not none else '' }} #{{ coureur.dossard if coureur.dossard is not none else '' }} {{ coureur.nom }} {{ coureur.prenom }} {{ coureur.licence or '' }} {{ coureur.club or '' }} {{ coureur.sexe }} {{ coureur.date_naissance }} {{ coureur.categorie }} {{ coureur.categorie_ffc or '' }} {{ depart_str }}"
+                            >
+                                <td class="cell-dossard">
+                                    {% if coureur.dossard is not none %}
+                                        <span class="cl-bib-badge">#{{ coureur.dossard }}</span>
+                                    {% else %}
+                                        <span class="cl-muted-dash">—</span>
+                                    {% endif %}
+                                </td>
 
-                        <tbody>
+                                <td class="cell-nom">
+                                    <strong>{{ coureur.nom }}</strong>{% if not is_ready %}<span class="cl-incomplete-dot" title="Dossard ou heure de départ manquant"></span>{% endif %}
+                                </td>
 
+                                <td class="cell-prenom">{{ coureur.prenom }}</td>
 
-                        {% for coureur in coureurs %}
+                                <td class="cell-licence cl-mono">
+                                    {% if coureur.licence %}{{ coureur.licence }}{% else %}<span class="cl-muted-dash">—</span>{% endif %}
+                                </td>
 
+                                <td class="cell-club">
+                                    {% if coureur.club %}{{ coureur.club }}{% else %}<span class="cl-muted-dash">—</span>{% endif %}
+                                </td>
 
-                        <tr
-                            data-id="{{ coureur.id }}"
-                            data-categorie="{{ coureur.categorie }}"
-                            data-search="
-                                {{ coureur.dossard or '' }}
-                                {{ coureur.nom }}
-                                {{ coureur.prenom }}
-                                {{ coureur.licence or '' }}
-                                {{ coureur.club or '' }}
-                                {{ coureur.sexe }}
-                                {{ coureur.date_naissance }}
-                                {{ coureur.categorie }}
-                                {{ coureur.categorie_ffc or '' }}
-                                {{ coureur.heure_depart or '' }}
-                            "
-                        >
+                                <td class="cell-sexe">{{ coureur.sexe }}</td>
 
+                                <td class="cell-naissance cl-mono">{{ coureur.date_naissance }}</td>
 
-                            <td class="cell-dossard">
+                                <td class="cell-categorie">
+                                    <span class="cl-cat-pill">{{ coureur.categorie }}</span>
+                                </td>
 
-                                {% if coureur.dossard %}
+                                <td class="cell-categorie-ffc">
+                                    {% if coureur.categorie_ffc %}
+                                        <span class="cl-ffc-pill">{{ coureur.categorie_ffc }}</span>
+                                    {% else %}
+                                        <span class="cl-muted-dash">—</span>
+                                    {% endif %}
+                                </td>
 
-                                    <span class="bib">
-                                        {{ coureur.dossard }}
-                                    </span>
+                                <td class="cell-depart cl-mono">
+                                    {% if depart_str %}
+                                        {% if common_start %}
+                                            <span class="cl-depart-fixed">{{ depart_str }}</span>
+                                        {% else %}
+                                            {{ depart_str }}
+                                        {% endif %}
+                                    {% else %}
+                                        <span class="cl-muted-dash">—</span>
+                                    {% endif %}
+                                </td>
 
-                                {% else %}
-
-                                    -
-
-                                {% endif %}
-
-                            </td>
-
-
-                            <td class="cell-nom">
-                                {{ coureur.nom }}
-                            </td>
-
-
-                            <td class="cell-prenom">
-                                {{ coureur.prenom }}
-                            </td>
-
-
-                            <td class="cell-licence">
-                                {{ coureur.licence or "-" }}
-                            </td>
-
-
-                            <td class="cell-club">
-                                {{ coureur.club or "-" }}
-                            </td>
-
-
-                            <td class="cell-sexe">
-                                {{ coureur.sexe }}
-                            </td>
-
-
-                            <td class="cell-naissance">
-                                {{ coureur.date_naissance }}
-                            </td>
-
-
-                            <td class="cell-categorie">
-
-                                <span class="badge">
-                                    {{ coureur.categorie }}
-                                </span>
-
-                            </td>
-
-
-                            <td class="cell-categorie-ffc">
-
-                                {% if coureur.categorie_ffc %}
-
-                                    <span class="badge-ffc">
-                                        {{ coureur.categorie_ffc }}
-                                    </span>
-
-                                {% else %}
-
-                                    -
-
-                                {% endif %}
-
-                            </td>
-
-
-                            <td class="cell-depart">
-
-                                {% if coureur.heure_depart %}
-
-                                    {{ coureur.heure_depart.strftime("%H:%M:%S") }}
-
-                                {% else %}
-
-                                    -
-
-                                {% endif %}
-
-                            </td>
-
-
-                            <td>
-
-                                <div class="actions">
-
-
-                                    <button
-                                        type="button"
-                                        class="btn-edit"
-                                        onclick="editRow(this)"
-                                        title="Modifier"
-                                    >
-                                        ✏️
-                                    </button>
-
-
-                                    <form
-                                        method="POST"
-                                        action="{{ url_for(
-                                            'inscription.supprimer_coureur',
-                                            coureur_id=coureur.id
-                                        ) }}"
-                                        class="delete-form"
-                                        data-nom="{{ coureur.prenom }} {{ coureur.nom }}"
-                                        onsubmit="return confirmDelete(this)"
-                                    >
-
+                                <td class="col-actions">
+                                    <div class="cl-row-actions">
                                         <button
-                                            type="submit"
-                                            class="btn-delete"
-                                            title="Supprimer"
+                                            type="button"
+                                            class="cl-act-btn"
+                                            data-action="edit"
+                                            title="Modifier"
+                                            aria-label="Modifier {{ coureur.prenom }} {{ coureur.nom }}"
                                         >
-                                            🗑️
+                                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                <path d="M12 20h9"></path>
+                                                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+                                            </svg>
                                         </button>
 
-                                    </form>
-
-
-                                </div>
-
-                            </td>
-
-
-                        </tr>
-
-
-                        {% endfor %}
-
-
+                                        <form
+                                            method="POST"
+                                            action="{{ url_for('inscription.supprimer_coureur', coureur_id=coureur.id) }}"
+                                            class="cl-delete-form"
+                                            data-nom="{{ coureur.prenom }} {{ coureur.nom }}"
+                                        >
+                                            <button
+                                                type="submit"
+                                                class="cl-act-btn cl-act-btn--del"
+                                                title="Supprimer"
+                                                aria-label="Supprimer {{ coureur.prenom }} {{ coureur.nom }}"
+                                            >
+                                                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                                    <polyline points="3 6 5 6 21 6"></polyline>
+                                                    <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2"></path>
+                                                </svg>
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            </tr>
+                            {% endfor %}
                         </tbody>
-
                     </table>
 
-
-                    <div
-                        id="noResults"
-                        class="no-results"
-                    >
-
+                    <div id="noResults" class="cl-no-results">
                         Aucun coureur trouvé.
-
                     </div>
-
-
                 </div>
-
             </div>
 
-        </div>
+            <div class="cl-table-hint">
+                <span>
+                    Édition inline : <span class="cl-kbd">Entrée</span> pour enregistrer · <span class="cl-kbd">Échap</span> pour annuler sans recharger la page.
+                </span>
+                <span>
+                    {% if common_start %}
+                        Départ commun imposé par la course
+                    {% else %}
+                        Départs individuels (secondes actives)
+                    {% endif %}
+                </span>
+            </div>
+        </section>
 
-    </div>
+    </main>
 
 </div>
-
-
-
-<!-- ======================================================
-     MODELE DES CATEGORIES
-======================================================= -->
-
-<select
-    id="categoryOptionsTemplate"
-    style="display: none;"
->
-
-    {% for categorie in categories %}
-
-    <option value="{{ categorie }}">
-        {{ categorie }}
-    </option>
-
-    {% endfor %}
-
-</select>
-
-
-<!-- ======================================================
-     MODELE DES CATEGORIES FFC
-======================================================= -->
-
-<select
-    id="categoryFfcOptionsTemplate"
-    style="display: none;"
->
-
-    <option value="">
-        -- Aucune --
-    </option>
-
-
-    {% for categorie_ffc in categories_ffc %}
-
-    <option value="{{ categorie_ffc }}">
-        {{ categorie_ffc }}
-    </option>
-
-    {% endfor %}
-
-</select>
-
-
-
-<!-- ======================================================
-     POPUP ERREUR
-======================================================= -->
 
 {% if request.args.get("erreur") %}
-
-<div
-    class="error-overlay"
-    onclick="fermerErreur()"
-></div>
-
-
-<div
-    class="error-popup"
-    role="alertdialog"
-    aria-modal="true"
->
-
-    <div class="error-popup-title">
-
-        ⚠️ Erreur
-
+<div class="cl-modal-overlay" id="errorModal" role="alertdialog" aria-modal="true" aria-labelledby="errorModalTitle">
+    <div class="cl-modal">
+        <span class="cl-modal-icon cl-modal-icon--danger" aria-hidden="true">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                <line x1="12" y1="9" x2="12" y2="13"></line>
+                <line x1="12" y1="17" x2="12.01" y2="17"></line>
+            </svg>
+        </span>
+        <h3 class="cl-modal-title" id="errorModalTitle">Erreur</h3>
+        <p class="cl-modal-message">{{ request.args.get("erreur") }}</p>
+        <button type="button" class="cl-btn cl-btn--primary" id="btnCloseError">OK</button>
     </div>
-
-
-    <div class="error-popup-message">
-
-        {{ request.args.get("erreur") }}
-
-    </div>
-
-
-    <button
-        type="button"
-        class="error-popup-button"
-        onclick="fermerErreur()"
-    >
-
-        OK
-
-    </button>
-
 </div>
-
 {% endif %}
 
-
 <script>
-
-/* ==========================================================
-   POPUP ERREUR
-========================================================== */
-
-function fermerErreur() {
-
-    const popup =
-        document.querySelector(
-            ".error-popup"
-        );
-
-
-    const overlay =
-        document.querySelector(
-            ".error-overlay"
-        );
-
-
-    if (popup) {
-
-        popup.remove();
-
-    }
-
-
-    if (overlay) {
-
-        overlay.remove();
-
-    }
-
-}
-
-
-document.addEventListener(
-    "keydown",
-    function(event) {
-
-        if (event.key === "Escape") {
-
-            fermerErreur();
-
-        }
-
-    }
-);
-
-/* ==========================================================
-   ELEMENTS
-========================================================== */
-
-const searchInput =
-    document.getElementById(
-        "searchInput"
-    );
-
-
-const categoryFilter =
-    document.getElementById(
-        "categoryFilter"
-    );
-
-
-const sexFilter =
-    document.getElementById(
-        "sexFilter"
-    );
-
-
-const table =
-    document.getElementById(
-        "ridersTable"
-    );
-
-
-const tbody =
-    table.querySelector(
-        "tbody"
-    );
-
-
-const noResults =
-    document.getElementById(
-        "noResults"
-    );
-
-
-const inscriptionCount =
-    document.getElementById(
-        "inscriptionCount"
-    );
-
-
-const readyCount =
-    document.getElementById(
-        "readyCount"
-    );
-
-
-
-/* ==========================================================
-   FILTRES
-========================================================== */
-
-function applyFilters() {
-
-    const search =
-        searchInput.value
-            .toLowerCase()
-            .trim();
-
-
-    const selectedCategory =
-        categoryFilter.value;
-
-
-    const selectedSex =
-        sexFilter.value;
-
-
-    const rows =
-        tbody.querySelectorAll(
-            "tr"
-        );
-
-
-    let visibleRows = 0;
-
-
-    rows.forEach(
-        function(row) {
-
-            const text =
-                row.dataset.search
-                    .toLowerCase();
-
-
-            const category =
-                row.dataset.categorie;
-
-
-            const sex =
-                row.querySelector(
-                    ".cell-sexe"
-                ).textContent.trim();
-
-
-            const matchesSearch =
-                text.includes(
-                    search
-                );
-
-
-            const matchesCategory =
-                selectedCategory === "" ||
-                category === selectedCategory;
-
-
-            const matchesSex =
-                selectedSex === "" ||
-                sex === selectedSex;
-
-
-            const visible =
-                matchesSearch &&
-                matchesCategory &&
-                matchesSex;
-
-
-            if (visible) {
-
-                row.style.display = "";
-
-                visibleRows++;
-
-            } else {
-
-                row.style.display = "none";
-
-            }
-
-        }
-    );
-
-
-    noResults.style.display =
-        visibleRows === 0
-            ? "block"
-            : "none";
-
-
-    /*
-     * Le compteur correspond au nombre
-     * de coureurs actuellement visibles.
-     */
-
-    inscriptionCount.textContent =
-        visibleRows;
-
-}
-
-
-
-/* ==========================================================
-   COMPTEUR DES COUREURS PRETS
-========================================================== */
-
-function updateReadyCount() {
-
-    const rows =
-        tbody.querySelectorAll(
-            "tr"
-        );
-
-
-    let readyRows = 0;
-
-
-    rows.forEach(
-        function(row) {
-
-            const dossard =
-                row.querySelector(
-                    ".cell-dossard"
-                ).textContent.trim();
-
-
-            const depart =
-                row.querySelector(
-                    ".cell-depart"
-                ).textContent.trim();
-
-
-            const hasDossard =
-                dossard !== "" &&
-                dossard !== "-";
-
-
-            const hasDepart =
-                depart !== "" &&
-                depart !== "-";
-
-
-            if (
-                hasDossard &&
-                hasDepart
-            ) {
-
-                readyRows++;
-
-            }
-
-        }
-    );
-
-
-    readyCount.textContent =
-        readyRows;
-
-}
-
-
-searchInput.addEventListener(
-    "input",
-    applyFilters
-);
-
-
-categoryFilter.addEventListener(
-    "change",
-    applyFilters
-);
-
-
-sexFilter.addEventListener(
-    "change",
-    applyFilters
-);
-
-
-
-/* ==========================================================
-   TRI
-========================================================== */
-
-const sortableHeaders =
-    table.querySelectorAll(
-        "th.sortable"
-    );
-
-
-let currentSortColumn = null;
-
+const CATEGORIES = {{ categories | tojson }};
+const CATEGORIES_FFC = {{ categories_ffc | tojson }};
+const EDIT_ACTION_TEMPLATE = "{{ url_for('inscription.modifier_coureur', coureur_id=0) }}";
+const COURSE_TYPE = document.body.dataset.courseType || "";
+const COMMON_START = COURSE_TYPE === "Grimpée" || COURSE_TYPE === "Critérium";
+const COLLAPSE_STORAGE_KEY = "chronolive_inscription_form_collapsed";
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+const splitLayout = document.getElementById("splitLayout");
+const btnHideForm = document.getElementById("btnHideForm");
+const btnToggleForm = document.getElementById("btnToggleForm");
+const btnToggleLabel = document.getElementById("btnToggleLabel");
+
+const searchInput = document.getElementById("searchInput");
+const categoryFilter = document.getElementById("categoryFilter");
+const sexFilter = document.getElementById("sexFilter");
+const readyTabs = document.querySelectorAll("[data-ready-filter]");
+
+const table = document.getElementById("ridersTable");
+const tbody = document.getElementById("ridersBody");
+const sortableHeaders = table.querySelectorAll("th.sortable");
+const noResults = document.getElementById("noResults");
+
+const inscriptionCount = document.getElementById("inscriptionCount");
+const readyCountEl = document.getElementById("readyCount");
+const countAllEl = document.getElementById("countAll");
+const countReadyEl = document.getElementById("countReady");
+const countIncompleteEl = document.getElementById("countIncomplete");
+
+let activeReadyFilter = "all";
+let currentSortKey = null;
 let currentSortDirection = "asc";
-
-
-sortableHeaders.forEach(
-    function(header) {
-
-        header.addEventListener(
-            "click",
-            function() {
-
-                const column =
-                    Number(
-                        this.dataset.column
-                    );
-
-
-                const type =
-                    this.dataset.type;
-
-
-                if (
-                    currentSortColumn === column
-                ) {
-
-                    currentSortDirection =
-                        currentSortDirection === "asc"
-                            ? "desc"
-                            : "asc";
-
-                } else {
-
-                    currentSortColumn =
-                        column;
-
-                    currentSortDirection =
-                        "asc";
-                }
-
-
-                sortTable(
-                    column,
-                    type,
-                    currentSortDirection
-                );
-
-
-                updateSortIcons(
-                    this
-                );
-
-            }
-        );
-
-    }
-);
-
-
-
-function sortTable(
-    column,
-    type,
-    direction
-) {
-
-    const rows =
-        Array.from(
-            tbody.querySelectorAll("tr")
-        );
-
-
-    rows.sort(
-        function(rowA, rowB) {
-
-            const cellA =
-                rowA.children[column];
-
-
-            const cellB =
-                rowB.children[column];
-
-
-            const valueA =
-                cellA.textContent.trim();
-
-
-            const valueB =
-                cellB.textContent.trim();
-
-
-            const emptyA =
-                valueA === "" ||
-                valueA === "-";
-
-
-            const emptyB =
-                valueB === "" ||
-                valueB === "-";
-
-
-            if (
-                emptyA &&
-                emptyB
-            ) {
-
-                return 0;
-            }
-
-
-            if (emptyA) {
-
-                return 1;
-            }
-
-
-            if (emptyB) {
-
-                return -1;
-            }
-
-
-            if (type === "number") {
-
-                const numberA =
-                    Number(valueA);
-
-
-                const numberB =
-                    Number(valueB);
-
-
-                return direction === "asc"
-                    ? numberA - numberB
-                    : numberB - numberA;
-            }
-
-
-            if (type === "date") {
-
-                const dateA =
-                    new Date(valueA);
-
-
-                const dateB =
-                    new Date(valueB);
-
-
-                return direction === "asc"
-                    ? dateA - dateB
-                    : dateB - dateA;
-            }
-
-
-            if (type === "time") {
-
-                const timeA =
-                    timeToSeconds(
-                        valueA
-                    );
-
-
-                const timeB =
-                    timeToSeconds(
-                        valueB
-                    );
-
-
-                return direction === "asc"
-                    ? timeA - timeB
-                    : timeB - timeA;
-            }
-
-
-            const textA =
-                valueA.toLocaleLowerCase();
-
-
-            const textB =
-                valueB.toLocaleLowerCase();
-
-
-            return direction === "asc"
-
-                ? textA.localeCompare(
-                    textB,
-                    "fr"
-                )
-
-                : textB.localeCompare(
-                    textA,
-                    "fr"
-                );
-
-        }
-    );
-
-
-    rows.forEach(
-        function(row) {
-
-            tbody.appendChild(
-                row
-            );
-
-        }
-    );
-
-
-    applyFilters();
-
+let editingRow = null;
+
+/**
+ * Create a clean inline SVG icon element without innerHTML.
+ */
+function createSvgIcon(paths, strokeWidth = 2.2) {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("width", "14");
+    svg.setAttribute("height", "14");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor");
+    svg.setAttribute("stroke-width", String(strokeWidth));
+    svg.setAttribute("stroke-linecap", "round");
+    svg.setAttribute("stroke-linejoin", "round");
+    svg.setAttribute("aria-hidden", "true");
+
+    paths.forEach(([tag, attrs]) => {
+        const el = document.createElementNS(SVG_NS, tag);
+        Object.entries(attrs).forEach(([key, value]) => {
+            el.setAttribute(key, value);
+        });
+        svg.appendChild(el);
+    });
+    return svg;
 }
 
-
-
-/* ==========================================================
-   ICONES DE TRI
-========================================================== */
-
-function updateSortIcons(
-    activeHeader
-) {
-
-    sortableHeaders.forEach(
-        function(header) {
-
-            header.classList.remove(
-                "sort-asc",
-                "sort-desc"
-            );
-
-
-            const icon =
-                header.querySelector(
-                    ".sort-icon"
-                );
-
-
-            icon.textContent =
-                "↕";
-
+/**
+ * Dismiss the error modal and strip the erreur query parameter from the URL.
+ */
+function closeErrorModal() {
+    const modal = document.getElementById("errorModal");
+    if (modal) {
+        modal.remove();
+        const url = new URL(window.location.href);
+        if (url.searchParams.has("erreur")) {
+            url.searchParams.delete("erreur");
+            window.history.replaceState({}, "", url.pathname + url.search + url.hash);
         }
-    );
-
-
-    const activeIcon =
-        activeHeader.querySelector(
-            ".sort-icon"
-        );
-
-
-    if (
-        currentSortDirection === "asc"
-    ) {
-
-        activeHeader.classList.add(
-            "sort-asc"
-        );
-
-
-        activeIcon.textContent =
-            "↑";
-
-    } else {
-
-        activeHeader.classList.add(
-            "sort-desc"
-        );
-
-
-        activeIcon.textContent =
-            "↓";
-
     }
-
 }
 
+/**
+ * Persist and apply the collapsible state of the registration form panel.
+ */
+function setFormCollapsed(collapsed) {
+    splitLayout.classList.toggle("is-collapsed", collapsed);
+    btnToggleLabel.textContent = collapsed ? "+ Inscrire un coureur" : "Masquer le formulaire";
+    btnToggleForm.classList.toggle("is-cta", collapsed);
+    try {
+        sessionStorage.setItem(COLLAPSE_STORAGE_KEY, collapsed ? "1" : "0");
+    } catch (_error) {
+        // Ignore storage restrictions in private browsing modes.
+    }
+}
 
+/**
+ * Update total, ready, and incomplete rider counters.
+ */
+function updateCounters() {
+    const rows = Array.from(tbody.querySelectorAll("tr"));
+    const readyCount = rows.filter((row) => row.dataset.ready === "true").length;
+    const totalCount = rows.length;
+    const incompleteCount = totalCount - readyCount;
 
-/* ==========================================================
-   HEURE -> SECONDES
-========================================================== */
+    readyCountEl.textContent = readyCount;
+    countAllEl.textContent = totalCount;
+    countReadyEl.textContent = readyCount;
+    countIncompleteEl.textContent = incompleteCount;
+}
 
-function timeToSeconds(
-    value
-) {
+/**
+ * Apply readiness, category, sex, and search filters to rider rows.
+ */
+function applyFilters() {
+    const query = searchInput.value.trim().toLowerCase();
+    const selectedCategory = categoryFilter.value;
+    const selectedSex = sexFilter.value;
 
-    const parts =
-        value.split(":");
+    const rows = Array.from(tbody.querySelectorAll("tr"));
+    let visibleCount = 0;
 
+    rows.forEach((row) => {
+        const isReady = row.dataset.ready === "true";
+        const matchesReady =
+            activeReadyFilter === "all"
+            || (activeReadyFilter === "ready" && isReady)
+            || (activeReadyFilter === "incomplete" && !isReady);
 
-    if (
-        parts.length !== 3
-    ) {
+        const matchesCategory = !selectedCategory || row.dataset.categorie === selectedCategory;
+        const matchesSex = !selectedSex || row.dataset.sexe === selectedSex;
+        const matchesSearch = !query || (row.dataset.search || "").toLowerCase().includes(query);
 
+        const visible = matchesReady && matchesCategory && matchesSex && matchesSearch;
+        row.style.display = visible ? "" : "none";
+        if (visible) {
+            visibleCount += 1;
+        }
+    });
+
+    noResults.style.display = visibleCount === 0 ? "block" : "none";
+    inscriptionCount.textContent = visibleCount;
+}
+
+/**
+ * Convert HH:MM[:SS] string to seconds since midnight for sorting.
+ */
+function timeToSeconds(value) {
+    const parts = String(value || "").split(":");
+    if (parts.length < 2) {
         return 0;
     }
-
-
-    const hours =
-        Number(parts[0]);
-
-
-    const minutes =
-        Number(parts[1]);
-
-
-    const seconds =
-        Number(parts[2]);
-
-
-    return (
-        hours * 3600 +
-        minutes * 60 +
-        seconds
-    );
-
+    const hours = Number(parts[0] || 0);
+    const minutes = Number(parts[1] || 0);
+    const seconds = Number(parts[2] || 0);
+    return hours * 3600 + minutes * 60 + seconds;
 }
 
+/**
+ * Sort table rows using raw dataset attributes and push empty values last.
+ */
+function sortTable(sortKey, sortType, direction) {
+    const rows = Array.from(tbody.querySelectorAll("tr"));
+    rows.sort((rowA, rowB) => {
+        const valA = rowA.dataset[sortKey] || "";
+        const valB = rowB.dataset[sortKey] || "";
 
+        const emptyA = valA === "";
+        const emptyB = valB === "";
+        if (emptyA && emptyB) {
+            return 0;
+        }
+        if (emptyA) {
+            return 1;
+        }
+        if (emptyB) {
+            return -1;
+        }
 
-/* ==========================================================
-   MODIFICATION D'UNE LIGNE
-========================================================== */
+        if (sortType === "number") {
+            return direction === "asc"
+                ? Number(valA) - Number(valB)
+                : Number(valB) - Number(valA);
+        }
+        if (sortType === "date") {
+            return direction === "asc"
+                ? valA.localeCompare(valB)
+                : valB.localeCompare(valA);
+        }
+        if (sortType === "time") {
+            return direction === "asc"
+                ? timeToSeconds(valA) - timeToSeconds(valB)
+                : timeToSeconds(valB) - timeToSeconds(valA);
+        }
+        return direction === "asc"
+            ? valA.localeCompare(valB, "fr", { sensitivity: "base" })
+            : valB.localeCompare(valA, "fr", { sensitivity: "base" });
+    });
 
-const TYPE_COURSE =
-    document.body.dataset.courseType;
+    rows.forEach((row) => tbody.appendChild(row));
+    applyFilters();
+}
 
+/**
+ * Restore the currently edited row from its DOM snapshot without reloading.
+ */
+function cancelEdit(row = editingRow) {
+    if (!row || !row._savedRowHtml) {
+        return;
+    }
+    row.classList.remove("is-editing");
+    row.innerHTML = row._savedRowHtml;
+    row._savedRowHtml = null;
+    bindRowActions(row);
+    if (editingRow === row) {
+        editingRow = null;
+    }
+}
 
-const DEPART_COMMUN =
-    TYPE_COURSE === "Grimpée"
-    ||
-    TYPE_COURSE === "Critérium";
+/**
+ * Submit modified field values for a rider row via hidden POST form.
+ */
+function saveRow(row) {
+    const riderId = row.dataset.id;
+    const form = document.createElement("form");
+    form.method = "POST";
+    form.action = EDIT_ACTION_TEMPLATE.replace(/0$/, encodeURIComponent(riderId));
 
+    row.querySelectorAll("input[name], select[name]").forEach((field) => {
+        const hidden = document.createElement("input");
+        hidden.type = "hidden";
+        hidden.name = field.name;
+        hidden.value = field.value;
+        form.appendChild(hidden);
+    });
 
-function editRow(
-    button
-) {
+    document.body.appendChild(form);
+    form.submit();
+}
 
-    const row =
-        button.closest("tr");
+/**
+ * Create an inline text/number/date/time input element wired for Enter/Escape.
+ */
+function createInlineInput(row, name, type, value, extraClass = "") {
+    const input = document.createElement("input");
+    input.type = type;
+    input.name = name;
+    input.value = value;
+    input.className = `cl-edit-input${extraClass ? " " + extraClass : ""}`;
+    if (type === "time") {
+        input.step = "1";
+    }
+    input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            saveRow(row);
+        } else if (event.key === "Escape") {
+            event.preventDefault();
+            cancelEdit(row);
+        }
+    });
+    return input;
+}
 
+/**
+ * Create an inline select element wired for Enter/Escape.
+ */
+function createInlineSelect(row, name, options, selectedValue) {
+    const select = document.createElement("select");
+    select.name = name;
+    select.className = "cl-edit-select";
+    options.forEach(([optValue, optLabel]) => {
+        const option = document.createElement("option");
+        option.value = optValue;
+        option.textContent = optLabel;
+        if (optValue === selectedValue) {
+            option.selected = true;
+        }
+        select.appendChild(option);
+    });
+    select.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+            event.preventDefault();
+            saveRow(row);
+        } else if (event.key === "Escape") {
+            event.preventDefault();
+            cancelEdit(row);
+        }
+    });
+    return select;
+}
 
-    if (
-        row.classList.contains("editing")
-    ) {
+/**
+ * Replace a table cell's content with a single DOM element.
+ */
+function replaceCell(row, selector, node) {
+    const cell = row.querySelector(selector);
+    cell.textContent = "";
+    cell.appendChild(node);
+}
 
+/**
+ * Switch a rider row into inline edit mode safely.
+ */
+function startEdit(row) {
+    if (editingRow && editingRow !== row) {
+        cancelEdit(editingRow);
+    }
+    if (row.classList.contains("is-editing")) {
         return;
     }
 
+    row._savedRowHtml = row.innerHTML;
+    row.classList.add("is-editing");
+    editingRow = row;
 
-    row.classList.add(
-        "editing"
+    const bibInput = createInlineInput(row, "dossard", "number", row.dataset.dossard || "", "cl-edit-input--bib");
+    bibInput.placeholder = "—";
+    replaceCell(row, ".cell-dossard", bibInput);
+    replaceCell(row, ".cell-nom", createInlineInput(row, "nom", "text", row.dataset.nom || ""));
+    replaceCell(row, ".cell-prenom", createInlineInput(row, "prenom", "text", row.dataset.prenom || ""));
+    replaceCell(row, ".cell-licence", createInlineInput(row, "licence", "text", row.dataset.licence || ""));
+    replaceCell(row, ".cell-club", createInlineInput(row, "club", "text", row.dataset.club || ""));
+    replaceCell(row, ".cell-sexe", createInlineSelect(row, "sexe", [["M", "Homme"], ["F", "Femme"]], row.dataset.sexe || ""));
+    replaceCell(row, ".cell-naissance", createInlineInput(row, "date_naissance", "date", row.dataset.naissance || ""));
+    replaceCell(
+        row,
+        ".cell-categorie",
+        createInlineSelect(
+            row,
+            "categorie",
+            CATEGORIES.map((cat) => [cat, cat]),
+            row.dataset.categorie || ""
+        )
+    );
+    replaceCell(
+        row,
+        ".cell-categorie-ffc",
+        createInlineSelect(
+            row,
+            "categorie_ffc",
+            [["", "-- Aucune --"]].concat(CATEGORIES_FFC.map((cat) => [cat, cat])),
+            row.dataset.categorieFfc || ""
+        )
     );
 
-
-    const nom =
-        cleanValue(
-            row.querySelector(
-                ".cell-nom"
-            ).textContent
+    if (COMMON_START) {
+        const fixedSpan = document.createElement("span");
+        fixedSpan.className = "cl-depart-fixed";
+        fixedSpan.title = "Départ commun imposé par la course";
+        fixedSpan.appendChild(
+            createSvgIcon(
+                [
+                    ["rect", { x: "3", y: "11", width: "18", height: "11", rx: "2" }],
+                    ["path", { d: "M7 11V7a5 5 0 0 1 10 0v4" }]
+                ],
+                2
+            )
         );
-
-
-    const prenom =
-        cleanValue(
-            row.querySelector(
-                ".cell-prenom"
-            ).textContent
-        );
-
-
-    const licence =
-        cleanValue(
-            row.querySelector(
-                ".cell-licence"
-            ).textContent
-        );
-
-
-    const club =
-        cleanValue(
-            row.querySelector(
-                ".cell-club"
-            ).textContent
-        );
-
-
-    const sexe =
-        cleanValue(
-            row.querySelector(
-                ".cell-sexe"
-            ).textContent
-        );
-
-
-    const naissance =
-        cleanValue(
-            row.querySelector(
-                ".cell-naissance"
-            ).textContent
-        );
-
-
-    const dossard =
-        cleanValue(
-            row.querySelector(
-                ".cell-dossard"
-            ).textContent
-        );
-
-
-    const depart =
-        cleanValue(
-            row.querySelector(
-                ".cell-depart"
-            ).textContent
-        );
-
-
-    const categorieFfc =
-        cleanValue(
-            row.querySelector(
-                ".cell-categorie-ffc"
-            ).textContent
-        );
-
-
-    const categorie =
-        row.dataset.categorie;
-
-
-    row.querySelector(
-        ".cell-nom"
-    ).innerHTML = `
-
-        <input
-            type="text"
-            class="edit-input"
-            name="nom"
-            value="${escapeHtml(nom)}"
-        >
-
-    `;
-
-
-    row.querySelector(
-        ".cell-prenom"
-    ).innerHTML = `
-
-        <input
-            type="text"
-            class="edit-input"
-            name="prenom"
-            value="${escapeHtml(prenom)}"
-        >
-
-    `;
-
-
-    row.querySelector(
-        ".cell-licence"
-    ).innerHTML = `
-
-        <input
-            type="text"
-            class="edit-input"
-            name="licence"
-            value="${escapeHtml(licence)}"
-        >
-
-    `;
-
-
-    row.querySelector(
-        ".cell-club"
-    ).innerHTML = `
-
-        <input
-            type="text"
-            class="edit-input"
-            name="club"
-            value="${escapeHtml(club)}"
-        >
-
-    `;
-
-
-    row.querySelector(
-        ".cell-sexe"
-    ).innerHTML = `
-
-        <select
-            class="edit-select"
-            name="sexe"
-        >
-
-            <option
-                value="M"
-                ${sexe === "M" ? "selected" : ""}
-            >
-                Homme
-            </option>
-
-
-            <option
-                value="F"
-                ${sexe === "F" ? "selected" : ""}
-            >
-                Femme
-            </option>
-
-        </select>
-
-    `;
-
-
-    row.querySelector(
-        ".cell-naissance"
-    ).innerHTML = `
-
-        <input
-            type="date"
-            class="edit-input"
-            name="date_naissance"
-            value="${escapeHtml(naissance)}"
-        >
-
-    `;
-
-
-    row.querySelector(
-        ".cell-dossard"
-    ).innerHTML = `
-
-        <input
-            type="number"
-            class="edit-input"
-            name="dossard"
-            value="${escapeHtml(dossard)}"
-        >
-
-    `;
-
-
-    /* --------------------------------------------------------
-       DEPART
-
-       CLM :
-           départ individuel modifiable.
-
-       Grimpée / Critérium :
-           départ commun imposé par la course.
-           Aucun champ de modification n'est affiché.
-    -------------------------------------------------------- */
-
-    if (DEPART_COMMUN) {
-
-        row.querySelector(
-            ".cell-depart"
-        ).innerHTML = `
-
-            <span class="depart-fixe">
-                ${escapeHtml(depart || "-")}
-            </span>
-
-        `;
-
+        fixedSpan.appendChild(document.createTextNode(row.dataset.depart || "—"));
+        replaceCell(row, ".cell-depart", fixedSpan);
     } else {
-
-        row.querySelector(
-            ".cell-depart"
-        ).innerHTML = `
-
-            <input
-                type="time"
-                class="edit-input"
-                name="heure_depart"
-                value="${escapeHtml(depart)}"
-                lang="fr-FR"
-            >
-
-        `;
-
+        replaceCell(row, ".cell-depart", createInlineInput(row, "heure_depart", "time", row.dataset.depart || "", "cl-edit-input--time"));
     }
 
+    const actionsWrap = document.createElement("div");
+    actionsWrap.className = "cl-row-actions";
 
-    const template =
-        document.getElementById(
-            "categoryOptionsTemplate"
-        );
+    const saveBtn = document.createElement("button");
+    saveBtn.type = "button";
+    saveBtn.className = "cl-act-btn cl-act-btn--save";
+    saveBtn.title = "Enregistrer (Entrée)";
+    saveBtn.setAttribute("aria-label", "Enregistrer les modifications");
+    saveBtn.appendChild(createSvgIcon([["polyline", { points: "20 6 9 17 4 12" }]], 2.5));
+    saveBtn.addEventListener("click", () => saveRow(row));
 
+    const cancelBtn = document.createElement("button");
+    cancelBtn.type = "button";
+    cancelBtn.className = "cl-act-btn";
+    cancelBtn.title = "Annuler (Échap)";
+    cancelBtn.setAttribute("aria-label", "Annuler les modifications");
+    cancelBtn.appendChild(
+        createSvgIcon(
+            [
+                ["line", { x1: "18", y1: "6", x2: "6", y2: "18" }],
+                ["line", { x1: "6", y1: "6", x2: "18", y2: "18" }]
+            ],
+            2.4
+        )
+    );
+    cancelBtn.addEventListener("click", () => cancelEdit(row));
 
-    row.querySelector(
-        ".cell-categorie"
-    ).innerHTML = `
+    actionsWrap.appendChild(saveBtn);
+    actionsWrap.appendChild(cancelBtn);
+    replaceCell(row, ".col-actions", actionsWrap);
 
-        <select
-            class="edit-select"
-            name="categorie"
-        >
-
-            ${template.innerHTML}
-
-        </select>
-
-    `;
-
-
-    const categorySelect =
-        row.querySelector(
-            ".cell-categorie select"
-        );
-
-
-    categorySelect.value =
-        categorie;
-
-
-    const templateFfc =
-        document.getElementById(
-            "categoryFfcOptionsTemplate"
-        );
-
-
-    row.querySelector(
-        ".cell-categorie-ffc"
-    ).innerHTML = `
-
-        <select
-            class="edit-select"
-            name="categorie_ffc"
-        >
-
-            ${templateFfc.innerHTML}
-
-        </select>
-
-    `;
-
-
-    const categoryFfcSelect =
-        row.querySelector(
-            ".cell-categorie-ffc select"
-        );
-
-
-    categoryFfcSelect.value =
-        categorieFfc;
-
-
-    row.querySelector(
-        ".actions"
-    ).innerHTML = `
-
-        <button
-            type="button"
-            class="btn-save"
-            onclick="saveRow(this)"
-            title="Enregistrer"
-        >
-            💾
-        </button>
-
-
-        <button
-            type="button"
-            class="btn-cancel"
-            onclick="cancelEdit()"
-            title="Annuler"
-        >
-            ✕
-        </button>
-
-    `;
-
+    bibInput.focus();
 }
 
+/**
+ * Bind edit and delete handlers for a row in read mode.
+ */
+function bindRowActions(row) {
+    const editBtn = row.querySelector('[data-action="edit"]');
+    if (editBtn) {
+        editBtn.addEventListener("click", () => startEdit(row));
+    }
 
+    const deleteForm = row.querySelector(".cl-delete-form");
+    if (deleteForm) {
+        deleteForm.addEventListener("submit", (event) => {
+            const riderName = deleteForm.dataset.nom || "ce coureur";
+            if (!confirm(`Voulez-vous vraiment supprimer ${riderName} ?`)) {
+                event.preventDefault();
+            }
+        });
+    }
+}
 
-/* ==========================================================
-   SAUVEGARDER
-========================================================== */
+// Wire form collapse toggle & restore persisted state.
+btnHideForm.addEventListener("click", () => setFormCollapsed(true));
+btnToggleForm.addEventListener("click", () => {
+    setFormCollapsed(!splitLayout.classList.contains("is-collapsed"));
+});
+try {
+    if (sessionStorage.getItem(COLLAPSE_STORAGE_KEY) === "1") {
+        setFormCollapsed(true);
+    }
+} catch (_error) {
+    // Ignore storage errors.
+}
 
-function saveRow(
-    button
-) {
+// Wire filters.
+readyTabs.forEach((tab) => {
+    tab.addEventListener("click", () => {
+        activeReadyFilter = tab.dataset.readyFilter;
+        readyTabs.forEach((item) => {
+            const active = item === tab;
+            item.classList.toggle("is-active", active);
+            item.setAttribute("aria-selected", active ? "true" : "false");
+        });
+        applyFilters();
+    });
+});
+searchInput.addEventListener("input", applyFilters);
+categoryFilter.addEventListener("change", applyFilters);
+sexFilter.addEventListener("change", applyFilters);
 
-    const row =
-        button.closest("tr");
-
-
-    const id =
-        row.dataset.id;
-
-
-    const form =
-        document.createElement(
-            "form"
-        );
-
-
-    form.method =
-        "POST";
-
-
-    form.action =
-        `/modifier_coureur/${id}`;
-
-
-    const fields =
-        row.querySelectorAll(
-            "input[name], select[name]"
-        );
-
-
-    fields.forEach(
-        function(field) {
-
-            const hidden =
-                document.createElement(
-                    "input"
-                );
-
-
-            hidden.type =
-                "hidden";
-
-
-            hidden.name =
-                field.name;
-
-
-            hidden.value =
-                field.value;
-
-
-            form.appendChild(
-                hidden
-            );
-
+// Wire sortable headers.
+sortableHeaders.forEach((header) => {
+    header.addEventListener("click", () => {
+        if (editingRow) {
+            cancelEdit(editingRow);
         }
-    );
+        const key = header.dataset.key;
+        const type = header.dataset.type;
+        if (currentSortKey === key) {
+            currentSortDirection = currentSortDirection === "asc" ? "desc" : "asc";
+        } else {
+            currentSortKey = key;
+            currentSortDirection = "asc";
+        }
+        sortableHeaders.forEach((item) => item.classList.remove("sort-asc", "sort-desc"));
+        header.classList.add(currentSortDirection === "asc" ? "sort-asc" : "sort-desc");
+        sortTable(key, type, currentSortDirection);
+    });
+});
 
+// Wire row actions.
+tbody.querySelectorAll("tr").forEach(bindRowActions);
 
-    document.body.appendChild(
-        form
-    );
-
-
-    form.submit();
-
+// Wire error modal dismissal.
+const errorModal = document.getElementById("errorModal");
+if (errorModal) {
+    document.getElementById("btnCloseError").addEventListener("click", closeErrorModal);
+    errorModal.addEventListener("click", (event) => {
+        if (event.target === errorModal) {
+            closeErrorModal();
+        }
+    });
+    document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+            closeErrorModal();
+        }
+    });
 }
 
-
-
-/* ==========================================================
-   ANNULER
-========================================================== */
-
-function cancelEdit() {
-
-    location.reload();
-
-}
-
-
-
-/* ==========================================================
-   SUPPRESSION
-========================================================== */
-
-function confirmDelete(
-    form
-) {
-
-    const nom =
-        form.dataset.nom;
-
-
-    return confirm(
-        `Voulez-vous vraiment supprimer ${nom} ?`
-    );
-
-}
-
-
-
-/* ==========================================================
-   NETTOYAGE
-========================================================== */
-
-function cleanValue(
-    value
-) {
-
-    value =
-        value.trim();
-
-
-    if (
-        value === "" ||
-        value === "-"
-    ) {
-
-        return "";
-
-    }
-
-
-    return value;
-
-}
-
-
-
-/* ==========================================================
-   PROTECTION HTML
-========================================================== */
-
-function escapeHtml(
-    value
-) {
-
-    return String(value)
-
-        .replace(
-            /&/g,
-            "&amp;"
-        )
-
-        .replace(
-            /</g,
-            "&lt;"
-        )
-
-        .replace(
-            />/g,
-            "&gt;"
-        )
-
-        .replace(
-            /"/g,
-            "&quot;"
-        )
-
-        .replace(
-            /'/g,
-            "&#039;"
-        );
-
-}
-
-
-
-/* ==========================================================
-   INITIALISATION
-========================================================== */
-
+updateCounters();
 applyFilters();
-updateReadyCount();
-
-
 </script>
 
-
 </body>
-
 </html>
-

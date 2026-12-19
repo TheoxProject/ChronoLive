@@ -1,2685 +1,641 @@
-
 <!DOCTYPE html>
 <html lang="fr">
-
 <head>
-
     <meta charset="UTF-8">
-
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0"
-    >
-
-    <title>
-        ChronoLive - Classement
-    </title>
-
-
-    <style>
-
-        * {
-            box-sizing: border-box;
-        }
-
-
-        html,
-        body {
-
-            margin: 0;
-
-            width: 100%;
-            height: 100%;
-
-            font-family:
-                Arial,
-                Helvetica,
-                sans-serif;
-
-            background: #f4f6f8;
-
-            color: #1f2937;
-
-            overflow: hidden;
-        }
-
-
-        /* ==========================================
-           HEADER
-        ========================================== */
-
-        header {
-
-            height: 70px;
-
-            padding: 0 30px;
-
-            background: #111827;
-
-            color: white;
-
-            display: flex;
-
-            align-items: center;
-
-            justify-content: space-between;
-
-            gap: 20px;
-        }
-
-
-        .header-left {
-
-            display: flex;
-
-            align-items: center;
-
-            gap: 18px;
-        }
-
-
-        .logo {
-
-            font-size: 24px;
-
-            font-weight: 700;
-
-            letter-spacing: -0.5px;
-        }
-
-
-        .course {
-
-            padding-left: 18px;
-
-            border-left:
-                1px solid #374151;
-        }
-
-
-        .course-name {
-
-            font-size: 17px;
-
-            font-weight: 700;
-        }
-
-
-        .course-info {
-
-            margin-top: 3px;
-
-            color: #9ca3af;
-
-            font-size: 13px;
-        }
-
-
-        .live-status {
-
-            display: flex;
-
-            align-items: center;
-
-            gap: 8px;
-
-            color: #34d399;
-
-            font-size: 13px;
-
-            font-weight: 600;
-        }
-
-
-        .live-dot {
-
-            width: 9px;
-            height: 9px;
-
-            border-radius: 50%;
-
-            background: #34d399;
-
-            box-shadow:
-                0 0 0 4px
-                rgba(52, 211, 153, 0.12);
-
-            animation:
-                livePulse 2s infinite;
-        }
-
-
-        @keyframes livePulse {
-
-            0%,
-            100% {
-                opacity: 1;
-            }
-
-            50% {
-                opacity: 0.45;
-            }
-
-        }
-
-
-        /* ==========================================
-           PAGE
-        ========================================== */
-
-        .page {
-
-            height:
-                calc(100vh - 70px);
-
-            padding:
-                20px 25px;
-
-            max-width: 1800px;
-
-            margin: 0 auto;
-
-            display: flex;
-
-            flex-direction: column;
-
-            gap: 18px;
-        }
-
-
-        /* ==========================================
-           TOP BAR
-        ========================================== */
-
-        .top-bar {
-
-            display: flex;
-
-            align-items: center;
-
-            justify-content:
-                space-between;
-
-            gap: 20px;
-
-            flex-shrink: 0;
-        }
-
-
-        .title-block h1 {
-
-            margin: 0;
-
-            font-size: 24px;
-
-            color: #111827;
-        }
-
-
-        .title-block p {
-
-            margin:
-                5px 0 0 0;
-
-            color: #6b7280;
-
-            font-size: 13px;
-        }
-
-
-        .controls {
-
-            display: flex;
-
-            align-items: flex-end;
-
-            gap: 10px;
-
-            flex-wrap: wrap;
-        }
-
-
-        .control-group {
-
-            display: flex;
-
-            flex-direction: column;
-
-            gap: 4px;
-        }
-
-
-        .control-group label {
-
-            font-size: 10px;
-
-            font-weight: 700;
-
-            text-transform:
-                uppercase;
-
-            color: #6b7280;
-
-            letter-spacing:
-                0.04em;
-        }
-
-
-        .control-group select,
-        .search {
-
-            height: 38px;
-
-            border:
-                1px solid #d1d5db;
-
-            border-radius: 8px;
-
-            background: white;
-
-            font-size: 13px;
-
-            color: #1f2937;
-        }
-
-
-        .control-group select {
-
-            min-width: 145px;
-
-            padding:
-                0 10px;
-        }
-
-
-        .search-container {
-
-            position: relative;
-
-            width: 280px;
-        }
-
-
-        .search {
-
-            width: 100%;
-
-            padding:
-                0 12px 0 37px;
-        }
-
-
-        .search:focus,
-        .control-group select:focus {
-
-            outline: none;
-
-            border-color: #2563eb;
-
-            box-shadow:
-                0 0 0 3px
-                rgba(37, 99, 235, 0.10);
-        }
-
-
-        .search-icon {
-
-            position: absolute;
-
-            left: 12px;
-
-            top: 50%;
-
-            transform:
-                translateY(-50%);
-
-            color: #9ca3af;
-
-            pointer-events: none;
-        }
-
-
-        /* ==========================================
-           TABLE CARD
-        ========================================== */
-
-        .table-card {
-
-            flex: 1;
-
-            min-height: 0;
-
-            background: white;
-
-            border-radius: 14px;
-
-            box-shadow:
-                0 4px 15px
-                rgba(0, 0, 0, 0.06);
-
-            overflow: hidden;
-
-            display: flex;
-
-            flex-direction: column;
-        }
-
-
-        .table-header {
-
-            flex-shrink: 0;
-
-            padding:
-                15px 20px;
-
-            border-bottom:
-                1px solid #e5e7eb;
-
-            display: flex;
-
-            align-items: center;
-
-            justify-content:
-                space-between;
-        }
-
-
-        .table-header-left {
-
-            display: flex;
-
-            align-items: center;
-
-            gap: 12px;
-        }
-
-
-        .table-title {
-
-            margin: 0;
-
-            font-size: 17px;
-
-            font-weight: 700;
-        }
-
-
-        .result-count {
-
-            padding:
-                5px 9px;
-
-            border-radius: 6px;
-
-            background: #eef2ff;
-
-            color: #3730a3;
-
-            font-size: 11px;
-
-            font-weight: 700;
-        }
-
-
-        .refresh-status {
-
-            display: flex;
-
-            align-items: center;
-
-            gap: 7px;
-
-            color: #9ca3af;
-
-            font-size: 11px;
-        }
-
-
-        .refresh-dot {
-
-            width: 7px;
-            height: 7px;
-
-            border-radius: 50%;
-
-            background: #22c55e;
-
-            animation:
-                refreshPulse 1.5s infinite;
-        }
-
-
-        @keyframes refreshPulse {
-
-            0%,
-            100% {
-                opacity: 1;
-            }
-
-            50% {
-                opacity: 0.45;
-            }
-
-        }
-
-
-        /* ==========================================
-           DESKTOP
-        ========================================== */
-
-        .desktop-ranking {
-
-            flex: 1;
-
-            min-height: 0;
-
-            overflow: auto;
-        }
-
-
-        table {
-
-            width: 100%;
-
-            border-collapse: collapse;
-
-            min-width: 900px;
-        }
-
-
-        thead {
-
-            position: sticky;
-
-            top: 0;
-
-            z-index: 5;
-        }
-
-
-        th {
-
-            padding:
-                11px 14px;
-
-            background: #f3f4f6;
-
-            color: #6b7280;
-
-            border-bottom:
-                1px solid #e5e7eb;
-
-            font-size: 10px;
-
-            text-align: left;
-
-            text-transform:
-                uppercase;
-
-            letter-spacing:
-                0.04em;
-
-            white-space: nowrap;
-        }
-
-
-        td {
-
-            padding:
-                12px 14px;
-
-            border-bottom:
-                1px solid #f0f0f0;
-
-            font-size: 14px;
-
-            white-space: nowrap;
-
-            vertical-align: middle;
-        }
-
-
-        tbody tr:hover td {
-
-            background: #f9fafb;
-        }
-
-
-        .position {
-
-            width: 65px;
-
-            font-size: 16px;
-
-            font-weight: 700;
-
-            color: #374151;
-
-            text-align: center;
-        }
-
-
-        .leader-position {
-
-            color: #d97706;
-        }
-
-
-        .rider-name {
-
-            min-width: 220px;
-
-            font-weight: 600;
-
-            color: #111827;
-        }
-
-
-        .bib {
-
-            font-weight: 700;
-
-            color: #111827;
-        }
-
-
-        .category {
-
-            display: inline-block;
-
-            padding:
-                4px 8px;
-
-            border-radius: 6px;
-
-            background: #eef2ff;
-
-            color: #3730a3;
-
-            font-size: 11px;
-
-            font-weight: 700;
-        }
-
-
-        .category-ffc {
-
-            color: #4b5563;
-
-            font-size: 12px;
-        }
-
-
-        .sex {
-
-            color: #4b5563;
-
-            font-size: 12px;
-
-            font-weight: 600;
-        }
-
-
-        .race-time {
-
-            font-size: 15px;
-
-            font-weight: 700;
-
-            font-variant-numeric:
-                tabular-nums;
-
-            color: #111827;
-        }
-
-
-        .gap {
-
-            font-size: 13px;
-
-            font-weight: 600;
-
-            font-variant-numeric:
-                tabular-nums;
-
-            color: #6b7280;
-        }
-
-
-        /* ==========================================
-           MOBILE
-        ========================================== */
-
-        .mobile-ranking {
-
-            display: none;
-
-            flex: 1;
-
-            min-height: 0;
-
-            overflow-y: auto;
-
-            padding: 8px;
-        }
-
-
-        .mobile-rider {
-
-            display: grid;
-
-            grid-template-columns:
-                42px minmax(0, 1fr) auto;
-
-            grid-template-areas:
-                "position name time"
-                "position details gap";
-
-            gap:
-                3px 10px;
-
-            padding:
-                13px 12px;
-
-            margin-bottom: 7px;
-
-            border:
-                1px solid #e5e7eb;
-
-            border-radius: 10px;
-
-            background: white;
-        }
-
-
-        .mobile-position {
-
-            grid-area: position;
-
-            align-self: center;
-
-            font-size: 18px;
-
-            font-weight: 800;
-
-            color: #374151;
-
-            text-align: center;
-        }
-
-
-        .mobile-name {
-
-            grid-area: name;
-
-            min-width: 0;
-
-            overflow: hidden;
-
-            text-overflow: ellipsis;
-
-            white-space: nowrap;
-
-            font-size: 15px;
-
-            font-weight: 700;
-
-            color: #111827;
-        }
-
-
-        .mobile-time {
-
-            grid-area: time;
-
-            align-self: center;
-
-            font-size: 15px;
-
-            font-weight: 800;
-
-            font-variant-numeric:
-                tabular-nums;
-
-            color: #111827;
-
-            white-space: nowrap;
-        }
-
-
-        .mobile-details {
-
-            grid-area: details;
-
-            min-width: 0;
-
-            overflow: hidden;
-
-            text-overflow: ellipsis;
-
-            white-space: nowrap;
-
-            color: #6b7280;
-
-            font-size: 11px;
-        }
-
-
-        .mobile-gap {
-
-            grid-area: gap;
-
-            font-size: 12px;
-
-            font-weight: 700;
-
-            color: #6b7280;
-
-            white-space: nowrap;
-
-            text-align: right;
-        }
-
-
-        .mobile-bib {
-
-            font-weight: 700;
-
-            color: #374151;
-        }
-
-
-        .mobile-category {
-
-            color: #3730a3;
-
-            font-weight: 700;
-        }
-
-
-        .mobile-category-ffc {
-
-            color: #6b7280;
-        }
-
-
-        /* ==========================================
-           NO RESULTS
-        ========================================== */
-
-        .no-results {
-
-            display: none;
-
-            padding:
-                60px 20px;
-
-            text-align: center;
-
-            color: #9ca3af;
-
-            font-size: 14px;
-        }
-
-
-        /* ==========================================
-           ANIMATION NOUVELLE ARRIVEE
-        ========================================== */
-
-        .new-arrival td {
-
-            animation:
-                newArrival 10s ease-out;
-        }
-
-
-        @keyframes newArrival {
-
-            0% {
-
-                background-color:
-                    rgba(34, 197, 94, 0.40);
-
-                box-shadow:
-                    inset 6px 0 0 #22c55e;
-            }
-
-
-            20% {
-
-                background-color:
-                    rgba(34, 197, 94, 0.30);
-
-                box-shadow:
-                    inset 6px 0 0 #22c55e;
-            }
-
-
-            50% {
-
-                background-color:
-                    rgba(34, 197, 94, 0.18);
-
-                box-shadow:
-                    inset 6px 0 0 #22c55e;
-            }
-
-
-            100% {
-
-                background-color:
-                    transparent;
-
-                box-shadow:
-                    inset 0 0 0 transparent;
-            }
-
-        }
-
-
-        .mobile-rider.new-arrival {
-
-            animation:
-                mobileNewArrival 10s ease-out;
-        }
-
-
-        @keyframes mobileNewArrival {
-
-            0% {
-
-                background-color:
-                    rgba(34, 197, 94, 0.40);
-
-                border-color:
-                    #22c55e;
-
-                box-shadow:
-                    inset 6px 0 0 #22c55e;
-            }
-
-
-            20% {
-
-                background-color:
-                    rgba(34, 197, 94, 0.30);
-
-                border-color:
-                    #22c55e;
-            }
-
-
-            50% {
-
-                background-color:
-                    rgba(34, 197, 94, 0.18);
-
-                border-color:
-                    #22c55e;
-            }
-
-
-            100% {
-
-                background-color:
-                    white;
-
-                border-color:
-                    #e5e7eb;
-
-                box-shadow:
-                    inset 0 0 0 transparent;
-            }
-
-        }
-
-
-        /* ==========================================
-           POPUP NOUVEAU LEADER
-        ========================================== */
-
-        .leader-overlay {
-
-            position: fixed;
-
-            inset: 0;
-
-            z-index: 1000;
-
-            background:
-                rgba(15, 23, 42, 0.28);
-
-            display: flex;
-
-            align-items: center;
-
-            justify-content: center;
-
-            pointer-events: none;
-        }
-
-
-        .leader-popup {
-
-            min-width: 360px;
-
-            max-width: 500px;
-
-            padding:
-                30px 45px;
-
-            background: white;
-
-            border-radius: 18px;
-
-            box-shadow:
-                0 25px 70px
-                rgba(0, 0, 0, 0.25);
-
-            text-align: center;
-
-            animation:
-                leaderPopup 0.45s ease-out;
-        }
-
-
-        @keyframes leaderPopup {
-
-            0% {
-
-                opacity: 0;
-
-                transform:
-                    translateY(-35px)
-                    scale(0.90);
-            }
-
-
-            100% {
-
-                opacity: 1;
-
-                transform:
-                    translateY(0)
-                    scale(1);
-            }
-
-        }
-
-
-        .leader-trophy {
-
-            font-size: 42px;
-
-            margin-bottom: 8px;
-        }
-
-
-        .leader-title {
-
-            margin: 0;
-
-            color: #111827;
-
-            font-size: 25px;
-
-            font-weight: 800;
-        }
-
-
-        .leader-name {
-
-            margin-top: 12px;
-
-            color: #374151;
-
-            font-size: 19px;
-
-            font-weight: 700;
-        }
-
-
-        .leader-bib {
-
-            margin-top: 5px;
-
-            color: #6b7280;
-
-            font-size: 13px;
-
-            font-weight: 600;
-        }
-
-
-        .leader-time {
-
-            margin-top: 18px;
-
-            color: #16a34a;
-
-            font-size: 30px;
-
-            font-weight: 800;
-
-            font-variant-numeric:
-                tabular-nums;
-        }
-
-
-        /* ==========================================
-           RESPONSIVE
-        ========================================== */
-
-        @media (max-width: 1000px) {
-
-            .top-bar {
-
-                align-items:
-                    flex-start;
-
-                flex-direction:
-                    column;
-            }
-
-
-            .controls {
-
-                width: 100%;
-            }
-
-
-            .search-container {
-
-                flex: 1;
-
-                min-width: 200px;
-
-                width: auto;
-            }
-
-        }
-
-
-        @media (max-width: 650px) {
-
-            html,
-            body {
-
-                overflow: auto;
-            }
-
-
-            header {
-
-                height: 62px;
-
-                padding:
-                    0 15px;
-            }
-
-
-            .logo {
-
-                font-size: 21px;
-            }
-
-
-            .course {
-
-                display: none;
-            }
-
-
-            .live-status {
-
-                font-size: 11px;
-            }
-
-
-            .page {
-
-                height: auto;
-
-                min-height:
-                    calc(100vh - 62px);
-
-                padding:
-                    12px 10px;
-
-                gap: 12px;
-            }
-
-
-            .title-block h1 {
-
-                font-size: 21px;
-            }
-
-
-            .title-block p {
-
-                font-size: 12px;
-            }
-
-
-            .controls {
-
-                display: grid;
-
-                grid-template-columns:
-                    1fr 1fr;
-
-                gap: 8px;
-
-                width: 100%;
-            }
-
-
-            .search-container {
-
-                grid-column:
-                    1 / -1;
-
-                width: 100%;
-
-                min-width: 0;
-            }
-
-
-            .control-group select {
-
-                width: 100%;
-
-                min-width: 0;
-            }
-
-
-            .table-card {
-
-                min-height: 500px;
-            }
-
-
-            .desktop-ranking {
-
-                display: none;
-            }
-
-
-            .mobile-ranking {
-
-                display: block;
-            }
-
-
-            .table-header {
-
-                padding:
-                    12px 13px;
-            }
-
-
-            .table-title {
-
-                font-size: 15px;
-            }
-
-
-            .refresh-status {
-
-                display: none;
-            }
-
-
-            .footer {
-
-                display: none;
-            }
-
-
-            .leader-popup {
-
-                min-width: 0;
-
-                width:
-                    calc(100% - 40px);
-
-                padding:
-                    25px;
-            }
-
-
-            .leader-title {
-
-                font-size: 22px;
-            }
-
-
-            .leader-time {
-
-                font-size: 26px;
-            }
-
-        }
-
-    </style>
-
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ChronoLive — Classement en direct · {{ course_nom }}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/chronolive.css') }}">
 </head>
-
-
-<body>
-
-
-<header>
-
-    <div class="header-left">
-
-        <div class="logo">
-            ChronoLive
-        </div>
-
-
-        <div class="course">
-
-            <div class="course-name">
-                {{ course_nom }}
-            </div>
-
-
-            <div class="course-info">
-
-                {% if course_lieu %}
-
-                    {{ course_lieu }}
-
-                {% endif %}
-
-
-                {% if course_date %}
-
-                    {% if course_lieu %}
-                        ·
-                    {% endif %}
-
-                    {{ course_date.strftime("%d/%m/%Y") }}
-
-                {% endif %}
-
-            </div>
-
-        </div>
-
-    </div>
-
-
-    <div class="live-status">
-
-        <span class="live-dot"></span>
-
-        Classement en direct
-
-    </div>
-
-</header>
-
-
-<div class="page">
-
-
-    <!-- ==========================================
-         TITRE + FILTRES
-    ========================================== -->
-
-    <div class="top-bar">
-
-
-        <div class="title-block">
-
-            <h1>
-                Classement
-            </h1>
-
-
-            <p>
-                Résultats en direct
-            </p>
-
-        </div>
-
-
-        <div class="controls">
-
-
-            <div class="control-group">
-
-                <label for="categoryFilter">
-                    Catégorie
-                </label>
-
-
-                <select id="categoryFilter">
-
-                    <option value="">
-                        Toutes
-                    </option>
-
-
-                    {% for categorie in categories %}
-
-                    <option value="{{ categorie }}">
-                        {{ categorie }}
-                    </option>
-
-                    {% endfor %}
-
-                </select>
-
-            </div>
-
-
-            <div class="control-group">
-
-                <label for="sexFilter">
-                    Sexe
-                </label>
-
-
-                <select id="sexFilter">
-
-                    <option value="">
-                        Tous
-                    </option>
-
-
-                    <option value="M">
-                        Homme
-                    </option>
-
-
-                    <option value="F">
-                        Femme
-                    </option>
-
-                </select>
-
-            </div>
-
-
-            <div class="control-group">
-
-                <label for="searchInput">
-                    Recherche
-                </label>
-
-
-                <div class="search-container">
-
-                    <span class="search-icon">
-                        🔍
-                    </span>
-
-
-                    <input
-                        type="text"
-                        id="searchInput"
-                        class="search"
-                        placeholder="Nom, prénom ou dossard..."
-                        autocomplete="off"
-                    >
-
-                </div>
-
-            </div>
-
-        </div>
-
-    </div>
-
-
-    <!-- ==========================================
-         TABLEAU
-    ========================================== -->
-
-    <div class="table-card">
-
-
-        <div class="table-header">
-
-
-            <div class="table-header-left">
-
-                <h2
-                    class="table-title"
-                    id="tableTitle"
-                >
-                    Scratch
-                </h2>
-
-
-                <span
-                    class="result-count"
-                    id="resultCount"
-                >
-
-                    {{ classement|length }}
-
-                    coureur{% if classement|length > 1 %}s{% endif %}
-
+<body data-course-type="{{ course_type }}">
+
+{% if course_type == 'CLM' %}
+    {% set race_badge_class = 'cl-badge--clm' %}
+{% elif course_type == 'Grimpée' %}
+    {% set race_badge_class = 'cl-badge--grimpee' %}
+{% elif course_type == 'Critérium' %}
+    {% set race_badge_class = 'cl-badge--criterium' %}
+{% else %}
+    {% set race_badge_class = 'cl-badge--clm' %}
+{% endif %}
+
+<div class="cl-app-shell cl-app-shell--live">
+
+    <!-- Public Spectator Header (strictly isolated: no operator links) -->
+    <header class="cl-app-header">
+        <div class="cl-app-header-left">
+            <div class="cl-app-brand">
+                <span class="cl-app-brand-mark" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="14" r="8"></circle>
+                        <path d="M12 10v4l2 2M9 2h6"></path>
+                    </svg>
                 </span>
-
+                <span>ChronoLive</span>
             </div>
 
+            <span class="cl-app-divider" aria-hidden="true"></span>
 
-            <div class="refresh-status">
-
-                <span class="refresh-dot"></span>
-
-                Classement en direct
-
+            <div class="cl-race-context">
+                <div class="cl-race-title-row">
+                    <span class="cl-race-name">{{ course_nom }}</span>
+                    <span class="cl-badge {{ race_badge_class }}">{{ course_type }}</span>
+                </div>
+                <div class="cl-race-meta">
+                    {% if course_lieu %}{{ course_lieu }}{% endif %}
+                    {% if course_lieu and course_date %} · {% endif %}
+                    {% if course_date %}{{ course_date.strftime("%d/%m/%Y") }}{% endif %}
+                </div>
             </div>
-
         </div>
 
+        <div class="cl-status-pill" id="liveStatusPill" role="status" aria-live="polite">
+            <span class="cl-status-dot cl-status-dot--pulse" id="liveStatusDot" aria-hidden="true"></span>
+            <span id="liveStatusText">En direct</span>
+        </div>
+    </header>
 
-        <!-- ==========================================
-             DESKTOP
-        ========================================== -->
+    <!-- Main Live Ranking Panel -->
+    <main class="cl-panel cl-live-panel" aria-labelledby="tableTitle">
+        <div class="cl-live-panel-header">
+            <div class="cl-live-title-wrap">
+                <h1 class="cl-live-title" id="tableTitle">Classement Scratch</h1>
+                <span class="cl-count-pill" id="resultCount">
+                    {{ classement|length }} coureur{% if classement|length > 1 %}s{% endif %}
+                </span>
+            </div>
+            <span class="cl-live-caption" id="liveCaption">Mise à jour temps réel</span>
+        </div>
 
-        <div
-            class="desktop-ranking"
-            id="desktopRanking"
-        >
+        <!-- Filter Toolbar -->
+        <div class="cl-live-toolbar">
+            <div class="cl-live-search">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <circle cx="11" cy="11" r="8"></circle>
+                    <path d="m21 21-4.3-4.3"></path>
+                </svg>
+                <input
+                    type="search"
+                    id="searchInput"
+                    class="cl-live-search-input"
+                    placeholder="Nom, prénom, dossard, club…"
+                    autocomplete="off"
+                >
+            </div>
 
-            <table>
+            <div class="cl-live-selects">
+                <select id="categoryFilter" class="cl-live-select" aria-label="Filtrer par catégorie">
+                    <option value="">Toutes catégories</option>
+                    {% for categorie in categories %}
+                    <option value="{{ categorie }}">{{ categorie }}</option>
+                    {% endfor %}
+                </select>
 
+                <select id="sexFilter" class="cl-live-select" aria-label="Filtrer par sexe">
+                    <option value="">Tous sexes</option>
+                    <option value="M">Hommes</option>
+                    <option value="F">Femmes</option>
+                </select>
+
+                <button type="button" class="cl-live-reset-btn" id="resetFiltersBtn" hidden>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M18 6 6 18M6 6l12 12"></path>
+                    </svg>
+                    <span>Réinitialiser</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Desktop Table View -->
+        <div class="cl-live-desktop">
+            <table class="cl-clean-table" aria-label="Classement en direct">
                 <thead>
-
                     <tr>
-
-                        <th>
-                            Pos.
-                        </th>
-
-                        <th>
-                            Coureur
-                        </th>
-
-                        <th>
-                            Temps
-                        </th>
-
-                        <th>
-                            Écart
-                        </th>
-
-                        <th>
-                            Dossard
-                        </th>
-
-                        <th>
-                            Catégorie
-                        </th>
-
-                        <th>
-                            Catégorie FFC
-                        </th>
-
-                        <th>
-                            Sexe
-                        </th>
-
+                        <th>Pos.</th>
+                        <th>Dossard</th>
+                        <th>Coureur</th>
+                        <th>Catégorie</th>
+                        <th>FFC</th>
+                        <th class="col-center">Sexe</th>
+                        <th class="col-num">Temps</th>
+                        <th class="col-num">Écart</th>
                     </tr>
-
                 </thead>
-
-
-                <tbody
-                    id="rankingBody"
-                ></tbody>
-
+                <tbody id="rankingBody">
+                    {% if classement %}
+                        {% for coureur in classement %}
+                        <tr data-dossard="{{ coureur.dossard }}">
+                            <td>
+                                {% if coureur.position <= 3 %}
+                                <span class="cl-pos-cell is-podium">
+                                    <span class="cl-podium-dot cl-podium-dot--{{ coureur.position }}" aria-hidden="true"></span>
+                                    {{ coureur.position }}
+                                </span>
+                                {% else %}
+                                <span class="cl-pos-cell is-plain">{{ coureur.position }}</span>
+                                {% endif %}
+                            </td>
+                            <td><span class="cl-bib-text">#{{ coureur.dossard }}</span></td>
+                            <td>
+                                <div class="cl-rider-name">{{ coureur.nom }} {{ coureur.prenom }}</div>
+                                {% if coureur.club %}
+                                <div class="cl-rider-club">{{ coureur.club }}</div>
+                                {% endif %}
+                            </td>
+                            <td><span class="cl-cat-text">{{ coureur.categorie }}</span></td>
+                            <td><span class="cl-cat-ffc">{{ coureur.categorie_ffc or '-' }}</span></td>
+                            <td class="col-center">
+                                <span class="cl-sex-text">
+                                    {% if coureur.sexe == 'M' %}Homme{% elif coureur.sexe == 'F' %}Femme{% else %}{{ coureur.sexe }}{% endif %}
+                                </span>
+                            </td>
+                            <td class="col-num"><span class="cl-mono-strong">{{ coureur.temps }}</span></td>
+                            <td class="col-num">
+                                <span class="cl-gap-text">
+                                    {% if coureur.position == 1 %}—{% else %}+{{ coureur.ecart }}{% endif %}
+                                </span>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    {% endif %}
+                </tbody>
             </table>
+        </div>
 
+        <!-- Mobile Card View -->
+        <div class="cl-live-mobile" id="mobileRanking" aria-label="Classement en direct (mobile)"></div>
 
-            <div
-                id="noResultsDesktop"
-                class="no-results"
-            >
-                Aucun coureur trouvé.
+        <!-- Shared Empty State -->
+        <div class="cl-live-empty" id="emptyState" {% if classement %}hidden{% endif %}>
+            <div class="cl-live-empty-stack">
+                <span class="cl-live-empty-icon" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="11" cy="11" r="8"></circle>
+                        <path d="m21 21-4.3-4.3"></path>
+                    </svg>
+                </span>
+                <div class="cl-live-empty-title" id="emptyTitle">
+                    {% if classement %}Aucun coureur trouvé{% else %}En attente des premières arrivées{% endif %}
+                </div>
+                <div class="cl-live-empty-hint" id="emptyHint">
+                    {% if classement %}Modifiez ou réinitialisez vos filtres pour afficher tout le classement.{% else %}Le classement se mettra à jour automatiquement dès le passage d'un coureur.{% endif %}
+                </div>
             </div>
-
         </div>
+    </main>
 
-
-        <!-- ==========================================
-             MOBILE
-        ========================================== -->
-
-        <div
-            class="mobile-ranking"
-            id="mobileRanking"
-        ></div>
-
-
-    </div>
-
-
-    <!-- ==========================================
-         FOOTER
-    ========================================== -->
-
-    <div class="footer">
-
-        <div>
-            ChronoLive · Classement public
-        </div>
-
-
-        <div>
-            Mise à jour en direct
-        </div>
-
-    </div>
+    <footer class="cl-app-footer">
+        <span>ChronoLive · Classement public</span>
+        <span>Mise à jour en direct</span>
+    </footer>
 
 </div>
 
-
-<!-- ==========================================
-     CONFIGURATION SSE
-========================================== -->
-
-<div
-    id="config"
-    data-stream-url="{{ url_for('classement_live.classement_live_stream') }}"
-    style="display: none;"
-></div>
-
+<div id="config" data-stream-url="{{ url_for('classement_live.classement_live_stream') }}" hidden></div>
+<script id="initialRankingData" type="application/json">{{ classement | tojson }}</script>
 
 <script>
-
-
-/* ==========================================================
-   ELEMENTS
-========================================================== */
-
-const rankingBody =
-    document.getElementById(
-        "rankingBody"
-    );
-
-
-const mobileRanking =
-    document.getElementById(
-        "mobileRanking"
-    );
-
-
-const searchInput =
-    document.getElementById(
-        "searchInput"
-    );
-
-
-const categoryFilter =
-    document.getElementById(
-        "categoryFilter"
-    );
-
-
-const sexFilter =
-    document.getElementById(
-        "sexFilter"
-    );
-
-
-const noResultsDesktop =
-    document.getElementById(
-        "noResultsDesktop"
-    );
-
-
-const resultCount =
-    document.getElementById(
-        "resultCount"
-    );
-
-
-const tableTitle =
-    document.getElementById(
-        "tableTitle"
-    );
-
-
-const streamUrl =
-    document.getElementById(
-        "config"
-    ).dataset.streamUrl;
-
-
-/* ==========================================================
-   DONNEES INITIALES
-========================================================== */
-
-let currentRanking =
-    JSON.parse(
-        `{{ classement | tojson | safe }}`
-    );
-
-
-let sseInitialized = false;
-
-
-/* ==========================================================
-   SECURITE HTML
-========================================================== */
-
-function escapeHtml(value) {
-
-    if (
-        value === null ||
-        value === undefined
-    ) {
-
-        return "";
-
-    }
-
-
-    return String(value)
-
-        .replace(
-            /&/g,
-            "&amp;"
-        )
-
-        .replace(
-            /</g,
-            "&lt;"
-        )
-
-        .replace(
-            />/g,
-            "&gt;"
-        )
-
-        .replace(
-            /"/g,
-            "&quot;"
-        )
-
-        .replace(
-            /'/g,
-            "&#039;"
-        );
-
-}
-
-
-/* ==========================================================
-   FILTRES
-========================================================== */
-
-function getFilteredRanking() {
-
-    const search =
-        searchInput.value
-            .toLowerCase()
-            .trim();
-
-
-    const category =
-        categoryFilter.value;
-
-
-    const sex =
-        sexFilter.value;
-
-
-    return currentRanking.filter(
-        function(coureur) {
-
-            const matchesCategory =
-                category === "" ||
-                coureur.categorie === category;
-
-
-            const matchesSex =
-                sex === "" ||
-                coureur.sexe === sex;
-
-
-            const searchText = (
-
-                String(
-                    coureur.dossard
-                )
-
-                + " "
-
-                + String(
-                    coureur.nom
-                )
-
-                + " "
-
-                + String(
-                    coureur.prenom
-                )
-
-            ).toLowerCase();
-
-
-            const matchesSearch =
-                search === "" ||
-                searchText.includes(
-                    search
-                );
-
-
-            return (
-                matchesCategory &&
-                matchesSex &&
-                matchesSearch
-            );
-
-        }
-    );
-
-}
-
-
-/* ==========================================================
-   APPLICATION DES FILTRES
-========================================================== */
-
-function applyFilters() {
-
-    const ranking =
-        getFilteredRanking();
-
-
-    const isScratch =
-        categoryFilter.value === "" &&
-        sexFilter.value === "";
-
-
-    tableTitle.textContent =
-        isScratch
-            ? "Scratch"
-            : "Classement filtré";
-
-
-    resultCount.textContent =
-        `${ranking.length} coureur${
-            ranking.length > 1
-                ? "s"
-                : ""
-        }`;
-
-
-    renderDesktop(
-        ranking
-    );
-
-
-    renderMobile(
-        ranking
-    );
-
-
-    noResultsDesktop.style.display =
-        ranking.length === 0
-            ? "block"
-            : "none";
-
-}
-
-
-/* ==========================================================
-   RENDU DESKTOP
-========================================================== */
-
-function renderDesktop(
-    ranking
-) {
-
-    rankingBody.innerHTML = "";
-
-
-    if (ranking.length === 0) {
-
-        return;
-
-    }
-
-
-    const leaderTime =
-        Number(
-            ranking[0]
-                .temps_centisecondes
-        );
-
-
-    ranking.forEach(
-        function(coureur, index) {
-
-            const position =
-                index + 1;
-
-
-            const row =
-                document.createElement(
-                    "tr"
-                );
-
-
-            row.dataset.dossard =
-                String(
-                    coureur.dossard
-                );
-
-
-            const gap =
-                position === 1
-                    ? "—"
-                    : "+"
-                    + formatTime(
-                        Number(
-                            coureur
-                                .temps_centisecondes
-                        )
-                        - leaderTime
-                    );
-
-
-            row.innerHTML = `
-
-                <td
-                    class="
-                        position
-                        ${
-                            position === 1
-                                ? "leader-position"
-                                : ""
-                        }
-                    "
-                >
-
-                    ${
-                        position === 1
-                            ? "🥇"
-                            : position
-                    }
-
-                </td>
-
-
-                <td class="rider-name">
-
-                    ${escapeHtml(
-                        coureur.nom
-                    )}
-
-                    ${" "}
-
-                    ${escapeHtml(
-                        coureur.prenom
-                    )}
-
-                </td>
-
-
-                <td class="race-time">
-
-                    ${escapeHtml(
-                        coureur.temps
-                    )}
-
-                </td>
-
-
-                <td class="gap">
-
-                    ${escapeHtml(
-                        gap
-                    )}
-
-                </td>
-
-
-                <td class="bib">
-
-                    #${escapeHtml(
-                        coureur.dossard
-                    )}
-
-                </td>
-
-
-                <td>
-
-                    <span class="category">
-
-                        ${escapeHtml(
-                            coureur.categorie
-                        )}
-
-                    </span>
-
-                </td>
-
-
-                <td class="category-ffc">
-
-                    ${escapeHtml(
-                        coureur.categorie_ffc
-                        || "-"
-                    )}
-
-                </td>
-
-
-                <td class="sex">
-
-                    ${
-                        coureur.sexe === "M"
-                            ? "Homme"
-                            : coureur.sexe === "F"
-                                ? "Femme"
-                                : escapeHtml(
-                                    coureur.sexe
-                                )
-                    }
-
-                </td>
-
-            `;
-
-
-            rankingBody.appendChild(
-                row
-            );
-
-        }
-    );
-
-}
-
-
-/* ==========================================================
-   RENDU MOBILE
-========================================================== */
-
-function renderMobile(
-    ranking
-) {
-
-    mobileRanking.innerHTML = "";
-
-
-    if (ranking.length === 0) {
-
-        return;
-
-    }
-
-
-    const leaderTime =
-        Number(
-            ranking[0]
-                .temps_centisecondes
-        );
-
-
-    ranking.forEach(
-        function(coureur, index) {
-
-            const position =
-                index + 1;
-
-
-            const card =
-                document.createElement(
-                    "div"
-                );
-
-
-            card.className =
-                "mobile-rider";
-
-
-            card.dataset.dossard =
-                String(
-                    coureur.dossard
-                );
-
-
-            const gap =
-                position === 1
-                    ? "—"
-                    : "+"
-                    + formatTime(
-                        Number(
-                            coureur
-                                .temps_centisecondes
-                        )
-                        - leaderTime
-                    );
-
-
-            card.innerHTML = `
-
-                <div
-                    class="
-                        mobile-position
-                        ${
-                            position === 1
-                                ? "leader-position"
-                                : ""
-                        }
-                    "
-                >
-
-                    ${
-                        position === 1
-                            ? "🥇"
-                            : position
-                    }
-
-                </div>
-
-
-                <div class="mobile-name">
-
-                    ${escapeHtml(
-                        coureur.nom
-                    )}
-
-                    ${" "}
-
-                    ${escapeHtml(
-                        coureur.prenom
-                    )}
-
-                </div>
-
-
-                <div class="mobile-time">
-
-                    ${escapeHtml(
-                        coureur.temps
-                    )}
-
-                </div>
-
-
-                <div class="mobile-details">
-
-                    <span class="mobile-bib">
-
-                        #${escapeHtml(
-                            coureur.dossard
-                        )}
-
-                    </span>
-
-                    ·
-
-                    <span class="mobile-category">
-
-                        ${escapeHtml(
-                            coureur.categorie
-                        )}
-
-                    </span>
-
-                    ·
-
-                    <span class="mobile-category-ffc">
-
-                        ${escapeHtml(
-                            coureur.categorie_ffc
-                            || "-"
-                        )}
-
-                    </span>
-
-                </div>
-
-
-                <div class="mobile-gap">
-
-                    ${escapeHtml(
-                        gap
-                    )}
-
-                </div>
-
-            `;
-
-
-            mobileRanking.appendChild(
-                card
-            );
-
-        }
-    );
-
-}
-
-
-/* ==========================================================
-   FORMATAGE DU TEMPS
-========================================================== */
-
-function formatTime(
-    centiseconds
-) {
-
-    const total =
-        Math.max(
-            0,
-            Number(
-                centiseconds
-            )
-        );
-
-
-    const hours =
-        Math.floor(
-            total / 360000
-        );
-
-
-    const minutes =
-        Math.floor(
-            (total % 360000) / 6000
-        );
-
-
-    const seconds =
-        Math.floor(
-            (total % 6000) / 100
-        );
-
-
-    const hundredths =
-        total % 100;
-
-
-    return (
-
-        String(hours).padStart(
-            2,
-            "0"
-        )
-
-        + ":"
-
-        + String(minutes).padStart(
-            2,
-            "0"
-        )
-
-        + ":"
-
-        + String(seconds).padStart(
-            2,
-            "0"
-        )
-
-        + "."
-
-        + String(hundredths).padStart(
-            2,
-            "0"
-        )
-
-    );
-
-}
-
-
-/* ==========================================================
-   ANIMATION DES NOUVELLES ARRIVEES
-========================================================== */
-
-function animateNewArrivals(
-    newBibs
-) {
-
-    if (newBibs.size === 0) {
-
-        return;
-
-    }
-
-
-    newBibs.forEach(
-        function(bib) {
-
-            const desktopRow =
-                rankingBody.querySelector(
-                    `tr[data-dossard="${bib}"]`
-                );
-
-
-            const mobileCard =
-                mobileRanking.querySelector(
-                    `.mobile-rider[data-dossard="${bib}"]`
-                );
-
-
-            if (desktopRow) {
-
-                desktopRow.classList.remove(
-                    "new-arrival"
-                );
-
-
-                void desktopRow.offsetWidth;
-
-
-                desktopRow.classList.add(
-                    "new-arrival"
-                );
-
-            }
-
-
-            if (mobileCard) {
-
-                mobileCard.classList.remove(
-                    "new-arrival"
-                );
-
-
-                void mobileCard.offsetWidth;
-
-
-                mobileCard.classList.add(
-                    "new-arrival"
-                );
-
-            }
-
-        }
-    );
-
-}
-
-
-/* ==========================================================
-   POPUP NOUVEAU LEADER
-========================================================== */
-
-function showNewLeader(
-    coureur
-) {
-
-    const existing =
-        document.querySelector(
-            ".leader-overlay"
-        );
-
-
-    if (existing) {
-
-        existing.remove();
-
-    }
-
-
-    const overlay =
-        document.createElement(
-            "div"
-        );
-
-
-    overlay.className =
-        "leader-overlay";
-
-
-    overlay.innerHTML = `
-
-        <div class="leader-popup">
-
-            <div class="leader-trophy">
-                🏆
-            </div>
-
-
-            <h2 class="leader-title">
-                Nouveau leader
-            </h2>
-
-
-            <div class="leader-name">
-
-                ${escapeHtml(
-                    coureur.nom
-                )}
-
-                ${" "}
-
-                ${escapeHtml(
-                    coureur.prenom
-                )}
-
-            </div>
-
-
-            <div class="leader-bib">
-
-                Dossard #
-
-                ${escapeHtml(
-                    coureur.dossard
-                )}
-
-            </div>
-
-
-            <div class="leader-time">
-
-                ${escapeHtml(
-                    coureur.temps
-                )}
-
-            </div>
-
-        </div>
-
-    `;
-
-
-    document.body.appendChild(
-        overlay
-    );
-
-
-    setTimeout(
-        function() {
-
-            if (
-                overlay.parentNode
-            ) {
-
-                overlay.remove();
-
-            }
-
-        },
-        4000
-    );
-
-}
-
-
-/* ==========================================================
-   CONNEXION SSE
-========================================================== */
-
-const eventSource =
-    new EventSource(
-        streamUrl
-    );
-
-
-eventSource.onopen =
-    function() {
-
-        console.log(
-            "Connexion SSE établie."
-        );
-
-    };
-
-
-eventSource.onmessage =
-    function(event) {
-
+    (function () {
+        "use strict";
+
+        const rankingBody = document.getElementById("rankingBody");
+        const mobileRanking = document.getElementById("mobileRanking");
+        const searchInput = document.getElementById("searchInput");
+        const categoryFilter = document.getElementById("categoryFilter");
+        const sexFilter = document.getElementById("sexFilter");
+        const resetFiltersBtn = document.getElementById("resetFiltersBtn");
+        const resultCount = document.getElementById("resultCount");
+        const tableTitle = document.getElementById("tableTitle");
+        const liveCaption = document.getElementById("liveCaption");
+        const liveStatusPill = document.getElementById("liveStatusPill");
+        const liveStatusDot = document.getElementById("liveStatusDot");
+        const liveStatusText = document.getElementById("liveStatusText");
+        const emptyState = document.getElementById("emptyState");
+        const emptyTitle = document.getElementById("emptyTitle");
+        const emptyHint = document.getElementById("emptyHint");
+        const streamUrl = document.getElementById("config").dataset.streamUrl;
+
+        let currentRanking = [];
         try {
+            const raw = document.getElementById("initialRankingData").textContent || "[]";
+            const parsed = JSON.parse(raw);
+            if (Array.isArray(parsed)) {
+                currentRanking = parsed;
+            }
+        } catch (_err) {
+            currentRanking = [];
+        }
 
-            const classement =
-                JSON.parse(
-                    event.data
-                );
+        let sseInitialized = false;
+        let leaderTimer = null;
 
+        function formatTime(centiseconds) {
+            const total = Math.max(0, Math.round(Number(centiseconds) || 0));
+            const cs = total % 100;
+            const totalSec = Math.floor(total / 100);
+            const s = totalSec % 60;
+            const totalMin = Math.floor(totalSec / 60);
+            const m = totalMin % 60;
+            const h = Math.floor(totalMin / 60);
+            return (
+                String(h).padStart(2, "0") + ":" +
+                String(m).padStart(2, "0") + ":" +
+                String(s).padStart(2, "0") + "." +
+                String(cs).padStart(2, "0")
+            );
+        }
 
-            if (
-                !Array.isArray(
-                    classement
-                )
-            ) {
+        function createPodiumDot(position) {
+            const dot = document.createElement("span");
+            dot.className = "cl-podium-dot cl-podium-dot--" + position;
+            dot.setAttribute("aria-hidden", "true");
+            return dot;
+        }
 
+        function buildTitle(category, sex) {
+            const parts = [];
+            if (category) parts.push("Catégorie " + category);
+            if (sex === "M") parts.push("Hommes");
+            if (sex === "F") parts.push("Femmes");
+            return parts.length === 0 ? "Classement Scratch" : parts.join(" · ");
+        }
+
+        function getFilteredRanking() {
+            const search = searchInput.value.trim().toLowerCase();
+            const category = categoryFilter.value;
+            const sex = sexFilter.value;
+
+            const sorted = currentRanking.slice().sort(
+                (a, b) => Number(a.temps_centisecondes) - Number(b.temps_centisecondes)
+            );
+
+            return sorted.filter((coureur) => {
+                if (category && coureur.categorie !== category) {
+                    return false;
+                }
+                if (sex && coureur.sexe !== sex) {
+                    return false;
+                }
+                if (search) {
+                    const haystack = (
+                        "#" + coureur.dossard + " " +
+                        String(coureur.dossard) + " " +
+                        String(coureur.nom || "") + " " +
+                        String(coureur.prenom || "") + " " +
+                        String(coureur.club || "")
+                    ).toLowerCase();
+                    if (!haystack.includes(search)) {
+                        return false;
+                    }
+                }
+                return true;
+            });
+        }
+
+        function applyFilters() {
+            const category = categoryFilter.value;
+            const sex = sexFilter.value;
+            const hasFilter = Boolean(category || sex || searchInput.value.trim());
+            resetFiltersBtn.hidden = !hasFilter;
+
+            const ranking = getFilteredRanking();
+            tableTitle.textContent = buildTitle(category, sex);
+            resultCount.textContent = ranking.length + (ranking.length > 1 ? " coureurs" : " coureur");
+
+            rankingBody.textContent = "";
+            mobileRanking.textContent = "";
+
+            if (ranking.length === 0) {
+                emptyState.hidden = false;
+                if (currentRanking.length === 0) {
+                    emptyTitle.textContent = "En attente des premières arrivées";
+                    emptyHint.textContent = "Le classement se mettra à jour automatiquement dès le passage d'un coureur.";
+                } else {
+                    emptyTitle.textContent = "Aucun coureur trouvé";
+                    emptyHint.textContent = "Modifiez ou réinitialisez vos filtres pour afficher tout le classement.";
+                }
                 return;
-
             }
 
+            emptyState.hidden = true;
+            const leaderTime = Number(ranking[0].temps_centisecondes);
 
-            /*
-             * Premier message SSE :
-             * état actuel du serveur.
-             */
+            ranking.forEach((coureur, index) => {
+                const position = index + 1;
+                const gap = position === 1
+                    ? "—"
+                    : "+" + formatTime(Number(coureur.temps_centisecondes) - leaderTime);
 
-            if (!sseInitialized) {
+                // Desktop table row
+                const row = document.createElement("tr");
+                row.dataset.dossard = String(coureur.dossard);
 
-                currentRanking =
-                    classement;
+                const tdPos = document.createElement("td");
+                const posWrap = document.createElement("span");
+                if (position <= 3) {
+                    posWrap.className = "cl-pos-cell is-podium";
+                    posWrap.appendChild(createPodiumDot(position));
+                } else {
+                    posWrap.className = "cl-pos-cell is-plain";
+                }
+                posWrap.appendChild(document.createTextNode(String(position)));
+                tdPos.appendChild(posWrap);
+                row.appendChild(tdPos);
 
+                const tdBib = document.createElement("td");
+                const bibSpan = document.createElement("span");
+                bibSpan.className = "cl-bib-text";
+                bibSpan.textContent = "#" + coureur.dossard;
+                tdBib.appendChild(bibSpan);
+                row.appendChild(tdBib);
 
-                applyFilters();
+                const tdName = document.createElement("td");
+                const nameDiv = document.createElement("div");
+                nameDiv.className = "cl-rider-name";
+                nameDiv.textContent = String(coureur.nom || "") + " " + String(coureur.prenom || "");
+                tdName.appendChild(nameDiv);
+                if (coureur.club) {
+                    const clubDiv = document.createElement("div");
+                    clubDiv.className = "cl-rider-club";
+                    clubDiv.textContent = coureur.club;
+                    tdName.appendChild(clubDiv);
+                }
+                row.appendChild(tdName);
 
+                const tdCat = document.createElement("td");
+                const catSpan = document.createElement("span");
+                catSpan.className = "cl-cat-text";
+                catSpan.textContent = coureur.categorie || "";
+                tdCat.appendChild(catSpan);
+                row.appendChild(tdCat);
 
-                sseInitialized = true;
+                const tdFfc = document.createElement("td");
+                const ffcSpan = document.createElement("span");
+                ffcSpan.className = "cl-cat-ffc";
+                ffcSpan.textContent = coureur.categorie_ffc || "-";
+                tdFfc.appendChild(ffcSpan);
+                row.appendChild(tdFfc);
 
+                const tdSex = document.createElement("td");
+                tdSex.className = "col-center";
+                const sexSpan = document.createElement("span");
+                sexSpan.className = "cl-sex-text";
+                sexSpan.textContent = coureur.sexe === "M"
+                    ? "Homme"
+                    : coureur.sexe === "F"
+                        ? "Femme"
+                        : String(coureur.sexe || "");
+                tdSex.appendChild(sexSpan);
+                row.appendChild(tdSex);
 
-                return;
+                const tdTime = document.createElement("td");
+                tdTime.className = "col-num";
+                const timeSpan = document.createElement("span");
+                timeSpan.className = "cl-mono-strong";
+                timeSpan.textContent = coureur.temps || formatTime(coureur.temps_centisecondes);
+                tdTime.appendChild(timeSpan);
+                row.appendChild(tdTime);
 
-            }
+                const tdGap = document.createElement("td");
+                tdGap.className = "col-num";
+                const gapSpan = document.createElement("span");
+                gapSpan.className = "cl-gap-text";
+                gapSpan.textContent = gap;
+                tdGap.appendChild(gapSpan);
+                row.appendChild(tdGap);
 
+                rankingBody.appendChild(row);
 
-            /*
-             * Dossards présents dans
-             * l'ancien classement.
-             */
+                // Mobile card
+                const card = document.createElement("article");
+                card.className = "cl-live-mobile-card";
+                card.dataset.dossard = String(coureur.dossard);
 
-            const oldBibs =
-                new Set(
-                    currentRanking.map(
-                        function(coureur) {
+                const mPos = document.createElement("div");
+                mPos.className = "cl-m-pos" + (position <= 3 ? " is-podium" : "");
+                if (position <= 3) {
+                    mPos.appendChild(createPodiumDot(position));
+                }
+                mPos.appendChild(document.createTextNode(String(position)));
+                card.appendChild(mPos);
 
-                            return String(
-                                coureur.dossard
-                            );
+                const mName = document.createElement("div");
+                mName.className = "cl-m-name";
+                mName.textContent = String(coureur.nom || "") + " " + String(coureur.prenom || "");
+                card.appendChild(mName);
 
-                        }
-                    )
-                );
+                const mTime = document.createElement("div");
+                mTime.className = "cl-m-time";
+                mTime.textContent = coureur.temps || formatTime(coureur.temps_centisecondes);
+                card.appendChild(mTime);
 
+                const mMeta = document.createElement("div");
+                mMeta.className = "cl-m-meta";
+                const metaParts = ["#" + coureur.dossard];
+                if (coureur.categorie) metaParts.push(coureur.categorie);
+                if (coureur.categorie_ffc && coureur.categorie_ffc !== "-") {
+                    metaParts.push(coureur.categorie_ffc);
+                }
+                if (coureur.club) metaParts.push(coureur.club);
+                mMeta.textContent = metaParts.join(" · ");
+                card.appendChild(mMeta);
 
-            /*
-             * Nouveaux coureurs.
-             */
+                const mGap = document.createElement("div");
+                mGap.className = "cl-m-gap";
+                mGap.textContent = gap;
+                card.appendChild(mGap);
 
-            const newBibs =
-                new Set();
+                mobileRanking.appendChild(card);
+            });
+        }
 
+        function animateNewArrivals(newBibs) {
+            if (newBibs.size === 0) return;
 
-            classement.forEach(
-                function(coureur) {
+            newBibs.forEach((bib) => {
+                const escaped = String(bib).replace(/"/g, '\\"');
+                const desktopRow = rankingBody.querySelector('tr[data-dossard="' + escaped + '"]');
+                const mobileCard = mobileRanking.querySelector('.cl-live-mobile-card[data-dossard="' + escaped + '"]');
 
-                    const bib =
-                        String(
-                            coureur.dossard
-                        );
+                if (desktopRow) {
+                    desktopRow.classList.remove("is-new-arrival");
+                    void desktopRow.offsetWidth;
+                    desktopRow.classList.add("is-new-arrival");
+                }
+                if (mobileCard) {
+                    mobileCard.classList.remove("is-new-arrival");
+                    void mobileCard.offsetWidth;
+                    mobileCard.classList.add("is-new-arrival");
+                }
+            });
+        }
 
+        function showNewLeader(coureur) {
+            const existing = document.querySelector(".cl-leader-overlay");
+            if (existing) existing.remove();
+            if (leaderTimer) clearTimeout(leaderTimer);
 
-                    if (
-                        !oldBibs.has(
-                            bib
-                        )
-                    ) {
+            const overlay = document.createElement("div");
+            overlay.className = "cl-leader-overlay";
+            overlay.setAttribute("role", "dialog");
+            overlay.setAttribute("aria-label", "Nouveau leader");
 
-                        newBibs.add(
-                            bib
-                        );
+            const popup = document.createElement("div");
+            popup.className = "cl-leader-popup";
 
+            const iconWrap = document.createElement("div");
+            iconWrap.className = "cl-leader-icon";
+            iconWrap.setAttribute("aria-hidden", "true");
+            const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+            svg.setAttribute("width", "28");
+            svg.setAttribute("height", "28");
+            svg.setAttribute("viewBox", "0 0 24 24");
+            svg.setAttribute("fill", "none");
+            svg.setAttribute("stroke", "currentColor");
+            svg.setAttribute("stroke-width", "2");
+            svg.setAttribute("stroke-linecap", "round");
+            svg.setAttribute("stroke-linejoin", "round");
+            [
+                "M6 9H4.5a2.5 2.5 0 0 1 0-5H6",
+                "M18 9h1.5a2.5 2.5 0 0 0 0-5H18",
+                "M4 22h16",
+                "M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22",
+                "M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22",
+                "M18 2H6v7a6 6 0 0 0 12 0V2Z",
+            ].forEach((d) => {
+                const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+                path.setAttribute("d", d);
+                svg.appendChild(path);
+            });
+            iconWrap.appendChild(svg);
+
+            const title = document.createElement("h2");
+            title.className = "cl-leader-title";
+            title.textContent = "Nouveau leader";
+
+            const name = document.createElement("div");
+            name.className = "cl-leader-name";
+            name.textContent = String(coureur.nom || "") + " " + String(coureur.prenom || "");
+
+            const meta = document.createElement("div");
+            meta.className = "cl-leader-meta";
+            const metaParts = ["Dossard #" + coureur.dossard];
+            if (coureur.categorie) metaParts.push(coureur.categorie);
+            meta.textContent = metaParts.join(" · ");
+
+            const time = document.createElement("div");
+            time.className = "cl-leader-time";
+            time.textContent = coureur.temps || formatTime(coureur.temps_centisecondes);
+
+            const dismiss = document.createElement("div");
+            dismiss.className = "cl-leader-dismiss";
+            dismiss.textContent = "Cliquez n'importe où pour fermer";
+
+            popup.appendChild(iconWrap);
+            popup.appendChild(title);
+            popup.appendChild(name);
+            popup.appendChild(meta);
+            popup.appendChild(time);
+            popup.appendChild(dismiss);
+            overlay.appendChild(popup);
+
+            overlay.addEventListener("click", () => {
+                if (overlay.parentNode) overlay.remove();
+                if (leaderTimer) clearTimeout(leaderTimer);
+            });
+
+            document.body.appendChild(overlay);
+            leaderTimer = setTimeout(() => {
+                if (overlay.parentNode) overlay.remove();
+            }, 4000);
+        }
+
+        function setLiveConnected(connected) {
+            liveStatusPill.classList.toggle("is-reconnecting", !connected);
+            liveStatusDot.classList.toggle("warning", !connected);
+            liveStatusText.textContent = connected ? "En direct" : "Reconnexion…";
+            liveCaption.textContent = connected
+                ? "Mise à jour temps réel"
+                : "Flux interrompu — tentative de reconnexion";
+        }
+
+        // SSE connection
+        if (typeof EventSource !== "undefined" && streamUrl) {
+            const eventSource = new EventSource(streamUrl);
+
+            eventSource.onopen = function () {
+                setLiveConnected(true);
+            };
+
+            eventSource.onmessage = function (event) {
+                try {
+                    const classement = JSON.parse(event.data);
+                    if (!Array.isArray(classement)) {
+                        return;
                     }
 
-                }
-            );
+                    setLiveConnected(true);
 
+                    if (!sseInitialized) {
+                        currentRanking = classement;
+                        applyFilters();
+                        sseInitialized = true;
+                        return;
+                    }
 
-            /*
-             * Ancien leader.
-             */
-
-            const oldLeader =
-                currentRanking.length > 0
-                    ? String(
-                        currentRanking[0]
-                            .dossard
-                    )
-                    : null;
-
-
-            /*
-             * Nouveau leader.
-             */
-
-            const newLeader =
-                classement.length > 0
-                    ? String(
-                        classement[0]
-                            .dossard
-                    )
-                    : null;
-
-
-            const newLeaderArrived =
-                newLeader !== null &&
-                newBibs.has(
-                    newLeader
-                ) &&
-                newLeader !== oldLeader;
-
-
-            /*
-             * Mise à jour du classement.
-             */
-
-            currentRanking =
-                classement;
-
-
-            applyFilters();
-
-
-            /*
-             * L'animation démarre après
-             * le rendu du nouveau tableau.
-             */
-
-            requestAnimationFrame(
-                function() {
-
-                    animateNewArrivals(
-                        newBibs
-                    );
-
-                }
-            );
-
-
-            /*
-             * Popup nouveau leader.
-             */
-
-            if (
-                newLeaderArrived
-            ) {
-
-                const leader =
-                    classement.find(
-                        function(coureur) {
-
-                            return (
-                                String(
-                                    coureur.dossard
-                                ) === newLeader
-                            );
-
+                    const oldBibs = new Set(currentRanking.map((c) => String(c.dossard)));
+                    const newBibs = new Set();
+                    classement.forEach((c) => {
+                        const bib = String(c.dossard);
+                        if (!oldBibs.has(bib)) {
+                            newBibs.add(bib);
                         }
-                    );
+                    });
 
+                    const oldLeader = currentRanking.length > 0 ? String(currentRanking[0].dossard) : null;
+                    const newLeader = classement.length > 0 ? String(classement[0].dossard) : null;
+                    const newLeaderArrived =
+                        newLeader !== null &&
+                        newBibs.has(newLeader) &&
+                        newLeader !== oldLeader;
 
-                if (leader) {
+                    currentRanking = classement;
+                    applyFilters();
 
-                    showNewLeader(
-                        leader
-                    );
+                    requestAnimationFrame(() => {
+                        animateNewArrivals(newBibs);
+                    });
 
+                    if (newLeaderArrived) {
+                        const leader = classement.find((c) => String(c.dossard) === newLeader);
+                        if (leader) {
+                            showNewLeader(leader);
+                        }
+                    }
+                } catch (_err) {
+                    // Ignore malformed SSE payload
                 }
+            };
 
-            }
-
+            eventSource.onerror = function () {
+                setLiveConnected(false);
+            };
         }
 
-        catch (error) {
+        // Filter bindings
+        searchInput.addEventListener("input", applyFilters);
+        categoryFilter.addEventListener("change", applyFilters);
+        sexFilter.addEventListener("change", applyFilters);
+        resetFiltersBtn.addEventListener("click", () => {
+            searchInput.value = "";
+            categoryFilter.value = "";
+            sexFilter.value = "";
+            applyFilters();
+        });
 
-            console.error(
-                "Erreur dans le flux SSE :",
-                error
-            );
-
-        }
-
-    };
-
-
-eventSource.onerror =
-    function(error) {
-
-        console.error(
-            "Connexion SSE interrompue.",
-            error
-        );
-
-    };
-
-
-/* ==========================================================
-   RECHERCHE ET FILTRES
-========================================================== */
-
-searchInput.addEventListener(
-    "input",
-    applyFilters
-);
-
-
-categoryFilter.addEventListener(
-    "change",
-    applyFilters
-);
-
-
-sexFilter.addEventListener(
-    "change",
-    applyFilters
-);
-
-
-/* ==========================================================
-   AFFICHAGE INITIAL
-========================================================== */
-
-applyFilters();
-
+        // Initial render
+        applyFilters();
+    })();
 </script>
 
 </body>
-
 </html>
-

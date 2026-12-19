@@ -1,272 +1,112 @@
 <!DOCTYPE html>
-
 <html lang="fr">
-
 <head>
-
     <meta charset="UTF-8">
-
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0"
-    >
-
-    <title>
-        ChronoLive - Nouvelle course
-    </title>
-
-    <style>
-
-        * {
-            box-sizing: border-box;
-        }
-
-        body {
-            margin: 0;
-
-            min-height: 100vh;
-
-            font-family:
-                Arial,
-                Helvetica,
-                sans-serif;
-
-            background: #f4f6f8;
-            color: #111827;
-
-            display: flex;
-            justify-content: center;
-            align-items: center;
-        }
-
-        .container {
-            width: 100%;
-            max-width: 600px;
-
-            padding: 30px;
-        }
-
-        .card {
-            background: white;
-
-            padding: 30px;
-
-            border-radius: 14px;
-
-            box-shadow:
-                0 4px 15px
-                rgba(0, 0, 0, 0.06);
-        }
-
-        h1 {
-            margin-top: 0;
-
-            text-align: center;
-
-            font-size: 24px;
-        }
-
-        .form-group {
-            margin-bottom: 18px;
-        }
-
-        label {
-            display: block;
-
-            margin-bottom: 7px;
-
-            font-size: 13px;
-            font-weight: 700;
-        }
-
-        input,
-        select {
-            width: 100%;
-
-            padding: 11px 12px;
-
-            border:
-                1px solid #d1d5db;
-
-            border-radius: 7px;
-
-            font-size: 14px;
-
-            background: white;
-        }
-
-        .actions {
-            margin-top: 28px;
-
-            display: flex;
-
-            flex-direction: column;
-
-            gap: 10px;
-        }
-
-        button,
-        .button {
-            width: 100%;
-
-            padding: 12px;
-
-            border-radius: 8px;
-
-            font-size: 14px;
-            font-weight: 700;
-
-            text-align: center;
-
-            text-decoration: none;
-
-            cursor: pointer;
-        }
-
-        button {
-            border: 1px solid #111827;
-
-            background: #111827;
-            color: white;
-        }
-
-        .button {
-            border:
-                1px solid #d1d5db;
-
-            background: white;
-            color: #111827;
-        }
-
-    </style>
-
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ChronoLive — Nouvelle course</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/chronolive.css') }}">
 </head>
-
-
 <body>
 
-<div class="container">
+<div class="cl-page cl-page--narrow">
+    <header class="cl-topbar">
+        <div class="cl-topbar-spacer" aria-hidden="true"></div>
+        <div class="cl-brand-center">
+            <a href="{{ url_for('accueil') }}" class="cl-brand-link">
+                <h1 class="cl-brand-title">
+                    <span class="cl-brand-mark" aria-hidden="true">
+                        <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="12" cy="13" r="8"></circle>
+                            <path d="M12 9v4l2.5 1.5"></path>
+                            <path d="M10 2h4"></path>
+                        </svg>
+                    </span>
+                    ChronoLive
+                </h1>
+            </a>
+        </div>
+        <div class="cl-topbar-right">
+            <a href="{{ url_for('accueil') }}" class="cl-topbar-link">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M19 12H5"></path>
+                    <path d="m12 19-7-7 7-7"></path>
+                </svg>
+                Retour
+            </a>
+        </div>
+    </header>
 
-    <div class="card">
+    <main>
+        <section class="cl-form-card">
+            <h2 class="cl-form-heading">Nouvelle course</h2>
+            <p class="cl-form-subtitle">Une base de données dédiée est créée puis chargée automatiquement.</p>
 
-        <h1>
-            Nouvelle course
-        </h1>
+            <form method="POST" action="{{ url_for('creer_course') }}" class="cl-form-stack">
+                <div class="cl-field">
+                    <label for="nom" class="cl-label">Nom de la course <span class="cl-required" aria-hidden="true">*</span></label>
+                    <input
+                        id="nom"
+                        name="nom"
+                        type="text"
+                        class="cl-input"
+                        placeholder="Ex. Contre-la-montre OMS"
+                        required
+                    >
+                </div>
 
+                <div class="cl-form-grid">
+                    <div class="cl-field">
+                        <label for="date" class="cl-label">Date <span class="cl-required" aria-hidden="true">*</span></label>
+                        <input
+                            id="date"
+                            name="date"
+                            type="date"
+                            class="cl-input"
+                            required
+                        >
+                    </div>
 
-        <form
-            method="POST"
-            action="{{ url_for('creer_course') }}"
-        >
+                    <div class="cl-field">
+                        <label for="heure_depart" class="cl-label">Heure de départ</label>
+                        <input
+                            id="heure_depart"
+                            name="heure_depart"
+                            type="time"
+                            class="cl-input"
+                        >
+                    </div>
+                </div>
 
-            <div class="form-group">
+                <div class="cl-form-grid">
+                    <div class="cl-field">
+                        <label for="type_course" class="cl-label">Type <span class="cl-required" aria-hidden="true">*</span></label>
+                        <select id="type_course" name="type_course" class="cl-input" required>
+                            {% for type in types_course %}
+                                <option value="{{ type }}">{{ type }}</option>
+                            {% endfor %}
+                        </select>
+                    </div>
 
-                <label for="nom">
-                    Nom
-                </label>
+                    <div class="cl-field">
+                        <label for="lieu" class="cl-label">Lieu</label>
+                        <input
+                            id="lieu"
+                            name="lieu"
+                            type="text"
+                            class="cl-input"
+                            placeholder="Ex. Tullins"
+                        >
+                    </div>
+                </div>
 
-                <input
-                    id="nom"
-                    name="nom"
-                    type="text"
-                    required
-                >
-
-            </div>
-
-
-            <div class="form-group">
-
-                <label for="date">
-                    Date
-                </label>
-
-                <input
-                    id="date"
-                    name="date"
-                    type="date"
-                    required
-                >
-
-            </div>
-
-
-            <div class="form-group">
-
-                <label for="lieu">
-                    Lieu
-                </label>
-
-                <input
-                    id="lieu"
-                    name="lieu"
-                    type="text"
-                >
-
-            </div>
-
-
-            <div class="form-group">
-
-                <label for="type_course">
-                    Type
-                </label>
-
-                <select
-                    id="type_course"
-                    name="type_course"
-                    required
-                >
-
-                    {% for type in types_course %}
-
-                        <option value="{{ type }}">
-                            {{ type }}
-                        </option>
-
-                    {% endfor %}
-
-                </select>
-
-            </div>
-
-
-            <div class="form-group">
-
-                <label for="heure_depart">
-                    Heure de départ
-                </label>
-
-                <input
-                    id="heure_depart"
-                    name="heure_depart"
-                    type="time"
-                >
-
-            </div>
-
-
-            <div class="actions">
-
-                <button type="submit">
-                    Créer la course
-                </button>
-
-                <a
-                    href="{{ url_for('accueil') }}"
-                    class="button"
-                >
-                    Retour
-                </a>
-
-            </div>
-
-        </form>
-
-    </div>
-
+                <div class="cl-form-actions">
+                    <a href="{{ url_for('accueil') }}" class="cl-btn cl-btn--secondary">Annuler</a>
+                    <button type="submit" class="cl-btn cl-btn--primary">Créer et charger la course</button>
+                </div>
+            </form>
+        </section>
+    </main>
 </div>
 
 </body>
-
 </html>

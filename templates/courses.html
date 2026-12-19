@@ -1,321 +1,329 @@
 <!DOCTYPE html>
-
 <html lang="fr">
-
 <head>
-
     <meta charset="UTF-8">
-
-    <meta
-        name="viewport"
-        content="width=device-width, initial-scale=1.0"
-    >
-
-    <title>
-        ChronoLive - Gestion des courses
-    </title>
-
-    <style>
-
-        * {
-            box-sizing: border-box;
-        }
-
-        body {
-            margin: 0;
-
-            min-height: 100vh;
-
-            font-family:
-                Arial,
-                Helvetica,
-                sans-serif;
-
-            background: #f4f6f8;
-            color: #111827;
-
-            display: flex;
-            justify-content: center;
-            align-items: center;
-        }
-
-        .container {
-            width: 100%;
-            max-width: 950px;
-
-            padding: 45px;
-        }
-
-        .header {
-            text-align: center;
-
-            margin-bottom: 45px;
-        }
-
-        .logo {
-            font-size: 42px;
-            font-weight: 700;
-        }
-
-        .subtitle {
-            margin-top: 12px;
-
-            color: #6b7280;
-
-            font-size: 20px;
-        }
-
-        .actions {
-            display: flex;
-            justify-content: center;
-
-            gap: 18px;
-
-            margin-bottom: 40px;
-        }
-
-        .button {
-            display: inline-block;
-
-            padding: 16px 28px;
-
-            border-radius: 10px;
-
-            text-decoration: none;
-
-            font-size: 17px;
-            font-weight: 700;
-
-            border: 1px solid #d1d5db;
-
-            background: white;
-            color: #111827;
-        }
-
-        .button.primary {
-            background: #111827;
-            color: white;
-
-            border-color: #111827;
-        }
-
-        .courses {
-            display: flex;
-
-            flex-direction: column;
-
-            gap: 16px;
-        }
-
-        .course {
-            background: white;
-
-            border-radius: 14px;
-
-            padding: 24px 26px;
-
-            box-shadow:
-                0 4px 14px
-                rgba(0, 0, 0, 0.07);
-
-            display: flex;
-
-            align-items: center;
-            justify-content: space-between;
-
-            gap: 25px;
-        }
-
-        .course-name {
-            font-size: 21px;
-            font-weight: 700;
-        }
-
-        .course-info {
-            margin-top: 8px;
-
-            color: #6b7280;
-
-            font-size: 16px;
-
-            line-height: 1.5;
-        }
-
-        .course-actions {
-            display: flex;
-
-            gap: 10px;
-
-            flex-shrink: 0;
-        }
-
-        .course-actions .button {
-            padding:
-                13px 20px;
-
-            font-size: 16px;
-        }
-
-        .empty {
-            padding: 45px;
-
-            background: white;
-
-            border-radius: 14px;
-
-            text-align: center;
-
-            color: #6b7280;
-
-            font-size: 18px;
-
-            line-height: 1.6;
-        }
-
-    </style>
-
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ChronoLive — Gestion des courses</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/chronolive.css') }}">
 </head>
-
-
 <body>
 
-<div class="container">
+{% macro race_badge_class(race_type) -%}
+    {%- if race_type == 'CLM' -%}
+        cl-badge cl-badge--clm
+    {%- elif race_type == 'Grimpée' -%}
+        cl-badge cl-badge--grimpee
+    {%- else -%}
+        cl-badge cl-badge--criterium
+    {%- endif -%}
+{%- endmacro %}
 
-
-    <!-- ------------------------------------------------
-         EN-TÊTE
-    ------------------------------------------------- -->
-
-    <div class="header">
-
-        <div class="logo">
-            ChronoLive
+<div class="cl-page">
+    <header class="cl-topbar">
+        <div class="cl-topbar-spacer" aria-hidden="true"></div>
+        <div class="cl-brand-center">
+            <h1 class="cl-brand-title">
+                <span class="cl-brand-mark" aria-hidden="true">
+                    <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="13" r="8"></circle>
+                        <path d="M12 9v4l2.5 1.5"></path>
+                        <path d="M10 2h4"></path>
+                    </svg>
+                </span>
+                ChronoLive
+            </h1>
+            <p class="cl-brand-sub">Gestion des courses</p>
         </div>
-
-        <div class="subtitle">
-            Gestion des courses
-        </div>
-
-    </div>
-
-
-    <!-- ------------------------------------------------
-         ACTION PRINCIPALE
-    ------------------------------------------------- -->
-
-    <div class="actions">
-
-        <a
-            href="{{ url_for('nouvelle_course') }}"
-            class="button primary"
-        >
-            Nouvelle course
-        </a>
-
-        <a
-            href="{{ url_for('controle.controle') }}"
-            class="button"
-        >
-            Gestionnaire de modules
-        </a>
-
-        {% if module_enabled("detection_live") %}
-            <a
-                href="{{ url_for('detection_live.detection_page') }}"
-                class="button"
-            >
-                Suivi détection
+        <div class="cl-topbar-right">
+            <a href="{{ url_for('controle.controle') }}" class="cl-topbar-link">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="3" width="7" height="7" rx="1.5"></rect>
+                    <rect x="14" y="3" width="7" height="7" rx="1.5"></rect>
+                    <rect x="14" y="14" width="7" height="7" rx="1.5"></rect>
+                    <rect x="3" y="14" width="7" height="7" rx="1.5"></rect>
+                </svg>
+                Gestionnaire de modules
             </a>
-        {% endif %}
+        </div>
+    </header>
 
-    </div>
-
-
-    <!-- ------------------------------------------------
-         LISTE DES COURSES
-    ------------------------------------------------- -->
-
-    {% if courses %}
-
-        <div class="courses">
-
-            {% for course in courses %}
-
-                <div class="course">
-
-                    <div>
-
-                        <div class="course-name">
-
-                            {{ course.nom }}
-
-                        </div>
-
-                        <div class="course-info">
-
-                            {{ course.date.strftime("%d/%m/%Y") }}
-
-                            {% if course.lieu %}
-
-                                — {{ course.lieu }}
-
-                            {% endif %}
-
-                            — {{ course.type_course }}
-
-                        </div>
-
+    <main>
+        {% if featured_race %}
+            {% set featured_date_fr = featured_race.date.strftime('%d/%m/%Y') if featured_race.date else '' %}
+            {% set featured_search = (featured_race.nom ~ ' ' ~ (featured_race.lieu or '') ~ ' ' ~ featured_date_fr ~ ' ' ~ (featured_race.type_course or '')) | lower %}
+            <section
+                class="cl-featured-card{% if featured_is_today %} cl-featured-card--today{% elif not featured_is_upcoming %} cl-featured-card--past{% endif %}"
+                data-race-card="featured"
+                data-type="{{ featured_race.type_course }}"
+                data-search="{{ featured_search }}"
+            >
+                <div class="cl-featured-main">
+                    <div class="cl-featured-badges">
+                        {% if featured_is_today %}
+                            <span class="cl-eyebrow cl-eyebrow--today">
+                                <span class="cl-eyebrow-dot" aria-hidden="true"></span>
+                                Aujourd'hui
+                            </span>
+                        {% elif featured_is_upcoming %}
+                            <span class="cl-eyebrow">
+                                <span class="cl-eyebrow-dot" aria-hidden="true"></span>
+                                Prochaine course
+                            </span>
+                        {% else %}
+                            <span class="cl-eyebrow cl-eyebrow--past">
+                                <span class="cl-eyebrow-dot" aria-hidden="true"></span>
+                                Dernière course
+                            </span>
+                        {% endif %}
+                        <span class="{{ race_badge_class(featured_race.type_course) }}">{{ featured_race.type_course }}</span>
                     </div>
+                    <h2 class="cl-featured-title">{{ featured_race.nom }}</h2>
+                    <p class="cl-featured-meta">
+                        {%- if featured_date_fr %}{{ featured_date_fr }}{% endif -%}
+                        {%- if featured_race.lieu %}{% if featured_date_fr %} · {% endif %}{{ featured_race.lieu }}{% endif -%}
+                        {%- if featured_race.heure_depart %}{% if featured_date_fr or featured_race.lieu %} · {% endif %}Départ {{ featured_race.heure_depart.strftime('%H:%M') }}{% endif -%}
+                    </p>
+                </div>
+                <div class="cl-featured-actions">
+                    <a
+                        href="{{ url_for('modifier_course', nom_fichier=featured_race.fichier.name) }}"
+                        class="cl-btn cl-btn--secondary"
+                    >Modifier</a>
+                    <a
+                        href="{{ url_for('charger_course', nom_fichier=featured_race.fichier.name) }}"
+                        class="cl-btn cl-btn--primary"
+                    >Charger la course</a>
+                </div>
+            </section>
 
+            <div class="cl-toolbar">
+                <div class="cl-toolbar-left">
+                    <a href="{{ url_for('nouvelle_course') }}" class="cl-btn cl-btn--quiet">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true">
+                            <path d="M12 5v14M5 12h14"></path>
+                        </svg>
+                        Nouvelle course
+                    </a>
 
-                    <div class="course-actions">
-
-                        <a
-                            href="{{ url_for(
-                                'modifier_course',
-                                nom_fichier=course.fichier.name
-                            ) }}"
-                            class="button"
-                        >
-                            Modifier
-                        </a>
-
-                        <a
-                            href="{{ url_for(
-                                'charger_course',
-                                nom_fichier=course.fichier.name
-                            ) }}"
-                            class="button primary"
-                        >
-                            Charger
-                        </a>
-
-                    </div>
-
+                    {% if courses | length > 1 %}
+                        <span class="cl-divider-v" aria-hidden="true"></span>
+                        <div class="cl-chip-group" role="group" aria-label="Filtrer par type de course">
+                            <button type="button" class="cl-chip is-active" data-filter-type="all" aria-pressed="true">
+                                <span>Toutes</span>
+                                <span class="cl-chip-count">{{ courses | length }}</span>
+                            </button>
+                            {% for race_type in types_course %}
+                                {% set type_count = courses | selectattr('type_course', 'equalto', race_type) | list | length %}
+                                <button type="button" class="cl-chip" data-filter-type="{{ race_type }}" aria-pressed="false">
+                                    <span>{{ race_type }}</span>
+                                    <span class="cl-chip-count">{{ type_count }}</span>
+                                </button>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
                 </div>
 
-            {% endfor %}
+                {% if courses | length > 1 %}
+                    <div class="cl-search-wrap">
+                        <svg class="cl-search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <circle cx="11" cy="11" r="8"></circle>
+                            <path d="m21 21-4.3-4.3"></path>
+                        </svg>
+                        <input
+                            id="raceSearch"
+                            type="search"
+                            class="cl-search-input"
+                            placeholder="Rechercher une course..."
+                            aria-label="Rechercher une course"
+                        >
+                    </div>
+                {% endif %}
+            </div>
 
-        </div>
+            {% if upcoming_races or past_races %}
+                <div class="cl-timeline" id="timelineContainer">
+                    {% if upcoming_races %}
+                        <div class="cl-timeline-group" id="groupUpcoming">
+                            <div class="cl-timeline-marker is-upcoming">
+                                <span class="cl-timeline-marker-dot" aria-hidden="true"></span>
+                                <span class="cl-timeline-label">À venir</span>
+                            </div>
+                            <div class="cl-timeline-items">
+                                {% for course in upcoming_races %}
+                                    {% set date_fr = course.date.strftime('%d/%m/%Y') if course.date else '' %}
+                                    {% set row_search = (course.nom ~ ' ' ~ (course.lieu or '') ~ ' ' ~ date_fr ~ ' ' ~ (course.type_course or '')) | lower %}
+                                    <article
+                                        class="cl-timeline-row is-upcoming"
+                                        data-race-card="upcoming"
+                                        data-type="{{ course.type_course }}"
+                                        data-search="{{ row_search }}"
+                                    >
+                                        <div class="cl-row-main">
+                                            <div class="cl-row-date">{{ date_fr }}</div>
+                                            <div class="cl-row-info">
+                                                <div class="cl-row-title-line">
+                                                    <span class="cl-row-name">{{ course.nom }}</span>
+                                                    <span class="{{ race_badge_class(course.type_course) }}">{{ course.type_course }}</span>
+                                                </div>
+                                                {% if course.lieu or course.heure_depart %}
+                                                    <div class="cl-row-meta">
+                                                        {%- if course.lieu %}{{ course.lieu }}{% endif -%}
+                                                        {%- if course.heure_depart %}{% if course.lieu %} · {% endif %}Départ {{ course.heure_depart.strftime('%H:%M') }}{% endif -%}
+                                                    </div>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+                                        <div class="cl-row-actions">
+                                            <a
+                                                href="{{ url_for('modifier_course', nom_fichier=course.fichier.name) }}"
+                                                class="cl-btn cl-btn--secondary cl-btn--sm"
+                                            >Modifier</a>
+                                            <a
+                                                href="{{ url_for('charger_course', nom_fichier=course.fichier.name) }}"
+                                                class="cl-btn cl-btn--primary cl-btn--sm"
+                                            >Charger</a>
+                                        </div>
+                                    </article>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    {% endif %}
 
-    {% else %}
+                    {% if past_races %}
+                        <div class="cl-timeline-group" id="groupPast">
+                            <div class="cl-timeline-marker">
+                                <span class="cl-timeline-marker-dot" aria-hidden="true"></span>
+                                <span class="cl-timeline-label">Passées</span>
+                            </div>
+                            <div class="cl-timeline-items">
+                                {% for course in past_races %}
+                                    {% set date_fr = course.date.strftime('%d/%m/%Y') if course.date else '' %}
+                                    {% set row_search = (course.nom ~ ' ' ~ (course.lieu or '') ~ ' ' ~ date_fr ~ ' ' ~ (course.type_course or '')) | lower %}
+                                    <article
+                                        class="cl-timeline-row"
+                                        data-race-card="past"
+                                        data-type="{{ course.type_course }}"
+                                        data-search="{{ row_search }}"
+                                    >
+                                        <div class="cl-row-main">
+                                            <div class="cl-row-date">{{ date_fr }}</div>
+                                            <div class="cl-row-info">
+                                                <div class="cl-row-title-line">
+                                                    <span class="cl-row-name">{{ course.nom }}</span>
+                                                    <span class="{{ race_badge_class(course.type_course) }}">{{ course.type_course }}</span>
+                                                </div>
+                                                {% if course.lieu or course.heure_depart %}
+                                                    <div class="cl-row-meta">
+                                                        {%- if course.lieu %}{{ course.lieu }}{% endif -%}
+                                                        {%- if course.heure_depart %}{% if course.lieu %} · {% endif %}Départ {{ course.heure_depart.strftime('%H:%M') }}{% endif -%}
+                                                    </div>
+                                                {% endif %}
+                                            </div>
+                                        </div>
+                                        <div class="cl-row-actions">
+                                            <a
+                                                href="{{ url_for('modifier_course', nom_fichier=course.fichier.name) }}"
+                                                class="cl-btn cl-btn--secondary cl-btn--sm"
+                                            >Modifier</a>
+                                            <a
+                                                href="{{ url_for('charger_course', nom_fichier=course.fichier.name) }}"
+                                                class="cl-btn cl-btn--primary cl-btn--sm"
+                                            >Charger</a>
+                                        </div>
+                                    </article>
+                                {% endfor %}
+                            </div>
+                        </div>
+                    {% endif %}
+                </div>
+            {% endif %}
 
-        <div class="empty">
-
-            Aucune course enregistrée.
-
-            <br><br>
-
-            Créez votre première course pour commencer.
-
-        </div>
-
-    {% endif %}
-
-
+            <div class="cl-empty-search cl-hidden" id="emptySearchState">
+                Aucune course ne correspond à votre recherche.
+            </div>
+        {% else %}
+            <section class="cl-empty-card">
+                <h2 class="cl-empty-title">Aucune course enregistrée</h2>
+                <p class="cl-empty-desc">Créez votre première épreuve pour préparer les inscriptions et le chronométrage.</p>
+                <a href="{{ url_for('nouvelle_course') }}" class="cl-btn cl-btn--primary">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" aria-hidden="true">
+                        <path d="M12 5v14M5 12h14"></path>
+                    </svg>
+                    Nouvelle course
+                </a>
+            </section>
+        {% endif %}
+    </main>
 </div>
 
+{% if courses | length > 1 %}
+<script>
+    // Client-side filtering across the featured card and season timeline.
+    (function () {
+        var chips = Array.prototype.slice.call(document.querySelectorAll('[data-filter-type]'));
+        var searchInput = document.getElementById('raceSearch');
+        var cards = Array.prototype.slice.call(document.querySelectorAll('[data-race-card]'));
+        var groupUpcoming = document.getElementById('groupUpcoming');
+        var groupPast = document.getElementById('groupPast');
+        var timelineContainer = document.getElementById('timelineContainer');
+        var emptyState = document.getElementById('emptySearchState');
+        var activeType = 'all';
+
+        function applyFilters() {
+            var query = searchInput ? searchInput.value.trim().toLowerCase() : '';
+            var totalVisible = 0;
+            var upcomingVisible = 0;
+            var pastVisible = 0;
+
+            cards.forEach(function (card) {
+                var cardType = card.getAttribute('data-type') || '';
+                var cardSearch = card.getAttribute('data-search') || '';
+                var matchesType = activeType === 'all' || cardType === activeType;
+                var matchesQuery = !query || cardSearch.indexOf(query) !== -1;
+                var visible = matchesType && matchesQuery;
+
+                card.classList.toggle('cl-hidden', !visible);
+
+                if (visible) {
+                    totalVisible += 1;
+                    var role = card.getAttribute('data-race-card');
+                    if (role === 'upcoming') upcomingVisible += 1;
+                    if (role === 'past') pastVisible += 1;
+                }
+            });
+
+            if (groupUpcoming) {
+                groupUpcoming.classList.toggle('cl-hidden', upcomingVisible === 0);
+            }
+            if (groupPast) {
+                groupPast.classList.toggle('cl-hidden', pastVisible === 0);
+            }
+            if (timelineContainer) {
+                timelineContainer.classList.toggle('cl-hidden', upcomingVisible === 0 && pastVisible === 0);
+            }
+            if (emptyState) {
+                emptyState.classList.toggle('cl-hidden', totalVisible > 0);
+            }
+        }
+
+        chips.forEach(function (chip) {
+            chip.addEventListener('click', function () {
+                activeType = chip.getAttribute('data-filter-type') || 'all';
+                chips.forEach(function (btn) {
+                    var isCurrent = btn === chip;
+                    btn.classList.toggle('is-active', isCurrent);
+                    btn.setAttribute('aria-pressed', isCurrent ? 'true' : 'false');
+                });
+                applyFilters();
+            });
+        });
+
+        if (searchInput) {
+            searchInput.addEventListener('input', applyFilters);
+        }
+    })();
+</script>
+{% endif %}
+
 </body>
-
 </html>
-

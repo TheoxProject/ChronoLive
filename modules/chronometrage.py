@@ -418,6 +418,7 @@ def chronometrage():
             course_nom=course.nom,
             course_lieu=course.lieu,
             course_date=course.date,
+            course_type=course.type_course,
             arrivees_en_attente=arrivees_a_associer,
             arrivees_associees=arrivees_associees,
             prochains_partants=prochains_partants,
