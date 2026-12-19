@@ -4,30 +4,36 @@ Application web de gestion et de chronométrage de courses cyclistes, développ�
 
 ## Contexte
 
-ChronoLive a été développé comme projet bénévole pour un club cycliste afin de disposer d'un outil dédié à la gestion et au chronométrage de compétitions (contre-la-montre, grimpée et critérium).
+ChronoLive a été développé comme projet bénévole pour un club cycliste afin de disposer d'un outil fiable, lisible en extérieur et simple à opérer le jour J (contre-la-montre, grimpée et critérium).
+
+L'ensemble des pages partage une interface unifiée **Ambre / Or & Graphite** centralisée dans `static/css/chronolive.css`, **100 % hors ligne** (aucun CDN ni police externe, icônes SVG intégrées).
 
 ## Modules principaux
 
-- **Inscription** — gestion des coureurs, dossards, catégories et heures de départ.
-- **Chronométrage** — enregistrement et association des arrivées, avec gestion des statuts.
-- **Classement live** — diffusion du classement en temps réel via Server-Sent Events (SSE).
-- **Résultats** — consultation des classements et export en PDF, PNG, Excel et CSV.
-- **Dashboard** — suivi de l'état de la course et du fonctionnement du système.
-- **Suivi Détection (`/detection`)** — page opérateur privée (port `5001`) de supervision en direct du pipeline vidéo : flux MJPEG annoté/brut, zone ROI interactive, suivi des cyclistes et lecture des dossards dorsaux avant et pendant la course (sans écriture automatique dans SQLite à cette étape).
+- **Accueil & Gestion des courses** — mise en avant de la prochaine course, frise chronologique des épreuves à venir et passées, création et modification (CLM, Grimpée, Critérium).
+- **Tableau de bord** — cockpit temps réel de la course et raccourcis ordonnés (`Inscriptions` → `Chronométrage` → `Résultats` → `Classement live` → `Détection`), plus l'accès au **Gestionnaire de modules**.
+- **Inscriptions** — gestion des coureurs, dossards, catégories, édition en ligne, filtres et heures de départ.
+- **Chronométrage** — mode manuel verrouillé dans le cœur : enregistrement des arrivées et arrivées manquées, association aux dossards et gestion des statuts.
+- **Résultats** — rafraîchissement automatique en direct et panneau d'export rétractable (PDF, PNG, Excel, CSV et archive ZIP multi-catégories).
+- **Classement live** — diffusion publique du classement en temps réel via Server-Sent Events (SSE) sur le port `5000`, adaptée au mobile comme à l'écran desktop.
+- **Suivi Détection (`/detection`)** — page opérateur privée (port `5001`) de supervision du pipeline vidéo : flux MJPEG annoté/brut, zone ROI interactive, suivi des cyclistes et lecture des dossards dorsaux avant et pendant la course (sans écriture automatique dans SQLite à cette étape).
+- **Debug Database (`/debug/database/`)** — inspecteur SQLite en lecture seule réservé au port privé : sélecteur de tables (`courses`, `coureurs`, `arrivees`), mise en évidence des valeurs `NULL`, recherche et filtres par statut ou association.
 - **Détection autonome (`detection/`)** — module autonome 2 étapes (WebSocket caméra S24 / rejeu vidéo + YOLO26 OpenVINO + ByteTrack `person`/`bicycle` + OCR asynchrone RapidOCR/EasyOCR) relié à ChronoLive par un pont local `127.0.0.1:8766`.
 
 ## Architecture modulaire (Cœur + Modules optionnels)
 
 ChronoLive s'appuie sur un noyau (`core/`) qui charge automatiquement :
 
-- **Modules cœur (obligatoires)** : `dashboard`, `inscription`, `chronometrage` (mode manuel & arrivées manquées), `resultats` et `controle` (`/controle`). L'application refuse de les désactiver afin de garantir le fonctionnement minimal le jour de la course.
-- **Modules optionnels** : découverts automatiquement dans `modules/` (comme `classement_live`) et `debug/database.py`. Si un module optionnel est désactivé, absent ou en erreur, ChronoLive démarre et fonctionne normalement sans lui.
+- **Modules cœur (verrouillés)** : `dashboard`, `inscription`, `chronometrage` (mode manuel & arrivées manquées), `resultats` et `controle` (`/controle`). L'application refuse de les désactiver afin de garantir le fonctionnement minimal le jour de la course.
+- **Modules optionnels** : découverts automatiquement dans `modules/` (`classement_live`, `detection_live`) et `debug/database.py`. Si un module optionnel est désactivé, absent ou en erreur, ChronoLive démarre et fonctionne normalement sans lui.
 
-### Gestionnaire de modules (`/controle`) et pilotage à chaud
+### Gestionnaire de modules (`/controle`)
 
 Accessible sur le port privé (`http://127.0.0.1:5001/controle`) **avant** comme **pendant** la course :
-- Visualisation des modules cœur, des modules optionnels, des erreurs isolées et du slot en attente pour le futur chronométrage automatique.
-- Activation / mise en veille **à chaud** des modules optionnels sans redémarrage, avec sauvegarde locale automatique dans `modules_state.json` (gitignored).
+- Carte de topologie interactive des modules cœur verrouillés, des modules optionnels, des erreurs isolées et de l'emplacement prévu pour le futur chronométrage automatique.
+- Activation / mise en veille **sans redémarrage** des modules optionnels, avec sauvegarde locale automatique dans `modules_state.json` (gitignored).
+- Commande `tailscale funnel 5000` prête à copier directement dans l'inspecteur du module **Classement Live**.
+- Écrans d'indisponibilité `503` dédiés : page publique de mise en pause avec vérification automatique (sans lien opérateur) sur le port `5000`, et page de veille privée pointant vers `/controle` sur le port `5001`.
 
 ### Désactiver un ou plusieurs modules au démarrage
 
@@ -53,17 +59,17 @@ flowchart TD
     CFG --> C1["CLM · Grimpée · Critérium"]
     C1 --> DB[("SQLite · 1 base / course")]
 
-    CHR --> MAN["Manuel"]
-    CHR --> AUTO["Automatique"]
+    CHR --> MAN["Manuel (Cœur verrouillé)"]
+    CHR --> AUTO["Automatique (Slot prêt)"]
     AUTO -.-> DET["detection/ · Caméra Android"]
-    DET --> AI["YOLO / OpenVINO + EasyOCR"]
+    DET --> AI["YOLO / OpenVINO + OCR"]
 
     DIF --> LIVE["Classement live · Port 5000"]
     DIF --> EXP["Exports · PDF · PNG · Excel · CSV"]
 
-    classDef primary fill:#1f6feb,stroke:#1f6feb,color:#ffffff
-    classDef ai fill:#8957e5,stroke:#8957e5,color:#ffffff
-    classDef live fill:#238636,stroke:#238636,color:#ffffff
+    classDef primary fill:#111827,stroke:#111827,color:#f59e0b
+    classDef ai fill:#d97706,stroke:#b45309,color:#ffffff
+    classDef live fill:#059669,stroke:#047857,color:#ffffff
 
     class CL primary
     class AI ai
@@ -98,6 +104,7 @@ python app.py
 ```
 
 - Interface privée d'organisation : `http://127.0.0.1:5001/`
+- Gestionnaire de modules : `http://127.0.0.1:5001/controle`
 - Classement live public : `http://0.0.0.0:5000/classement_live` (exposable sur internet via `tailscale funnel 5000`)
 
 ### Module de détection autonome
@@ -111,7 +118,7 @@ Consultez [detection/README.md](detection/README.md) pour la configuration avanc
 ## Tests
 
 ```powershell
-# Architecture modulaire et cœur Flask
+# Architecture modulaire, UI et cœur Flask
 python -m unittest discover -s tests -v
 
 # Module de détection autonome
