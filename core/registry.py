@@ -38,6 +38,7 @@ class ModuleSpec:
     display_name: str | None = None
     description: str = ""
     icon: str = "module"
+    allow_without_race: bool = False
 
 
 class ModuleRegistry:
@@ -423,6 +424,18 @@ class ModuleRegistry:
                 endpoint in spec.public_endpoints
                 for spec in self._loaded.values()
             )
+
+    def is_endpoint_allowed_without_race(self, endpoint: str | None) -> bool:
+        """Return ``True`` if ``endpoint`` belongs to an active module allowed pre-race."""
+        if not endpoint or "." not in endpoint:
+            return False
+        blueprint_name = endpoint.split(".", 1)[0]
+        with self._lock:
+            owner = self._blueprint_owners.get(blueprint_name)
+            if owner is None or owner in self._standby:
+                return False
+            spec = self._loaded.get(owner)
+            return bool(spec and spec.allow_without_race)
 
     def get_module_status(self, name: str) -> dict[str, Any] | None:
         """Query the optional ``get_status`` callback for an active module safely."""

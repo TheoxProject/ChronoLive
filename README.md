@@ -13,7 +13,8 @@ ChronoLive a été développé comme projet bénévole pour un club cycliste afi
 - **Classement live** — diffusion du classement en temps réel via Server-Sent Events (SSE).
 - **Résultats** — consultation des classements et export en PDF, PNG, Excel et CSV.
 - **Dashboard** — suivi de l'état de la course et du fonctionnement du système.
-- **Détection autonome (`detection/`)** — module autonome (WebSocket + YOLO/OpenVINO + EasyOCR) en cours de développement pour détecter les coureurs et lire les dossards depuis un flux caméra Android.
+- **Suivi Détection (`/detection`)** — page opérateur privée (port `5001`) de supervision en direct du pipeline vidéo : flux MJPEG annoté/brut, zone ROI interactive, suivi des cyclistes et lecture des dossards dorsaux avant et pendant la course (sans écriture automatique dans SQLite à cette étape).
+- **Détection autonome (`detection/`)** — module autonome 2 étapes (WebSocket caméra S24 / rejeu vidéo + YOLO26 OpenVINO + ByteTrack `person`/`bicycle` + OCR asynchrone RapidOCR/EasyOCR) relié à ChronoLive par un pont local `127.0.0.1:8766`.
 
 ## Architecture modulaire (Cœur + Modules optionnels)
 

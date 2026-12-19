@@ -5,22 +5,21 @@ Ce prototype est exécuté séparément du serveur Flask ChronoLive. Il ne modif
 ## Architecture
 
 - `camera_receiver.py` : serveur WebSocket compatible avec le protocole Camera2 existant ; séquence locale, heure de réception, mesures et attente configurable de reconnexion.
+- `video_source.py` : source de rejeu depuis un fichier vidéo local ou une webcam PC, compatible avec `FrameBuffer` et pilotable (pause, reprise, redémarrage).
 - `buffer_frames.py` : prébuffer circulaire de deux secondes et conservation des JPEG pendant le burst, jusqu'à une limite de 512 MiB.
-- `traitement_images.py` : décodage/rotation, extraction heuristique du torse, lecture OCR numérique et annotation des personnes.
-- `apercu_pc.py` : image initiale et image annotée de la même séquence, avec métriques de réception, YOLO, OCR, latence et mémoire.
-- `config_detection.py` : réseau, cadence, seuils YOLO/OCR, stabilisation des lectures, taille mémoire et délai maximal de reconnexion.
-- `detection_coureur.py` : orchestration, détection YOLO des personnes, suivi Track ID, stabilisation du dossard et états surveillance/burst.
+- `traitement_images.py` : décodage/rotation, association personne + vélo (vue arrière / 3/4 arrière), localisation du dossard dorsal, mesure de netteté et annotation des coureurs.
+- `ocr_engine.py` & `async_ocr.py` : moteur OCR rapide RapidOCR (ONNX) avec repli automatique vers EasyOCR, exécuté dans un thread asynchrone non bloquant avec file par Track ID.
+- `web_bridge.py` : pont HTTP/MJPEG/SSE local (`127.0.0.1:8766`) consommé par la page web ChronoLive `/detection`.
+- `apercu_pc.py` : fenêtre Tkinter locale optionnelle (image brute, image annotée et métriques).
+- `config_detection.py` : réseau, cadence, seuils YOLO/OCR, zone dos, netteté, pont local et reconnexion.
+- `detection_coureur.py` : orchestration 2 étapes, suivi ByteTrack (`person` + `bicycle`), verrouillage cycliste par Track ID, stabilisation des dossards et mode `--headless`.
 
-## Principe de lecture des dossards
+## Principe de lecture des dossards (vue arrière / 3/4 arrière)
 
-1. Le modèle YOLO existant détecte les personnes (classe COCO `person`, classe 0) et fournit un Track ID quand le suivi en produit un.
-2. Pour chaque personne détectée, le programme extrait la zone du torse (marges horizontales de 10 %, de 20 à 75 % de la hauteur de la personne) et l'agrandit ×2, comme dans le module historique.
-3. EasyOCR, limité aux chiffres, propose une lecture numérique. Les lectures par Track ID sont stabilisées par vote sur plusieurs observations.
-4. Une lecture provisoire est affichée en orange (`DOSSARD ? 123`) ; un numéro répété de façon cohérente est affiché en vert (`DOSSARD 123`). Si aucun chiffre fiable n'est lu, l'image indique `DOSSARD NON LU`.
-
-**Limite actuelle :** cette version ne détecte pas encore les contours exacts du dossard par un modèle spécialisé. Elle effectue l'OCR dans une région heuristique du torse ; le texte d'un maillot ou un autre numéro imprimé peut donc être confondu avec le dossard. Les résultats doivent être évalués sur des images réelles de la course avant de les considérer comme une identification fiable. Un modèle de localisation des dossards entraîné/validé sur des vues cyclistes pourra ensuite remplacer la zone heuristique sans changer le reste de l'architecture.
-
-Pour limiter son coût, l'OCR est lancé sur chaque personne suivie une fois toutes les cinq frames réellement analysées (configurable). La première lecture d'un Track ID est immédiate, puis les lectures suivantes sont espacées de cinq frames. Les frames intermédiaires continuent d'être traitées par YOLO et n'ajoutent pas de votes OCR artificiels. L'OCR hérite des paramètres historiques (`allowlist` chiffres, `decoder=greedy`, `batch_size=1`, `workers=0`, `text_threshold=0.5`, `low_text=0.3`, `link_threshold=0.3`, `min_size=10`, `mag_ratio=1.0`). La stabilisation utilise jusqu'à 15 lectures OCR, au moins 3 votes et une confiance moyenne minimale de 0,50. La télémétrie conserve le temps du dernier appel OCR réellement exécuté et compte les frames qui ont requis de l'OCR. La réception réseau et l'aperçu restent indépendants du calcul OCR.
+1. **Étape 1 (YOLO26 OpenVINO + ByteTrack)** : détecte les classes COCO `person` et `bicycle`, filtre éventuellement selon une zone ROI dessinée à l'écran, et associe chaque cycliste à son vélo (avec verrouillage sur le Track ID pour résister aux occlusions). Un mode « Toutes les personnes » reste activable à chaud pour les tests sans vélo.
+2. **Étape 2 asynchrone (Localisation dos + OCR)** : extrait la zone du bas du dos (`preset=back`), évalue la netteté (variance du Laplacien) et maintient une file *latest-best* par Track ID afin de ne jamais ralentir le suivi vidéo. Un localisateur rapide de rectangle clair isole la plaque de dossard (avec repli CLAHE).
+3. **OCR & stabilisation** : RapidOCR (ONNX CPU, ~4–8× plus rapide sur CPU) ou EasyOCR en repli, limité aux chiffres. Les votes par Track ID peuvent recevoir un léger bonus pour les dossards inscrits dans la course active sans rejeter les dossards hors liste.
+4. Une lecture provisoire est affichée en orange (`DOSSARD ? 123`) ; un numéro confirmé est affiché en vert (`DOSSARD 123`). Si aucun chiffre fiable n'est lu, l'état indique `LECTURE...`.
 
 ## Compatibilité Android
 
@@ -28,7 +27,13 @@ Le protocole actuel est conservé sans modification :
 
 `b"CL" + rotation_sur_un_octet + JPEG`
 
-Le serveur écoute par défaut sur `ws://0.0.0.0:8765/camera`. Le port doit être autorisé dans le pare-feu Windows. Un seul téléphone/capteur est accepté à la fois.
+Le serveur écoute par défaut sur `ws://0.0.0.0:8765/camera`. Pour une latence minimale (< 10 ms) sans aléas Wi-Fi le jour de la course, branchez le S24 en USB et exécutez :
+
+```powershell
+adb reverse tcp:8765 tcp:8765
+```
+
+Dans l'application Android, utilisez alors `ws://127.0.0.1:8765/camera` (ou `ws://<IP_PC>:8765/camera` en Wi-Fi 5 GHz). Réglez l'obturateur sur une vitesse rapide (1/500 s à 1/1000 s) avec mise au point fixe 2–4 m après la ligne.
 
 Le protocole Android actuel ne transmet pas l'heure de capture du capteur. Le module enregistre l'heure de réception sur le PC et une horloge monotone pour mesurer latences et intervalles. Cela ne doit pas être confondu avec une future heure officielle de franchissement.
 
@@ -54,10 +59,17 @@ La variable reste à `0` par défaut ; le GPU Intel utilisé par OpenVINO n'impl
 
 ## Démarrage
 
-Lancer depuis la racine du dépôt ou depuis le dossier `detection/` :
+Lancer depuis la racine du dépôt ou depuis le dossier `detection/`, ou directement depuis la page `/detection` de ChronoLive :
 
 ```powershell
+# Interface Tkinter locale (écoute caméra S24 + pont web :8766)
 python detection/detection_coureur.py
+
+# Mode headless piloté par l'interface web /detection (port 5001)
+python detection/detection_coureur.py --headless
+
+# Rejeu d'un fichier vidéo de test (sans téléphone)
+python detection/detection_coureur.py --headless --source "C:\chemin\course.mp4"
 ```
 
 Par défaut, le modèle recherché est `yolo26s_openvino_model` dans le dossier courant, `detection/models/` (recommandé, ignoré par Git), `detection/` ou la racine du projet. Pour utiliser un autre chemin :
@@ -77,14 +89,21 @@ python detection_coureur.py
 | `CHRONOLIVE_YOLO_DEVICE` | `intel:gpu` | Périphérique YOLO/OpenVINO demandé |
 | `CHRONOLIVE_YOLO_IMAGE_SIZE` | `640` | Taille d'inférence YOLO |
 | `CHRONOLIVE_YOLO_CONFIDENCE` | `0.25` | Seuil de confiance pour une personne |
+| `CHRONOLIVE_BIB_OCR_BACKEND` | `auto` | Backend RapidOCR CPU (`auto`, `openvino` ou `onnxruntime`) |
+| `CHRONOLIVE_BIB_OCR_MODEL_PROFILE` | `tiny` | Profil de modèle RapidOCR (`tiny` = PP-OCRv6 tiny le plus rapide, `mobile` = PP-OCRv4/v5, `small` = PP-OCRv6 small) |
+| `CHRONOLIVE_BIB_OCR_THREADS` | `4` | Nombre de threads CPU alloués à l'OCR |
+| `CHRONOLIVE_BIB_OCR_DET_MAX_SIDE` | `320` | Côté maximal envoyé à la détection de texte RapidOCR (évite le sur-échantillonnage) |
+| `CHRONOLIVE_BIB_OCR_WORKERS` | `1` | Nombre de threads OCR parallèles (`1` à `4`, utile en peloton dense) |
 | `CHRONOLIVE_BIB_OCR_GPU` | `0` | Utiliser EasyOCR sur GPU CUDA si supporté |
-| `CHRONOLIVE_BIB_OCR_INTERVAL_FRAMES` | `5` | Lance l'OCR une fois toutes les N frames traitées par Track ID |
+| `CHRONOLIVE_BIB_OCR_INTERVAL_FRAMES` | `3` | Lance l'OCR une fois toutes les N frames traitées par Track ID (avant verrouillage) |
 | `CHRONOLIVE_BIB_OCR_MIN_CONFIDENCE` | `0.35` | Confiance OCR minimale d'un candidat |
 | `CHRONOLIVE_BIB_OCR_STABLE_CONFIDENCE` | `0.50` | Confiance moyenne minimale pour confirmer un numéro |
+| `CHRONOLIVE_BIB_OCR_FAST_LOCK_CONFIDENCE` | `0.92` | Confiance permettant le verrouillage immédiat en 1 lecture si le dossard figure dans la liste des inscrits |
+| `CHRONOLIVE_BIB_OCR_STOP_AFTER_LOCK` | `1` | Arrête les appels OCR sur un Track ID fortement verrouillé pour réserver tout le budget CPU aux coureurs non lus |
 | `CHRONOLIVE_BIB_MIN_DIGITS` | `1` | Nombre minimal de chiffres acceptés |
 | `CHRONOLIVE_BIB_MAX_DIGITS` | `4` | Nombre maximal de chiffres acceptés |
 | `CHRONOLIVE_BIB_STABILITY_WINDOW` | `15` | Nombre maximal de lectures OCR récentes par Track ID |
-| `CHRONOLIVE_BIB_STABILITY_MIN_VOTES` | `3` | Nombre de votes concordants nécessaires pour stabiliser |
+| `CHRONOLIVE_BIB_STABILITY_MIN_VOTES` | `2` | Nombre de votes concordants nécessaires pour stabiliser |
 | `CHRONOLIVE_RECONNECT_TIMEOUT_SECONDS` | `10` | Délai maximal de reconnexion pendant un burst |
 
 Par exemple pour relever le seuil OCR :

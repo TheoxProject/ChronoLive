@@ -77,7 +77,12 @@ class FiltreDashboard(logging.Filter):
         record
     ):
 
-        if "/dashboard/data" in record.getMessage():
+        message = record.getMessage()
+        if (
+            "/dashboard/data" in message
+            or "/detection/data" in message
+            or "/detection/events" in message
+        ):
 
             try:
 
@@ -339,7 +344,10 @@ def create_app(
         # ROUTES TOUJOURS ACCESSIBLES SUR PORT PRIVÉ
         # ----------------------------------------------------
 
-        if endpoint in ENDPOINTS_ACCES_TOUJOURS_PRIVE:
+        if (
+            endpoint in ENDPOINTS_ACCES_TOUJOURS_PRIVE
+            or registry.is_endpoint_allowed_without_race(endpoint)
+        ):
 
             return
 
