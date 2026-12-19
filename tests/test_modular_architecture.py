@@ -825,6 +825,34 @@ class ModularArchitectureTestCase(unittest.TestCase):
         self.assertEqual(css_after.status_code, 200)
         css_after.close()
 
+    def test_dashboard_cockpit_ui_and_race_type_payload(self) -> None:
+        self._init_temp_race_db(with_ready_rider=True)
+        flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
+        client = flask_app.test_client()
+        private_url = f"http://127.0.0.1:{PORT_PRIVE}"
+        public_url = f"http://127.0.0.1:{PORT_PUBLIC}"
+
+        dash_resp = client.get("/dashboard", base_url=private_url)
+        self.assertEqual(dash_resp.status_code, 200)
+        dash_html = dash_resp.get_data(as_text=True)
+
+        self.assertIn("chronolive.css", dash_html)
+        self.assertIn("cl-cockpit", dash_html)
+        self.assertIn('id="raceFilter"', dash_html)
+        self.assertIn('id="pendingArrivalsCard"', dash_html)
+        self.assertIn('class="system-module-button"', dash_html)
+        self.assertIn('<nav class="navigation">', dash_html)
+        self.assertIn("Test Modular Race", dash_html)
+        self.assertIn("CLM", dash_html)
+        self.assertNotIn("https://", dash_html)
+
+        data_resp = client.get("/dashboard/data", base_url=private_url)
+        self.assertEqual(data_resp.status_code, 200)
+        payload = data_resp.get_json()
+        self.assertEqual(payload["course"]["type_course"], TYPE_CLM)
+
+        self.assertEqual(client.get("/dashboard", base_url=public_url).status_code, 403)
+
 
 if __name__ == "__main__":
     unittest.main()
