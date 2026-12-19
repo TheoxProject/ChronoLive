@@ -96,6 +96,7 @@ def _build_control_board_payload() -> dict:
             "private": PORT_PRIVE,
             "public": PORT_PUBLIC,
         },
+        "tailscale_command": f"tailscale funnel {PORT_PUBLIC}",
         "back_url": url_for("dashboard.dashboard") if race_loaded else url_for("accueil"),
         "back_label": "Retour au Dashboard" if race_loaded else "Retour aux courses",
         "snapshot": snapshot,
@@ -171,6 +172,6 @@ MODULE_SPEC = ModuleSpec(
     nav_endpoint=None,
     nav_order=50,
     display_name="Gestionnaire de modules",
-    description="Supervision de l'architecture modulaire et pilotage à chaud des modules optionnels.",
+    description="Supervision de l'architecture modulaire et activation des modules optionnels sans redémarrage.",
     icon="cpu",
 )

@@ -362,11 +362,17 @@ class ModularArchitectureTestCase(unittest.TestCase):
         self.assertIn('id="node-core"', pre_html)
         self.assertIn('id="coreChipsGrid"', pre_html)
         self.assertIn('id="eventLog"', pre_html)
+        self.assertIn('id="inspCommandSection"', pre_html)
+        self.assertIn('id="inspCommandCode"', pre_html)
+        self.assertIn('id="inspCopyCmdBtn"', pre_html)
+        self.assertNotIn("à chaud", pre_html.lower())
+        self.assertNotIn('mod.name === "chronometrage" ? "green"', pre_html)
         self.assertNotIn("https://", pre_html)
 
         pre_data = client.get("/controle/data", base_url=private_url).get_json()
         self.assertFalse(pre_data["race_loaded"])
         self.assertIsNone(pre_data["course"])
+        self.assertEqual(pre_data["tailscale_command"], f"tailscale funnel {PORT_PUBLIC}")
 
         # Public port strictly blocks /controle and /controle/data.
         self.assertEqual(client.get("/controle", base_url=public_url).status_code, 403)

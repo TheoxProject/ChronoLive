@@ -326,7 +326,7 @@ def create_app(
                 title=f"{mod_display} est désactivé",
                 message=(
                     "Ce module optionnel est actuellement en veille. Vous "
-                    "pouvez le réactiver à chaud sans redémarrer ChronoLive "
+                    "pouvez le réactiver sans redémarrer ChronoLive "
                     "depuis le Gestionnaire de modules."
                 ),
                 badge_label="Module en veille",

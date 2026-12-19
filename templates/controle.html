@@ -53,7 +53,7 @@
                     <span id="badgeFaultCount" class="cl-hud-pill fault" hidden>0 Erreur</span>
                 </div>
                 <div class="cl-hud-hint cl-mono">
-                    Cliquez sur une pièce pour l'inspecter · Interrupteurs actifs à chaud
+                    Cliquez sur un module pour l'inspecter · Activation sans redémarrage
                 </div>
             </div>
 
@@ -110,7 +110,7 @@
                 <div class="cl-legend-items">
                     <span class="cl-legend-item"><span class="cl-legend-dot cl-legend-dot--core"></span> Cœur verrouillé</span>
                     <span class="cl-legend-item"><span class="cl-legend-dot cl-legend-dot--active"></span> Optionnel actif</span>
-                    <span class="cl-legend-item"><span class="cl-legend-dot cl-legend-dot--standby"></span> En veille (coupé à chaud)</span>
+                    <span class="cl-legend-item"><span class="cl-legend-dot cl-legend-dot--standby"></span> En veille</span>
                     <span class="cl-legend-item"><span class="cl-legend-dot cl-legend-dot--danger"></span> Erreur isolée</span>
                     <span class="cl-legend-item"><span class="cl-legend-dot dashed"></span> Slot disponible</span>
                 </div>
@@ -153,13 +153,28 @@
                     <div id="inspTags" class="cl-tags-wrap"></div>
                 </div>
 
+                <div id="inspCommandSection" class="cl-cmd-section" hidden>
+                    <div class="cl-tags-title cl-mono">Diffusion internet · Tailscale</div>
+                    <div class="cl-cmd-box">
+                        <code id="inspCommandCode" class="cl-cmd-code cl-mono">tailscale funnel 5000</code>
+                        <button id="inspCopyCmdBtn" type="button" class="cl-cmd-copy-btn" aria-label="Copier la commande Tailscale">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                                <rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect>
+                                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path>
+                            </svg>
+                            <span id="inspCopyCmdLabel">Copier</span>
+                        </button>
+                    </div>
+                    <div class="cl-cmd-hint">À exécuter dans un terminal pour exposer le port public sur internet.</div>
+                </div>
+
                 <div class="cl-controls-section">
                     <div id="inspErrorBanner" class="cl-insp-error"></div>
 
                     <div id="inspPowerRow" class="cl-power-row" hidden>
                         <div>
-                            <div class="cl-power-title">Alimentation à chaud</div>
-                            <div class="cl-power-sub">Coupe routes, SSE &amp; événements</div>
+                            <div class="cl-power-title">Activation du module</div>
+                            <div class="cl-power-sub">Active ou suspend routes, flux &amp; événements</div>
                         </div>
                         <label class="cl-hw-switch" aria-label="Activer ou mettre en veille ce module">
                             <input type="checkbox" id="inspToggle">
@@ -207,6 +222,7 @@
                 nodeSideMap: [],
                 initializedLog: false,
                 isRefreshing: false,
+                copyResetTimer: null,
             };
 
             function createSvgEl(tag, attrs) {
@@ -363,7 +379,7 @@
                     }
                 } else if (mod.state === "standby") {
                     dot.className = "cl-ctrl-dot slate";
-                    text = "En veille (coupé à chaud)";
+                    text = "En veille";
                 } else if (mod.state === "env_disabled") {
                     dot.className = "cl-ctrl-dot slate";
                     text = "Verrouillé par env";
@@ -560,7 +576,7 @@
                     nameSpan.className = "cl-core-chip-name";
                     nameSpan.textContent = mod.display_name;
                     const dot = document.createElement("span");
-                    dot.className = "cl-ctrl-dot " + (mod.name === "chronometrage" ? "green" : "amber");
+                    dot.className = "cl-ctrl-dot amber";
                     top.appendChild(nameSpan);
                     top.appendChild(dot);
 
@@ -644,7 +660,7 @@
                 document.getElementById("inspType").textContent =
                     mod.required ? "Cœur obligatoire" :
                     mod.state === "slot" ? "Emplacement prêt" :
-                    mod.state === "failed" ? "Optionnel (isolé)" : "Optionnel (à chaud)";
+                    mod.state === "failed" ? "Optionnel (isolé)" : "Optionnel";
 
                 const portEl = document.getElementById("inspPort");
                 if (mod.public_endpoints && mod.public_endpoints.length > 0) {
@@ -707,6 +723,15 @@
                     chip.textContent = tag;
                     tagsEl.appendChild(chip);
                 });
+
+                const cmdSection = document.getElementById("inspCommandSection");
+                const cmdCode = document.getElementById("inspCommandCode");
+                if (mod.name === "classement_live") {
+                    cmdCode.textContent = payload.tailscale_command || ("tailscale funnel " + ports.public);
+                    cmdSection.hidden = false;
+                } else {
+                    cmdSection.hidden = true;
+                }
 
                 const errorBanner = document.getElementById("inspErrorBanner");
                 if (mod.error && mod.state !== "slot") {
@@ -865,7 +890,7 @@
 
                     appState.latestPayload = payload.data;
                     addLog(
-                        moduleName + " → " + (enabled ? "ACTIVÉ à chaud (piste alimentée)" : "MIS EN VEILLE (routes & bus coupés)"),
+                        moduleName + " → " + (enabled ? "ACTIVÉ (module en ligne)" : "MIS EN VEILLE (routes & bus suspendus)"),
                         enabled ? "cl-log-ok" : "cl-log-warn"
                     );
                     renderTopology(payload.data);
@@ -924,6 +949,54 @@
                     if (appState.latestPayload) {
                         renderTopology(appState.latestPayload);
                     }
+                }
+            });
+
+            const copyCmdBtn = document.getElementById("inspCopyCmdBtn");
+            const copyCmdLabel = document.getElementById("inspCopyCmdLabel");
+            copyCmdBtn.addEventListener("click", async () => {
+                const cmd = document.getElementById("inspCommandCode").textContent.trim();
+                if (!cmd) return;
+
+                let copied = false;
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    try {
+                        await navigator.clipboard.writeText(cmd);
+                        copied = true;
+                    } catch (_err) {
+                        copied = false;
+                    }
+                }
+                if (!copied) {
+                    const helper = document.createElement("textarea");
+                    helper.value = cmd;
+                    helper.setAttribute("readonly", "");
+                    helper.style.position = "fixed";
+                    helper.style.left = "-9999px";
+                    document.body.appendChild(helper);
+                    helper.select();
+                    try {
+                        copied = document.execCommand("copy");
+                    } catch (_err) {
+                        copied = false;
+                    }
+                    document.body.removeChild(helper);
+                }
+
+                if (copied) {
+                    copyCmdBtn.classList.add("is-copied");
+                    copyCmdLabel.textContent = "Copié";
+                    addLog("Commande copiée : " + cmd, "cl-log-ok");
+                    if (appState.copyResetTimer) {
+                        window.clearTimeout(appState.copyResetTimer);
+                    }
+                    appState.copyResetTimer = window.setTimeout(() => {
+                        copyCmdBtn.classList.remove("is-copied");
+                        copyCmdLabel.textContent = "Copier";
+                        appState.copyResetTimer = null;
+                    }, 1800);
+                } else {
+                    addLog("Impossible de copier automatiquement la commande", "cl-log-warn");
                 }
             });
 
