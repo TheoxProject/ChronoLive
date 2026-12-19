@@ -353,7 +353,16 @@ class ModularArchitectureTestCase(unittest.TestCase):
 
         pre_resp = client.get("/controle", base_url=private_url)
         self.assertEqual(pre_resp.status_code, 200)
-        self.assertIn("GESTIONNAIRE DE MODULES", pre_resp.get_data(as_text=True))
+        pre_html = pre_resp.get_data(as_text=True)
+        self.assertIn("GESTIONNAIRE DE MODULES", pre_html)
+        self.assertIn("chronolive.css", pre_html)
+        self.assertIn("cl-ctrl-workspace", pre_html)
+        self.assertIn('id="topologyBoard"', pre_html)
+        self.assertIn('id="pcbSvg"', pre_html)
+        self.assertIn('id="node-core"', pre_html)
+        self.assertIn('id="coreChipsGrid"', pre_html)
+        self.assertIn('id="eventLog"', pre_html)
+        self.assertNotIn("https://", pre_html)
 
         pre_data = client.get("/controle/data", base_url=private_url).get_json()
         self.assertFalse(pre_data["race_loaded"])
