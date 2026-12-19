@@ -319,6 +319,8 @@ def construire_etat_dashboard():
 
                 "lieu": course.lieu,
 
+                "type_course": course.type_course,
+
                 "date": (
                     course.date.strftime(
                         "%d/%m/%Y"
