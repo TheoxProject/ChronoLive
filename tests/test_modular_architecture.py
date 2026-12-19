@@ -853,6 +853,104 @@ class ModularArchitectureTestCase(unittest.TestCase):
 
         self.assertEqual(client.get("/dashboard", base_url=public_url).status_code, 403)
 
+    def test_inscription_ui_and_rider_crud_flow(self) -> None:
+        self._init_temp_race_db(with_ready_rider=True)
+        flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
+        client = flask_app.test_client()
+        private_url = f"http://127.0.0.1:{PORT_PRIVE}"
+        public_url = f"http://127.0.0.1:{PORT_PUBLIC}"
+
+        # Private port renders redesigned offline UI; public port blocks it.
+        resp = client.get("/inscription", base_url=private_url)
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn("chronolive.css", html)
+        self.assertIn("cl-split-layout", html)
+        self.assertIn('id="ridersTable"', html)
+        self.assertIn('id="searchInput"', html)
+        self.assertIn('id="categoryFilter"', html)
+        self.assertIn('id="sexFilter"', html)
+        self.assertIn("data-ready-filter", html)
+        self.assertIn("Test Modular Race", html)
+        self.assertIn("CLM", html)
+        self.assertIn("DUPONT", html)
+        self.assertNotIn("https://", html)
+        self.assertEqual(client.get("/inscription", base_url=public_url).status_code, 403)
+
+        # Create rider via POST /ajouter_coureur.
+        add_resp = client.post(
+            "/ajouter_coureur",
+            data={
+                "prenom": "Alice",
+                "nom": "MARTIN",
+                "licence": "48079999",
+                "club": "UC Tullins",
+                "sexe": "F",
+                "date_naissance": "1998-04-12",
+                "categorie": "Femme",
+                "categorie_ffc": "Open2",
+            },
+            base_url=private_url,
+            follow_redirects=False,
+        )
+        self.assertEqual(add_resp.status_code, 302)
+
+        session = database.Session()
+        try:
+            alice = session.query(Coureur).filter_by(nom="MARTIN", prenom="Alice").first()
+            self.assertIsNotNone(alice)
+            alice_id = alice.id
+        finally:
+            session.close()
+
+        after_add = client.get("/inscription", base_url=private_url).get_data(as_text=True)
+        self.assertIn("MARTIN", after_add)
+        self.assertIn("Alice", after_add)
+
+        # Edit rider to assign bib + CLM start time with seconds -> status becomes ready.
+        edit_resp = client.post(
+            f"/modifier_coureur/{alice_id}",
+            data={
+                "prenom": "Alice",
+                "nom": "MARTIN",
+                "licence": "48079999",
+                "club": "UC Tullins",
+                "sexe": "F",
+                "date_naissance": "1998-04-12",
+                "categorie": "Femme",
+                "categorie_ffc": "Open2",
+                "dossard": "77",
+                "heure_depart": "09:15:30",
+            },
+            base_url=private_url,
+            follow_redirects=False,
+        )
+        self.assertEqual(edit_resp.status_code, 302)
+
+        session = database.Session()
+        try:
+            alice = session.query(Coureur).filter_by(id=alice_id).first()
+            self.assertIsNotNone(alice)
+            self.assertEqual(alice.dossard, 77)
+            self.assertEqual(alice.statut, STATUT_PRET)
+        finally:
+            session.close()
+
+        after_edit = client.get("/inscription", base_url=private_url).get_data(as_text=True)
+        self.assertIn("#77", after_edit)
+        self.assertIn("09:15:30", after_edit)
+
+        # Delete rider via POST /supprimer_coureur/<id>.
+        del_resp = client.post(
+            f"/supprimer_coureur/{alice_id}",
+            base_url=private_url,
+            follow_redirects=False,
+        )
+        self.assertEqual(del_resp.status_code, 302)
+
+        after_del = client.get("/inscription", base_url=private_url).get_data(as_text=True)
+        self.assertNotIn("MARTIN", after_del)
+
 
 if __name__ == "__main__":
     unittest.main()
