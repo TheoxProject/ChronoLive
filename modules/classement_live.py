@@ -238,7 +238,7 @@ MODULE_SPEC = ModuleSpec(
     required=False,
     nav_label="Classement live",
     nav_endpoint="classement_live.classement_live",
-    nav_order=30,
+    nav_order=40,
     public_endpoints=frozenset({
         "classement_live.classement_live",
         "classement_live.classement_live_stream",

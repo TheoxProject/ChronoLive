@@ -155,7 +155,7 @@ class ModularArchitectureTestCase(unittest.TestCase):
         nav_html = nav_match.group(1)
         self.assertIn("Inscriptions", nav_html)
         self.assertIn("Chronométrage", nav_html)
-        self.assertIn("Résultats / exports", nav_html)
+        self.assertIn("Résultats", nav_html)
         self.assertNotIn("Classement live", nav_html)
 
         # Dashboard JSON payload reflects active race DB and disabled public ranking.
@@ -842,6 +842,20 @@ class ModularArchitectureTestCase(unittest.TestCase):
         self.assertIn('id="pendingArrivalsCard"', dash_html)
         self.assertIn('class="system-module-button"', dash_html)
         self.assertIn('<nav class="navigation">', dash_html)
+        nav_match = re.search(
+            r'<nav class="navigation">(.*?)</nav>',
+            dash_html,
+            re.DOTALL,
+        )
+        self.assertIsNotNone(nav_match)
+        nav_labels = re.findall(
+            r'<span class="nav-label">([^<]+)</span>',
+            nav_match.group(1),
+        )
+        self.assertEqual(
+            nav_labels,
+            ["Inscriptions", "Chronométrage", "Résultats", "Classement live", "Détection"],
+        )
         self.assertIn("Test Modular Race", dash_html)
         self.assertIn("CLM", dash_html)
         self.assertNotIn("https://", dash_html)
