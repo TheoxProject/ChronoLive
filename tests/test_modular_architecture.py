@@ -18,7 +18,7 @@ from flask import Blueprint
 
 import app as chronolive_app
 import database
-from config import PORT_PRIVE, PORT_PUBLIC, STATUT_PRET, TYPE_CLM, TYPE_GRIMPEE
+from config import PORT_PRIVE, PORT_PUBLIC, STATUT_ARRIVE, STATUT_PRET, TYPE_CLM, TYPE_GRIMPEE
 from core import ModuleSpec
 from models import Arrivee, Base, Coureur, Course
 from sqlalchemy import create_engine
@@ -1044,6 +1044,125 @@ class ModularArchitectureTestCase(unittest.TestCase):
             self.assertEqual(session.query(Arrivee).count(), 0)
         finally:
             session.close()
+
+    def test_results_ui_live_data_and_export_flow(self) -> None:
+        self._init_temp_race_db(with_ready_rider=False)
+        session = database.Session()
+        try:
+            session.add_all(
+                [
+                    Coureur(
+                        nom="DUPONT",
+                        prenom="Jean",
+                        club="UC Tullins",
+                        sexe="M",
+                        date_naissance=date(1995, 5, 10),
+                        categorie="Open",
+                        categorie_ffc="Open1",
+                        dossard=42,
+                        heure_depart=time(9, 1, 0),
+                        heure_arrivee=time(9, 21, 0),
+                        temps_centisecondes=120000,
+                        statut=STATUT_ARRIVE,
+                    ),
+                    Coureur(
+                        nom="MARTIN",
+                        prenom="Alice",
+                        club="VC Voiron",
+                        sexe="F",
+                        date_naissance=date(1998, 4, 12),
+                        categorie="Femme",
+                        categorie_ffc="Open2",
+                        dossard=77,
+                        heure_depart=time(9, 2, 0),
+                        heure_arrivee=time(9, 24, 30),
+                        temps_centisecondes=135050,
+                        statut=STATUT_ARRIVE,
+                    ),
+                ]
+            )
+            session.commit()
+        finally:
+            session.close()
+
+        flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
+        client = flask_app.test_client()
+        private_url = f"http://127.0.0.1:{PORT_PRIVE}"
+        public_url = f"http://127.0.0.1:{PORT_PUBLIC}"
+
+        # Private port renders redesigned offline UI with retractable export & live indicator.
+        resp = client.get("/resultats", base_url=private_url)
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn("chronolive.css", html)
+        self.assertIn("cl-split-layout", html)
+        self.assertIn('id="btnToggleExport"', html)
+        self.assertIn('id="liveRefreshPill"', html)
+        self.assertIn('id="resultsTable"', html)
+        self.assertIn('id="exportButton"', html)
+        self.assertIn("CLM", html)
+        self.assertIn("Test Modular Race", html)
+        self.assertIn("DUPONT", html)
+        self.assertIn("MARTIN", html)
+        self.assertNotIn("https://", html)
+
+        # Public port strictly blocks all results routes.
+        for path in ("/resultats", "/resultats/data", "/export_resultats"):
+            self.assertEqual(client.get(path, base_url=public_url).status_code, 403)
+
+        # Live JSON endpoint: scratch ranking, ordering, gap, counts, updated_at.
+        scratch_resp = client.get("/resultats/data?type=scratch", base_url=private_url)
+        self.assertEqual(scratch_resp.status_code, 200)
+        scratch = scratch_resp.get_json()
+        self.assertEqual(scratch["titre"], "Classement Scratch")
+        self.assertEqual(scratch["total"], 2)
+        self.assertEqual([r["dossard"] for r in scratch["resultats"]], [42, 77])
+        self.assertEqual(scratch["resultats"][0]["ecart_centisecondes"], 0)
+        self.assertEqual(scratch["resultats"][1]["ecart_centisecondes"], 15050)
+        self.assertEqual(scratch["category_counts"]["Open"], 1)
+        self.assertEqual(scratch["category_counts"]["Femme"], 1)
+        self.assertEqual(scratch["category_ffc_counts"]["Open1"], 1)
+        self.assertEqual(scratch["category_ffc_counts"]["Open2"], 1)
+        self.assertRegex(scratch["updated_at"], r"^\d{2}:\d{2}:\d{2}$")
+
+        # Category filter.
+        cat_resp = client.get("/resultats/data?type=categorie&valeur=Open", base_url=private_url)
+        self.assertEqual(cat_resp.status_code, 200)
+        cat_data = cat_resp.get_json()
+        self.assertEqual(cat_data["titre"], "Classement Open")
+        self.assertEqual([r["dossard"] for r in cat_data["resultats"]], [42])
+
+        # FFC category filter.
+        ffc_resp = client.get("/resultats/data?type=categorie_ffc&valeur=Open2", base_url=private_url)
+        self.assertEqual(ffc_resp.status_code, 200)
+        ffc_data = ffc_resp.get_json()
+        self.assertEqual(ffc_data["titre"], "Classement FFC Open2")
+        self.assertEqual([r["dossard"] for r in ffc_data["resultats"]], [77])
+
+        # Sex filter.
+        sex_resp = client.get("/resultats/data?type=sexe&valeur=F", base_url=private_url)
+        self.assertEqual(sex_resp.status_code, 200)
+        sex_data = sex_resp.get_json()
+        self.assertEqual(sex_data["titre"], "Classement Femmes")
+        self.assertEqual([r["dossard"] for r in sex_data["resultats"]], [77])
+
+        # Invalid ranking type rejected.
+        bad_resp = client.get("/resultats/data?type=bogus", base_url=private_url)
+        self.assertEqual(bad_resp.status_code, 400)
+
+        # CSV export & all-categories ZIP export.
+        csv_resp = client.get("/export_resultats?type=scratch&format=csv", base_url=private_url)
+        self.assertEqual(csv_resp.status_code, 200)
+        self.assertIn("text/csv", csv_resp.headers.get("Content-Type", ""))
+        csv_text = csv_resp.get_data(as_text=True)
+        self.assertIn("DUPONT", csv_text)
+        self.assertIn("MARTIN", csv_text)
+        csv_resp.close()
+
+        zip_resp = client.get("/export_resultats?type=categorie&format=csv", base_url=private_url)
+        self.assertEqual(zip_resp.status_code, 200)
+        self.assertEqual(zip_resp.mimetype, "application/zip")
+        zip_resp.close()
 
 
 if __name__ == "__main__":
