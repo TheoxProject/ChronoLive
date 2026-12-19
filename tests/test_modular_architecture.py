@@ -601,11 +601,17 @@ class ModularArchitectureTestCase(unittest.TestCase):
         self._init_temp_race_db(with_ready_rider=True)
         session = database.Session()
         try:
-            session.add(
-                Arrivee(
-                    timestamp=datetime(2026, 9, 29, 9, 12, 34),
-                    dossard_coureur=42,
-                )
+            session.add_all(
+                [
+                    Arrivee(
+                        timestamp=datetime(2026, 9, 29, 9, 12, 34),
+                        dossard_coureur=42,
+                    ),
+                    Arrivee(
+                        timestamp=datetime(2026, 9, 29, 9, 13, 0),
+                        dossard_coureur=None,
+                    ),
+                ]
             )
             session.commit()
         finally:
@@ -614,15 +620,33 @@ class ModularArchitectureTestCase(unittest.TestCase):
         flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
         client = flask_app.test_client()
         private_url = f"http://127.0.0.1:{PORT_PRIVE}"
+        public_url = f"http://127.0.0.1:{PORT_PUBLIC}"
 
         resp = client.get("/debug/database/", base_url=private_url)
         self.assertEqual(resp.status_code, 200)
         html = resp.get_data(as_text=True)
+        self.assertIn("chronolive.css", html)
+        self.assertIn("cl-db-panel", html)
+        self.assertIn("cl-db-null", html)
+        self.assertIn("NULL", html)
+        self.assertIn('id="coureursSearch"', html)
+        self.assertIn('id="coureursStatusFilter"', html)
+        self.assertIn('data-arrivees-filter="unlinked"', html)
+        self.assertIn('href="/dashboard"', html)
+        self.assertIn('href="/controle"', html)
         self.assertIn("Test Modular Race", html)
         self.assertIn("DUPONT", html)
         self.assertIn("09:01:00", html)
         self.assertIn("2026-09-29 09:12:34", html)
+        self.assertIn("2026-09-29 09:13:00", html)
         self.assertNotIn("1900-01-01", html)
+        self.assertNotIn("https://", html)
+
+        # Public port strictly rejects debug database access.
+        self.assertEqual(
+            client.get("/debug/database/", base_url=public_url).status_code,
+            403,
+        )
 
     def test_detection_live_private_only_and_accessible_before_and_during_race(self) -> None:
         flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
