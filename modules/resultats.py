@@ -19,11 +19,13 @@
 #-----------
 
 import re
+from datetime import datetime
 from io import BytesIO
 from zipfile import ZipFile
 
 from flask import (
     Blueprint,
+    jsonify,
     render_template,
     request,
     send_file,
@@ -51,6 +53,70 @@ SEXES = {
     "M": "Hommes",
     "F": "Femmes",
 }
+
+ALLOWED_RANKING_TYPES = {
+    "scratch",
+    "categorie",
+    "categorie_ffc",
+    "sexe",
+}
+
+
+def _compute_ranking_title(type_classement: str, valeur: str | None) -> str:
+    """Return the French display heading for a ranking scope."""
+    if type_classement == "scratch":
+        return "Classement Scratch"
+    if type_classement == "categorie":
+        return f"Classement {valeur}" if valeur else "Toutes les catégories (aperçu scratch)"
+    if type_classement == "categorie_ffc":
+        return f"Classement FFC {valeur}" if valeur else "Toutes les catégories FFC (aperçu scratch)"
+    if type_classement == "sexe":
+        if valeur:
+            return f"Classement {SEXES.get(valeur, valeur)}"
+        return "Classement par sexe"
+    return "Résultats"
+
+
+def _build_category_counts(session) -> tuple[dict[str, int], dict[str, int]]:
+    """Count classified riders per standard and FFC category."""
+    classified_rows = (
+        session.query(Coureur.categorie, Coureur.categorie_ffc)
+        .filter(Coureur.temps_centisecondes.isnot(None))
+        .all()
+    )
+
+    category_counts = {cat: 0 for cat in CATEGORIES}
+    category_ffc_counts = {cat: 0 for cat in CATEGORIES_FFC}
+
+    for cat, cat_ffc in classified_rows:
+        if cat in category_counts:
+            category_counts[cat] += 1
+        if cat_ffc in category_ffc_counts:
+            category_ffc_counts[cat_ffc] += 1
+
+    return category_counts, category_ffc_counts
+
+
+def _serialize_ranking_rows(rows: list[dict]) -> list[dict]:
+    """Convert ranking rows into JSON-serializable dictionaries with formatted times."""
+    serialized = []
+    for row in rows:
+        gap = row["ecart_centisecondes"]
+        serialized.append({
+            "position": row["position"],
+            "dossard": row["dossard"],
+            "nom": row["nom"],
+            "prenom": row["prenom"],
+            "club": row["club"] or "",
+            "categorie": row["categorie"],
+            "categorie_ffc": row["categorie_ffc"],
+            "sexe": row["sexe"],
+            "temps_centisecondes": row["temps_centisecondes"],
+            "ecart_centisecondes": gap,
+            "temps": formater_temps(row["temps_centisecondes"]),
+            "ecart": "—" if gap == 0 else f"+{formater_temps(gap)}",
+        })
+    return serialized
 
 
 def construire_resultat(
@@ -133,16 +199,18 @@ def construire_resultat(
 
 @resultats_bp.route("/resultats")
 def page_resultats():
-    # Affiche la page de consultation des résultats.
+    """Render the results consultation and export studio page."""
 
     type_classement = request.args.get(
         "type",
         "scratch"
     )
+    if type_classement not in ALLOWED_RANKING_TYPES:
+        type_classement = "scratch"
 
-    valeur = request.args.get(
-        "valeur"
-    )
+    valeur = request.args.get("valeur") or ""
+    if type_classement == "sexe" and not valeur:
+        valeur = "M"
 
     session = Session()
 
@@ -155,53 +223,72 @@ def page_resultats():
         resultats_data = construire_resultat(
             session,
             type_classement,
-            valeur
+            valeur or None,
         )
 
-        # Détermine le titre affiché sur la page.
-        titres = {
-            "scratch": "Classement Scratch",
-
-            "categorie": (
-                f"Classement {valeur}"
-                if valeur
-                else "Classement par catégorie"
-            ),
-
-            "categorie_ffc": (
-                f"Classement FFC {valeur}"
-                if valeur
-                else "Classement par catégorie FFC"
-            ),
-
-            "sexe": (
-                f"Classement {valeur}"
-                if valeur
-                else "Classement par sexe"
-            ),
-        }
-
-        titre = titres.get(
-            type_classement,
-            "Résultats"
-        )
-
-        resultats_apercu = resultats_data[:5] #Affiche seulement les 5 premiers
+        titre = _compute_ranking_title(type_classement, valeur or None)
+        category_counts, category_ffc_counts = _build_category_counts(session)
 
         return render_template(
             "resultats.html",
-            resultats=resultats_apercu,
+            resultats=resultats_data,
             titre=titre,
             categories=CATEGORIES,
             categories_ffc=CATEGORIES_FFC,
+            category_counts=category_counts,
+            category_ffc_counts=category_ffc_counts,
             course_nom=course.nom,
             course_lieu=course.lieu,
             course_date=course.date,
+            course_type=course.type_course,
             type_classement=type_classement,
             valeur=valeur,
             formater_temps=formater_temps,
+            updated_at=datetime.now().strftime("%H:%M:%S"),
         )
 
+    finally:
+        session.close()
+
+
+@resultats_bp.route("/resultats/data")
+def resultats_data():
+    """Return live ranking JSON payload for silent auto-refresh."""
+
+    type_classement = request.args.get("type", "scratch")
+    if type_classement not in ALLOWED_RANKING_TYPES:
+        return jsonify({"error": "Type de classement invalide."}), 400
+
+    valeur = request.args.get("valeur") or ""
+    if type_classement == "sexe" and not valeur:
+        valeur = "M"
+
+    session = Session()
+
+    try:
+        course = session.query(Course).first()
+        if course is None:
+            return jsonify({"error": "Aucune course chargée."}), 404
+
+        rows = construire_resultat(
+            session,
+            type_classement,
+            valeur or None,
+        )
+        serialized = _serialize_ranking_rows(rows)
+        category_counts, category_ffc_counts = _build_category_counts(session)
+        titre = _compute_ranking_title(type_classement, valeur or None)
+
+        return jsonify({
+            "type_classement": type_classement,
+            "valeur": valeur,
+            "titre": titre,
+            "resultats": serialized,
+            "total": len(serialized),
+            "category_counts": category_counts,
+            "category_ffc_counts": category_ffc_counts,
+            "updated_at": datetime.now().strftime("%H:%M:%S"),
+        })
     finally:
         session.close()
 
@@ -358,9 +445,10 @@ def export_resultats():
             categorie_export = valeur
 
         elif type_classement == "sexe":
-            titre = SEXES.get(
-                valeur,
-                valeur
+            titre = (
+                SEXES.get(valeur, valeur)
+                if valeur
+                else "Classement par sexe"
             )
 
         fichier = generer_export(
