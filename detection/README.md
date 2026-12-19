@@ -89,14 +89,21 @@ python detection_coureur.py
 | `CHRONOLIVE_YOLO_DEVICE` | `intel:gpu` | Périphérique YOLO/OpenVINO demandé |
 | `CHRONOLIVE_YOLO_IMAGE_SIZE` | `640` | Taille d'inférence YOLO |
 | `CHRONOLIVE_YOLO_CONFIDENCE` | `0.25` | Seuil de confiance pour une personne |
+| `CHRONOLIVE_BIB_OCR_BACKEND` | `auto` | Backend RapidOCR CPU (`auto`, `openvino` ou `onnxruntime`) |
+| `CHRONOLIVE_BIB_OCR_MODEL_PROFILE` | `tiny` | Profil de modèle RapidOCR (`tiny` = PP-OCRv6 tiny le plus rapide, `mobile` = PP-OCRv4/v5, `small` = PP-OCRv6 small) |
+| `CHRONOLIVE_BIB_OCR_THREADS` | `4` | Nombre de threads CPU alloués à l'OCR |
+| `CHRONOLIVE_BIB_OCR_DET_MAX_SIDE` | `320` | Côté maximal envoyé à la détection de texte RapidOCR (évite le sur-échantillonnage) |
+| `CHRONOLIVE_BIB_OCR_WORKERS` | `1` | Nombre de threads OCR parallèles (`1` à `4`, utile en peloton dense) |
 | `CHRONOLIVE_BIB_OCR_GPU` | `0` | Utiliser EasyOCR sur GPU CUDA si supporté |
-| `CHRONOLIVE_BIB_OCR_INTERVAL_FRAMES` | `5` | Lance l'OCR une fois toutes les N frames traitées par Track ID |
+| `CHRONOLIVE_BIB_OCR_INTERVAL_FRAMES` | `3` | Lance l'OCR une fois toutes les N frames traitées par Track ID (avant verrouillage) |
 | `CHRONOLIVE_BIB_OCR_MIN_CONFIDENCE` | `0.35` | Confiance OCR minimale d'un candidat |
 | `CHRONOLIVE_BIB_OCR_STABLE_CONFIDENCE` | `0.50` | Confiance moyenne minimale pour confirmer un numéro |
+| `CHRONOLIVE_BIB_OCR_FAST_LOCK_CONFIDENCE` | `0.92` | Confiance permettant le verrouillage immédiat en 1 lecture si le dossard figure dans la liste des inscrits |
+| `CHRONOLIVE_BIB_OCR_STOP_AFTER_LOCK` | `1` | Arrête les appels OCR sur un Track ID fortement verrouillé pour réserver tout le budget CPU aux coureurs non lus |
 | `CHRONOLIVE_BIB_MIN_DIGITS` | `1` | Nombre minimal de chiffres acceptés |
 | `CHRONOLIVE_BIB_MAX_DIGITS` | `4` | Nombre maximal de chiffres acceptés |
 | `CHRONOLIVE_BIB_STABILITY_WINDOW` | `15` | Nombre maximal de lectures OCR récentes par Track ID |
-| `CHRONOLIVE_BIB_STABILITY_MIN_VOTES` | `3` | Nombre de votes concordants nécessaires pour stabiliser |
+| `CHRONOLIVE_BIB_STABILITY_MIN_VOTES` | `2` | Nombre de votes concordants nécessaires pour stabiliser |
 | `CHRONOLIVE_RECONNECT_TIMEOUT_SECONDS` | `10` | Délai maximal de reconnexion pendant un burst |
 
 Par exemple pour relever le seuil OCR :

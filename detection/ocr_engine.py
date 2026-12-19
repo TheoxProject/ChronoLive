@@ -7,7 +7,14 @@ from typing import Any
 
 import numpy as np
 
-from config_detection import BIB_OCR_ENGINE, BIB_OCR_GPU
+from config_detection import (
+    BIB_OCR_BACKEND,
+    BIB_OCR_DET_MAX_SIDE,
+    BIB_OCR_ENGINE,
+    BIB_OCR_GPU,
+    BIB_OCR_MODEL_PROFILE,
+    BIB_OCR_THREADS,
+)
 
 
 def _normalize_rapidocr_output(output: Any) -> list[tuple[Any, str, float]]:
@@ -48,38 +55,153 @@ def _normalize_rapidocr_output(output: Any) -> list[tuple[Any, str, float]]:
     return standardized
 
 
+def _build_rapidocr_params(
+    *,
+    backend: str,
+    model_profile: str,
+    num_threads: int,
+    det_max_side: int,
+    engine_type: Any,
+    lang_det_cls: Any,
+    lang_rec_cls: Any,
+    model_type_cls: Any,
+    ocr_version_cls: Any,
+) -> dict[str, Any]:
+    """Build low-latency CPU RapidOCR parameters tuned for small bib crops."""
+    params: dict[str, Any] = {
+        "Global.use_cls": False,
+        "Global.log_level": "error",
+        "Det.limit_type": "max",
+        "Det.limit_side_len": int(det_max_side),
+        "Det.engine_type": engine_type,
+        "Rec.engine_type": engine_type,
+    }
+    if backend == "openvino":
+        params["EngineConfig.openvino.inference_num_threads"] = int(num_threads)
+        params["EngineConfig.openvino.performance_hint"] = "LATENCY"
+    elif backend == "onnxruntime":
+        params["EngineConfig.onnxruntime.intra_op_num_threads"] = int(num_threads)
+        params["EngineConfig.onnxruntime.inter_op_num_threads"] = 1
+        params["EngineConfig.onnxruntime.enable_cpu_mem_arena"] = True
+
+    if model_profile == "tiny":
+        # PP-OCRv6 tiny requires an explicit language such as EN (MULTI is rejected).
+        params.update({
+            "Det.ocr_version": ocr_version_cls.PPOCRV6,
+            "Det.lang_type": lang_det_cls.EN,
+            "Det.model_type": model_type_cls.TINY,
+            "Rec.ocr_version": ocr_version_cls.PPOCRV6,
+            "Rec.lang_type": lang_rec_cls.EN,
+            "Rec.model_type": model_type_cls.TINY,
+        })
+    elif model_profile == "mobile":
+        params.update({
+            "Det.ocr_version": ocr_version_cls.PPOCRV4,
+            "Det.lang_type": lang_det_cls.CH,
+            "Det.model_type": model_type_cls.MOBILE,
+            "Rec.ocr_version": ocr_version_cls.PPOCRV5,
+            "Rec.lang_type": lang_rec_cls.EN,
+            "Rec.model_type": model_type_cls.MOBILE,
+        })
+    # "small" keeps RapidOCR's default cached PP-OCRv6 small models.
+    return params
+
+
 class RapidOCREngine:
     """Fast CPU OCR engine supporting modern ``rapidocr`` and legacy ``rapidocr_onnxruntime``."""
 
-    engine_name = "rapidocr"
+    expects_bgr = True
 
-    def __init__(self) -> None:
-        self._engine = self._build_engine()
+    def __init__(
+        self,
+        *,
+        backend: str = BIB_OCR_BACKEND,
+        model_profile: str = BIB_OCR_MODEL_PROFILE,
+        num_threads: int = BIB_OCR_THREADS,
+        det_max_side: int = BIB_OCR_DET_MAX_SIDE,
+    ) -> None:
+        self._engine, self.backend_name, self.supports_rec_only = self._build_engine(
+            backend=backend,
+            model_profile=model_profile,
+            num_threads=num_threads,
+            det_max_side=det_max_side,
+        )
+        self.engine_name = f"rapidocr ({self.backend_name})"
 
     @staticmethod
-    def _build_engine() -> Any:
+    def _build_engine(
+        *,
+        backend: str = BIB_OCR_BACKEND,
+        model_profile: str = BIB_OCR_MODEL_PROFILE,
+        num_threads: int = BIB_OCR_THREADS,
+        det_max_side: int = BIB_OCR_DET_MAX_SIDE,
+    ) -> tuple[Any, str, bool]:
         try:
-            from rapidocr import RapidOCR
+            from rapidocr import (
+                EngineType,
+                LangDet,
+                LangRec,
+                ModelType,
+                OCRVersion,
+                RapidOCR,
+            )
         except ImportError:
             RapidOCR = None  # type: ignore[assignment]
 
         if RapidOCR is not None:
-            has_onnx = importlib.util.find_spec("onnxruntime") is not None
             has_openvino = importlib.util.find_spec("openvino") is not None
-            if not has_onnx and has_openvino:
-                try:
-                    from rapidocr import EngineType
+            has_onnx = importlib.util.find_spec("onnxruntime") is not None
 
-                    return RapidOCR(
-                        params={
-                            "Det.engine_type": EngineType.OPENVINO,
-                            "Cls.engine_type": EngineType.OPENVINO,
-                            "Rec.engine_type": EngineType.OPENVINO,
-                        }
+            requested = (backend or "auto").strip().lower()
+            candidate_backends: list[tuple[str, Any]] = []
+            if requested == "openvino":
+                if has_openvino:
+                    candidate_backends.append(("openvino", EngineType.OPENVINO))
+                if has_onnx:
+                    candidate_backends.append(("onnxruntime", EngineType.ONNXRUNTIME))
+            elif requested == "onnxruntime":
+                if has_onnx:
+                    candidate_backends.append(("onnxruntime", EngineType.ONNXRUNTIME))
+                if has_openvino:
+                    candidate_backends.append(("openvino", EngineType.OPENVINO))
+            else:
+                if has_openvino:
+                    candidate_backends.append(("openvino", EngineType.OPENVINO))
+                if has_onnx:
+                    candidate_backends.append(("onnxruntime", EngineType.ONNXRUNTIME))
+
+            profile = (model_profile or "tiny").strip().lower()
+            candidate_profiles = [profile] if profile == "small" else [profile, "small"]
+
+            attempts: list[tuple[str, Any, str]] = []
+            # 1) Preferred backend with requested profile, then cached "small".
+            if candidate_backends:
+                primary_name, primary_type = candidate_backends[0]
+                for cand_profile in candidate_profiles:
+                    attempts.append((primary_name, primary_type, cand_profile))
+            # 2) Alternate backend with requested profile, then cached "small".
+            for alt_name, alt_type in candidate_backends[1:]:
+                for cand_profile in candidate_profiles:
+                    attempts.append((alt_name, alt_type, cand_profile))
+
+            for cand_backend, engine_type, cand_profile in attempts:
+                try:
+                    params = _build_rapidocr_params(
+                        backend=cand_backend,
+                        model_profile=cand_profile,
+                        num_threads=num_threads,
+                        det_max_side=det_max_side,
+                        engine_type=engine_type,
+                        lang_det_cls=LangDet,
+                        lang_rec_cls=LangRec,
+                        model_type_cls=ModelType,
+                        ocr_version_cls=OCRVersion,
                     )
+                    return RapidOCR(params=params), cand_backend, True
                 except Exception:
-                    pass
-            return RapidOCR()
+                    continue
+
+            return RapidOCR(), "default", True
 
         try:
             from rapidocr_onnxruntime import RapidOCR as LegacyRapidOCR
@@ -89,11 +211,31 @@ class RapidOCREngine:
                 "(installez 'rapidocr' et 'onnxruntime')."
             ) from exc
 
-        return LegacyRapidOCR()
+        return LegacyRapidOCR(), "legacy", False
 
-    def readtext(self, image_rgb: np.ndarray, **_kwargs: Any) -> list[tuple[Any, str, float]]:
-        """Run OCR on an RGB crop and return ``(polygon, text, confidence)`` tuples."""
-        output = self._engine(image_rgb)
+    def read_rec_only(self, image_bgr: np.ndarray) -> list[tuple[Any, str, float]]:
+        """Run recognition-only fast path (no Det/Cls) on a tightly localized bib crop."""
+        if not self.supports_rec_only:
+            return []
+        output = self._engine(
+            image_bgr,
+            use_det=False,
+            use_cls=False,
+            use_rec=True,
+        )
+        return _normalize_rapidocr_output(output)
+
+    def readtext(self, image: np.ndarray, **_kwargs: Any) -> list[tuple[Any, str, float]]:
+        """Run Det+Rec (with Cls disabled on modern RapidOCR) and normalize tuples."""
+        if self.supports_rec_only:
+            output = self._engine(
+                image,
+                use_det=True,
+                use_cls=False,
+                use_rec=True,
+            )
+        else:
+            output = self._engine(image)
         return _normalize_rapidocr_output(output)
 
 
@@ -101,6 +243,8 @@ class EasyOCREngine:
     """Fallback OCR engine backed by EasyOCR."""
 
     engine_name = "easyocr"
+    expects_bgr = False
+    supports_rec_only = False
 
     def __init__(self, use_gpu: bool = BIB_OCR_GPU) -> None:
         try:

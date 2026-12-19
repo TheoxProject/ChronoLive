@@ -72,22 +72,50 @@ if BIB_OCR_ENGINE not in {"auto", "rapidocr", "easyocr"}:
     raise ValueError(
         "CHRONOLIVE_BIB_OCR_ENGINE doit être 'auto', 'rapidocr' ou 'easyocr'"
     )
+BIB_OCR_BACKEND = os.getenv("CHRONOLIVE_BIB_OCR_BACKEND", "auto").strip().lower()
+if BIB_OCR_BACKEND not in {"auto", "openvino", "onnxruntime"}:
+    raise ValueError(
+        "CHRONOLIVE_BIB_OCR_BACKEND doit être 'auto', 'openvino' ou 'onnxruntime'"
+    )
+BIB_OCR_MODEL_PROFILE = os.getenv(
+    "CHRONOLIVE_BIB_OCR_MODEL_PROFILE",
+    "tiny",
+).strip().lower()
+if BIB_OCR_MODEL_PROFILE not in {"tiny", "mobile", "small"}:
+    raise ValueError(
+        "CHRONOLIVE_BIB_OCR_MODEL_PROFILE doit être 'tiny', 'mobile' ou 'small'"
+    )
+BIB_OCR_THREADS = int(os.getenv("CHRONOLIVE_BIB_OCR_THREADS", "4"))
+if BIB_OCR_THREADS < 1:
+    raise ValueError("CHRONOLIVE_BIB_OCR_THREADS doit être >= 1")
+BIB_OCR_DET_MAX_SIDE = int(os.getenv("CHRONOLIVE_BIB_OCR_DET_MAX_SIDE", "320"))
+if BIB_OCR_DET_MAX_SIDE < 64:
+    raise ValueError("CHRONOLIVE_BIB_OCR_DET_MAX_SIDE doit être >= 64")
+BIB_OCR_WORKERS = int(os.getenv("CHRONOLIVE_BIB_OCR_WORKERS", "1"))
+if not 1 <= BIB_OCR_WORKERS <= 4:
+    raise ValueError("CHRONOLIVE_BIB_OCR_WORKERS doit être entre 1 et 4")
 BIB_OCR_GPU = os.getenv("CHRONOLIVE_BIB_OCR_GPU", "0").strip().lower() in {
     "1", "true", "yes", "on"
 }
-# Réglages repris du module ChronoLive historique : on ne lance pas l'OCR
-# sur chaque image, mais une fois toutes les cinq frames traitées par Track ID.
-BIB_OCR_INTERVAL_FRAMES = int(os.getenv("CHRONOLIVE_BIB_OCR_INTERVAL_FRAMES", "5"))
+# Fast cadence & lock defaults tuned for ~4-15 ms per-crop RapidOCR (OpenVINO CPU).
+BIB_OCR_INTERVAL_FRAMES = int(os.getenv("CHRONOLIVE_BIB_OCR_INTERVAL_FRAMES", "3"))
 BIB_OCR_CONFIRMED_INTERVAL_FRAMES = int(
     os.getenv("CHRONOLIVE_BIB_OCR_CONFIRMED_INTERVAL_FRAMES", "20")
 )
 BIB_OCR_MIN_SHARPNESS = float(os.getenv("CHRONOLIVE_BIB_OCR_MIN_SHARPNESS", "25.0"))
 BIB_OCR_MIN_CONFIDENCE = float(os.getenv("CHRONOLIVE_BIB_OCR_MIN_CONFIDENCE", "0.35"))
 BIB_OCR_STABLE_CONFIDENCE = float(os.getenv("CHRONOLIVE_BIB_OCR_STABLE_CONFIDENCE", "0.50"))
+BIB_OCR_FAST_LOCK_CONFIDENCE = float(
+    os.getenv("CHRONOLIVE_BIB_OCR_FAST_LOCK_CONFIDENCE", "0.92")
+)
+BIB_OCR_STOP_AFTER_LOCK = os.getenv(
+    "CHRONOLIVE_BIB_OCR_STOP_AFTER_LOCK",
+    "1",
+).strip().lower() in {"1", "true", "yes", "on"}
 BIB_MIN_DIGITS = int(os.getenv("CHRONOLIVE_BIB_MIN_DIGITS", "1"))
 BIB_MAX_DIGITS = int(os.getenv("CHRONOLIVE_BIB_MAX_DIGITS", "4"))
 BIB_STABILITY_WINDOW = int(os.getenv("CHRONOLIVE_BIB_STABILITY_WINDOW", "15"))
-BIB_STABILITY_MIN_VOTES = int(os.getenv("CHRONOLIVE_BIB_STABILITY_MIN_VOTES", "3"))
+BIB_STABILITY_MIN_VOTES = int(os.getenv("CHRONOLIVE_BIB_STABILITY_MIN_VOTES", "2"))
 BIB_ROSTER_BONUS = float(os.getenv("CHRONOLIVE_BIB_ROSTER_BONUS", "0.35"))
 if BIB_OCR_INTERVAL_FRAMES < 1:
     raise ValueError("CHRONOLIVE_BIB_OCR_INTERVAL_FRAMES doit être >= 1")
@@ -101,6 +129,8 @@ if not 0.0 <= BIB_OCR_MIN_CONFIDENCE <= 1.0:
     raise ValueError("CHRONOLIVE_BIB_OCR_MIN_CONFIDENCE doit être entre 0 et 1")
 if not 0.0 <= BIB_OCR_STABLE_CONFIDENCE <= 1.0:
     raise ValueError("CHRONOLIVE_BIB_OCR_STABLE_CONFIDENCE doit être entre 0 et 1")
+if not 0.0 <= BIB_OCR_FAST_LOCK_CONFIDENCE <= 1.0:
+    raise ValueError("CHRONOLIVE_BIB_OCR_FAST_LOCK_CONFIDENCE doit être entre 0 et 1")
 if BIB_MIN_DIGITS < 1 or BIB_MAX_DIGITS < BIB_MIN_DIGITS:
     raise ValueError("Configuration de longueur du dossard invalide")
 if BIB_STABILITY_WINDOW < 1 or BIB_STABILITY_MIN_VOTES < 1:

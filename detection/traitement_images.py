@@ -26,6 +26,7 @@ class BibObservation:
     number: Optional[str]
     confidence: float
     raw_text: str = ""
+    fast_path: bool = False
 
 
 def rotate_frame(frame: np.ndarray, rotation_degrees: int) -> np.ndarray:
@@ -186,19 +187,20 @@ def locate_bib_plate(
     return crop, best_box
 
 
-def _enlarge_for_ocr(roi: np.ndarray) -> np.ndarray:
-    """Upscale small bib crops ×2 for OCR legibility."""
+def _enlarge_for_ocr(roi: np.ndarray, *, max_upscale_width: int = 96) -> np.ndarray:
+    """Gently upscale only ultra-tiny crops for legacy RGB OCR readers."""
     height, width = roi.shape[:2]
     if height < 1 or width < 1:
         return roi
-    if width >= 480:
+    if width >= max_upscale_width or height >= 48:
         return roi
+    scale = min(2.5, 128.0 / float(width))
+    new_w = max(width, int(round(width * scale)))
+    new_h = max(height, int(round(height * scale)))
     return cv2.resize(
         roi,
-        None,
-        fx=2.0,
-        fy=2.0,
-        interpolation=cv2.INTER_CUBIC,
+        (new_w, new_h),
+        interpolation=cv2.INTER_LINEAR,
     )
 
 
@@ -286,12 +288,17 @@ def _run_ocr_on_crop(
     max_digits: int,
     enhance_contrast: bool = False,
 ) -> BibObservation:
-    """Resize and run digit-only OCR on a single BGR crop."""
+    """Run digit-only OCR on a single BGR crop without wasteful resizing."""
     prepared = _enhance_contrast_for_ocr(crop_bgr) if enhance_contrast else crop_bgr
-    enlarged = _enlarge_for_ocr(prepared)
-    roi_rgb = cv2.cvtColor(enlarged, cv2.COLOR_BGR2RGB)
+    expects_bgr = bool(getattr(ocr_reader, "expects_bgr", False))
+    if expects_bgr:
+        # RapidOCR handles its own internal resize and accepts native BGR directly.
+        ocr_input = prepared
+    else:
+        enlarged = _enlarge_for_ocr(prepared)
+        ocr_input = cv2.cvtColor(enlarged, cv2.COLOR_BGR2RGB)
     results = ocr_reader.readtext(
-        roi_rgb,
+        ocr_input,
         detail=1,
         paragraph=False,
         allowlist="0123456789",
@@ -321,47 +328,43 @@ def read_bib_from_crop(
     *,
     use_plate_locator: bool = True,
 ) -> BibObservation:
-    """Run plate localization + digit OCR directly on a pre-extracted back ROI crop."""
+    """Run Rec-only fast path on localized plate, then at most one Det+Rec pass."""
     if roi_bgr is None or roi_bgr.shape[0] * roi_bgr.shape[1] < 100:
         return BibObservation(None, 0.0, "")
 
+    plate_crop: Optional[np.ndarray] = None
     if use_plate_locator:
         plate_crop, _plate_box = locate_bib_plate(roi_bgr)
-        if plate_crop is not None:
-            plate_obs = _run_ocr_on_crop(
-                plate_crop,
-                ocr_reader,
-                min_confidence=min_confidence,
-                min_digits=min_digits,
-                max_digits=max_digits,
-                enhance_contrast=False,
-            )
-            if plate_obs.number is not None:
-                return plate_obs
 
-    observation = _run_ocr_on_crop(
-        roi_bgr,
+    # Fast path: skip text detection entirely when a distinct white bib plate was found.
+    supports_rec_only = bool(getattr(ocr_reader, "supports_rec_only", False))
+    read_rec_only = getattr(ocr_reader, "read_rec_only", None)
+    if plate_crop is not None and supports_rec_only and callable(read_rec_only):
+        rec_results = read_rec_only(plate_crop)
+        rec_obs = _parse_ocr_results(
+            rec_results,
+            min_confidence=min_confidence,
+            min_digits=min_digits,
+            max_digits=max_digits,
+        )
+        if rec_obs.number is not None:
+            return BibObservation(
+                rec_obs.number,
+                rec_obs.confidence,
+                rec_obs.raw_text,
+                fast_path=True,
+            )
+
+    # Single Det+Rec fallback (no 2nd full-ROI pass and no 3rd CLAHE retry).
+    target_crop = plate_crop if plate_crop is not None else roi_bgr
+    return _run_ocr_on_crop(
+        target_crop,
         ocr_reader,
         min_confidence=min_confidence,
         min_digits=min_digits,
         max_digits=max_digits,
         enhance_contrast=False,
     )
-    if observation.number is not None:
-        return observation
-
-    # Second pass with CLAHE contrast boost if raw crop failed on shadowed jerseys.
-    # Guard against redundant call if image is completely uniform (zero variance).
-    if float(np.std(roi_bgr)) >= 2.0:
-        return _run_ocr_on_crop(
-            roi_bgr,
-            ocr_reader,
-            min_confidence=min_confidence,
-            min_digits=min_digits,
-            max_digits=max_digits,
-            enhance_contrast=True,
-        )
-    return observation
 
 
 def read_bib_number(

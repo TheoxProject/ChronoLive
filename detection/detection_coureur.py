@@ -29,11 +29,14 @@ from camera_receiver import CameraReceiver
 from config_detection import (
     BIB_OCR_CONFIRMED_INTERVAL_FRAMES,
     BIB_OCR_ENGINE,
+    BIB_OCR_FAST_LOCK_CONFIDENCE,
     BIB_OCR_GPU,
     BIB_OCR_INTERVAL_FRAMES,
     BIB_OCR_MIN_CONFIDENCE,
     BIB_OCR_MIN_SHARPNESS,
     BIB_OCR_STABLE_CONFIDENCE,
+    BIB_OCR_STOP_AFTER_LOCK,
+    BIB_OCR_WORKERS,
     BIB_ROI_PRESET,
     BIB_ROI_PRESETS,
     BIB_ROSTER_BONUS,
@@ -281,6 +284,18 @@ class BibTrackHistory:
                 return self.stable_number, True, self.stable_confidence
             return self.provisional_number, False, self.provisional_confidence
 
+    def is_locked_for_ocr(self) -> bool:
+        """Return True when the bib is strongly locked and needs no further OCR calls."""
+        if not BIB_OCR_STOP_AFTER_LOCK:
+            return False
+        with self._lock:
+            if self.stable_number is None:
+                return False
+            return self.in_roster or (
+                self.winner_votes >= BIB_STABILITY_MIN_VOTES
+                and self.stable_confidence >= 0.70
+            )
+
     def should_throttle_ocr(self) -> bool:
         """Return True when the bib is strongly confirmed and can be checked less often."""
         with self._lock:
@@ -331,7 +346,11 @@ class BibTrackHistory:
             self.provisional_confidence = average_confidence
             self.winner_votes = vote_count
 
-            stable = (
+            in_roster = winner in active_roster
+            fast_roster_lock = (
+                in_roster and average_confidence >= BIB_OCR_FAST_LOCK_CONFIDENCE
+            )
+            stable = fast_roster_lock or (
                 vote_count >= BIB_STABILITY_MIN_VOTES
                 and average_confidence >= BIB_OCR_STABLE_CONFIDENCE
             )
@@ -339,14 +358,14 @@ class BibTrackHistory:
             if stable:
                 self.stable_number = winner
                 self.stable_confidence = average_confidence
-                self.in_roster = winner in active_roster
+                self.in_roster = in_roster
                 return winner, True, average_confidence
 
             if self.stable_number is not None:
                 self.in_roster = self.stable_number in active_roster
                 return self.stable_number, True, self.stable_confidence
 
-            self.in_roster = winner in active_roster
+            self.in_roster = in_roster
             return winner, False, average_confidence
 
     def to_dict(self, *, active: bool = True) -> dict[str, Any]:
@@ -501,10 +520,19 @@ class DetectionApplication:
             engine_name = getattr(self._ocr_reader, "engine_name", self._ocr_engine_name)
             if engine_name == "none":
                 engine_name = "custom"
+            is_rapidocr = engine_name.lower().startswith("rapidocr")
+            num_workers = BIB_OCR_WORKERS if is_rapidocr else 1
+            reader_factory = (
+                (lambda: create_ocr_engine(preference="rapidocr", use_gpu=BIB_OCR_GPU)[0])
+                if num_workers > 1
+                else None
+            )
             self._async_ocr = AsyncBibOCRWorker(
                 self._ocr_reader,
                 self._on_async_ocr_result,
                 engine_name=engine_name,
+                num_workers=num_workers,
+                reader_factory=reader_factory,
             )
             self._async_ocr.start()
 
@@ -626,10 +654,12 @@ class DetectionApplication:
             result.update({
                 "ocr_engine": ocr_snap["ocr_engine"],
                 "ocr_async_active": ocr_snap["ocr_async_active"],
+                "ocr_workers": ocr_snap["ocr_workers"],
                 "ocr_queue_depth": ocr_snap["ocr_queue_depth"],
                 "ocr_jobs_submitted": ocr_snap["ocr_jobs_submitted"],
                 "ocr_jobs_completed": ocr_snap["ocr_jobs_completed"],
                 "ocr_jobs_replaced": ocr_snap["ocr_jobs_replaced"],
+                "ocr_rec_only_hits": ocr_snap["ocr_rec_only_hits"],
                 "avg_ocr_ms": ocr_snap["avg_ocr_ms"],
                 "ocr_last_error": ocr_snap["ocr_last_error"],
             })
@@ -642,10 +672,12 @@ class DetectionApplication:
             result.update({
                 "ocr_engine": self._ocr_engine_name,
                 "ocr_async_active": False,
+                "ocr_workers": 0,
                 "ocr_queue_depth": 0,
                 "ocr_jobs_submitted": 0,
                 "ocr_jobs_completed": 0,
                 "ocr_jobs_replaced": 0,
+                "ocr_rec_only_hits": 0,
                 "avg_ocr_ms": 0.0,
                 "ocr_last_error": "",
             })
@@ -1020,8 +1052,12 @@ class DetectionApplication:
                     history.update_best_crop(crop_bgr, sharpness)
 
                 observation = BibObservation(None, 0.0, "")
+                locked = history.is_locked_for_ocr() if history is not None else False
                 throttle = history.should_throttle_ocr() if history is not None else False
-                should_read_ocr = self._should_read_bib(track_id, throttle=throttle)
+                should_read_ocr = (not locked) and self._should_read_bib(
+                    track_id,
+                    throttle=throttle,
+                )
                 allow_sharp = (
                     sharpness >= BIB_OCR_MIN_SHARPNESS
                     or (history is not None and history.ocr_attempts < 2)
@@ -1043,6 +1079,9 @@ class DetectionApplication:
                             (bbox[2] - bbox[0]) * (bbox[3] - bbox[1]),
                         )
                         quality_score = sharpness * (1.0 + bbox_area / 20_000.0)
+                        needs_confirmation = (
+                            history.stable_number is None if history is not None else True
+                        )
                         self._async_ocr.submit(
                             BibOCRJob(
                                 track_id=track_id,
@@ -1052,6 +1091,7 @@ class DetectionApplication:
                                 sharpness=sharpness,
                                 bbox_area=bbox_area,
                                 quality_score=quality_score,
+                                needs_confirmation=needs_confirmation,
                             )
                         )
                     else:

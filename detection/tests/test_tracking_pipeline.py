@@ -17,6 +17,7 @@ from traitement_images import (
     associate_riders_and_bicycles,
     compute_sharpness_score,
     locate_bib_plate,
+    read_bib_from_crop,
 )
 from video_source import ReplayVideoSource
 
@@ -347,4 +348,149 @@ def test_normalize_rapidocr_output_supports_modern_and_legacy_shapes():
     legacy = ([[box, "42", 0.91]], [0.01])
     assert _normalize_rapidocr_output(legacy) == [(box, "42", 0.91)]
     assert _normalize_rapidocr_output((None, None)) == []
+
+
+class RecOnlyFastOCR:
+    engine_name = "rapidocr (openvino)"
+    expects_bgr = True
+    supports_rec_only = True
+
+    def __init__(self, rec_results=(), det_results=()):
+        self.rec_results = list(rec_results)
+        self.det_results = list(det_results)
+        self.rec_calls = 0
+        self.det_calls = 0
+
+    def read_rec_only(self, image_bgr):
+        self.rec_calls += 1
+        return list(self.rec_results)
+
+    def readtext(self, image, **kwargs):
+        self.det_calls += 1
+        return list(self.det_results)
+
+
+def _make_back_bib_crop(number: str = "247") -> np.ndarray:
+    roi = np.full((220, 190, 3), (40, 30, 20), dtype=np.uint8)
+    cv2.rectangle(roi, (45, 75), (145, 145), (242, 242, 242), -1)
+    cv2.putText(roi, number, (52, 125), cv2.FONT_HERSHEY_SIMPLEX, 1.3, (15, 15, 15), 3)
+    return roi
+
+
+def test_read_bib_from_crop_uses_rec_only_fast_path():
+    roi = _make_back_bib_crop("247")
+    reader = RecOnlyFastOCR(rec_results=[(None, "247", 0.99)])
+    obs = read_bib_from_crop(roi, reader)
+    assert obs.number == "247"
+    assert obs.fast_path is True
+    assert reader.rec_calls == 1
+    assert reader.det_calls == 0
+
+
+def test_read_bib_from_crop_runs_single_det_fallback_without_third_pass():
+    roi = _make_back_bib_crop("247")
+    reader = RecOnlyFastOCR(rec_results=[], det_results=[])
+    obs = read_bib_from_crop(roi, reader)
+    assert obs.number is None
+    assert obs.fast_path is False
+    assert reader.rec_calls == 1
+    assert reader.det_calls == 1
+
+
+def test_roster_single_read_fast_lock_and_non_roster_two_vote_lock():
+    roster_track = BibTrackHistory(track_id=21)
+    num, stable, _ = roster_track.add("108", 0.94, 1, roster_bibs={"108"})
+    assert num == "108"
+    assert stable is True
+    assert roster_track.is_locked_for_ocr() is True
+
+    non_roster_track = BibTrackHistory(track_id=22)
+    num1, stable1, _ = non_roster_track.add("999", 0.94, 1, roster_bibs={"108"})
+    assert num1 == "999"
+    assert stable1 is False
+    assert non_roster_track.is_locked_for_ocr() is False
+    num2, stable2, _ = non_roster_track.add("999", 0.94, 2, roster_bibs={"108"})
+    assert num2 == "999"
+    assert stable2 is True
+    assert non_roster_track.is_locked_for_ocr() is True
+
+
+def test_detection_application_stops_ocr_after_track_is_locked():
+    boxes = MultiClassFakeBoxes(
+        xyxy=[[40, 20, 180, 220], [50, 120, 170, 235]],
+        conf=[0.95, 0.90],
+        track_ids=[14, 140],
+        cls_ids=[0, 1],
+    )
+    app = DetectionApplication(
+        LatestDisplaySlot(),
+        enable_bridge=False,
+        use_async_ocr=False,
+    )
+    app._model = SequenceFakeModel([boxes])
+    app._ocr_reader = StubOCR("108", 0.96)
+    app.update_runtime_config({"roster_bibs": ["108"]})
+
+    img = np.full((240, 240, 3), 75, dtype=np.uint8)
+    for seq in range(1, 10):
+        app._analyze_packet(_make_packet(seq, img), mode="BURST")
+
+    # Roster match at 0.96 locks on the very first read; frames 2..9 skip OCR.
+    assert app._ocr_reader.calls == 1
+    assert app._bib_history[14].stable_number == "108"
+    assert app._bib_history[14].is_locked_for_ocr() is True
+
+
+def test_async_ocr_prioritizes_unconfirmed_tracks_before_confirmed_tracks():
+    order = []
+
+    class RecordingOCR:
+        engine_name = "rec"
+
+        def readtext(self, image, **kwargs):
+            val = int(image[0, 0, 0])
+            order.append(val)
+            return [([[0, 0], [40, 0], [40, 20], [0, 20]], str(val), 0.95)]
+
+    worker = AsyncBibOCRWorker(
+        RecordingOCR(),
+        lambda job, obs, ms: None,
+        engine_name="rec",
+        num_workers=1,
+    )
+    # Enqueue directly before starting the worker thread so selection order is deterministic.
+    confirmed_crop = np.full((80, 80, 3), 11, dtype=np.uint8)
+    unread_crop = np.full((80, 80, 3), 22, dtype=np.uint8)
+    worker.submit(
+        BibOCRJob(
+            track_id=1,
+            sequence_id=1,
+            timestamp_ns=1000,
+            crop_bgr=confirmed_crop,
+            sharpness=200.0,
+            bbox_area=50000.0,
+            quality_score=999.0,
+            needs_confirmation=False,
+        )
+    )
+    worker.submit(
+        BibOCRJob(
+            track_id=2,
+            sequence_id=2,
+            timestamp_ns=2000,
+            crop_bgr=unread_crop,
+            sharpness=40.0,
+            bbox_area=10000.0,
+            quality_score=50.0,
+            needs_confirmation=True,
+        )
+    )
+    worker.start()
+    try:
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline and len(order) < 2:
+            time.sleep(0.01)
+        assert order == [22, 11]
+    finally:
+        worker.stop()
 

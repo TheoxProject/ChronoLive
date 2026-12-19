@@ -80,14 +80,13 @@ def test_prefers_highest_confidence_complete_number_as_in_legacy_pipeline():
 
 def test_bib_history_requires_repeated_consistent_readings():
     history = BibTrackHistory()
-    assert history.add("123", 0.90, 1_000_000)[1] is False
-    number, stable, confidence = history.add("123", 0.88, 2_000_000)
+    number, stable, _ = history.add("123", 0.90, 1_000_000)
     assert number == "123"
     assert stable is False
-    number, stable, confidence = history.add("123", 0.92, 3_000_000)
+    number, stable, confidence = history.add("123", 0.88, 2_000_000)
     assert number == "123"
     assert stable is True
-    assert confidence == pytest.approx((0.90 + 0.88 + 0.92) / 3)
+    assert confidence == pytest.approx((0.90 + 0.88) / 2)
 
 
 def test_wrong_single_reading_does_not_overwrite_stable_majority():

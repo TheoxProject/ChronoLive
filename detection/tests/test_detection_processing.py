@@ -129,9 +129,9 @@ def test_ocr_runs_once_every_five_processed_frames_per_track():
         result = app._analyze_packet(packet, mode="BURST")
         assert result is not None
 
-    # OCR aux frames traitées 1, 6 et 11 ; pas aux 8 autres frames.
-    assert app._ocr_reader.calls == 3
-    assert len(app._bib_history[12].observations) == 3
+    # OCR runs on frames 1 and 4 (interval=3), locks on 2 matching votes, then stops on 5..11.
+    assert app._ocr_reader.calls == 2
+    assert len(app._bib_history[12].observations) == 2
     assert app._bib_history[12].stable_number == "1234"
 
 
