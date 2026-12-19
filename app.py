@@ -247,6 +247,11 @@ def create_app(
 
         endpoint = request.endpoint
 
+        # Read-only static assets (shared stylesheets, etc.) stay accessible
+        # before race selection and on the public port.
+        if endpoint == "static":
+            return
+
         # ----------------------------------------------------
         # ROUTES PUBLIQUES (dynamiques selon modules actifs)
         # ----------------------------------------------------
