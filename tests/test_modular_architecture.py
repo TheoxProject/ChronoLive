@@ -12,11 +12,13 @@ import unittest
 from datetime import date, datetime, time
 from pathlib import Path
 
+from unittest.mock import patch
+
 from flask import Blueprint
 
 import app as chronolive_app
 import database
-from config import PORT_PRIVE, PORT_PUBLIC, STATUT_PRET, TYPE_CLM
+from config import PORT_PRIVE, PORT_PUBLIC, STATUT_PRET, TYPE_CLM, TYPE_GRIMPEE
 from core import ModuleSpec
 from models import Arrivee, Base, Coureur, Course
 from sqlalchemy import create_engine
@@ -615,7 +617,8 @@ class ModularArchitectureTestCase(unittest.TestCase):
 
         self.assertFalse(database.base_est_initialisee())
         home_html = client.get("/", base_url=private_url).get_data(as_text=True)
-        self.assertIn("Suivi détection", home_html)
+        self.assertNotIn("Suivi détection", home_html)
+        self.assertNotIn('href="/detection"', home_html)
 
         pre_page = client.get("/detection", base_url=private_url)
         self.assertEqual(pre_page.status_code, 200)
@@ -703,6 +706,124 @@ class ModularArchitectureTestCase(unittest.TestCase):
             self.assertEqual(rider.statut, STATUT_PRET)
         finally:
             session.close()
+
+    def test_partition_home_races_selects_featured_upcoming_and_past(self) -> None:
+        empty = database.partition_home_races([], reference_date=date(2026, 9, 20))
+        self.assertIsNone(empty["featured_race"])
+        self.assertFalse(empty["featured_is_upcoming"])
+        self.assertFalse(empty["featured_is_today"])
+        self.assertEqual(empty["upcoming_races"], [])
+        self.assertEqual(empty["past_races"], [])
+
+        sample = [
+            {"nom": "Past Old", "date": date(2026, 5, 10), "fichier": Path("2026-05-10_old.db")},
+            {"nom": "Future Far", "date": date(2026, 10, 4), "fichier": Path("2026-10-04_far.db")},
+            {"nom": "Today Race", "date": date(2026, 9, 20), "fichier": Path("2026-09-20_today.db")},
+            {"nom": "Future Near", "date": date(2026, 9, 25), "fichier": Path("2026-09-25_near.db")},
+            {"nom": "Past Recent", "date": date(2026, 7, 14), "fichier": Path("2026-07-14_recent.db")},
+        ]
+
+        with_today = database.partition_home_races(sample, reference_date=date(2026, 9, 20))
+        self.assertEqual(with_today["featured_race"]["nom"], "Today Race")
+        self.assertTrue(with_today["featured_is_upcoming"])
+        self.assertTrue(with_today["featured_is_today"])
+        self.assertEqual(
+            [r["nom"] for r in with_today["upcoming_races"]],
+            ["Future Near", "Future Far"],
+        )
+        self.assertEqual(
+            [r["nom"] for r in with_today["past_races"]],
+            ["Past Recent", "Past Old"],
+        )
+
+        future_only = [r for r in sample if r["nom"] != "Today Race"]
+        with_future = database.partition_home_races(future_only, reference_date=date(2026, 9, 20))
+        self.assertEqual(with_future["featured_race"]["nom"], "Future Near")
+        self.assertTrue(with_future["featured_is_upcoming"])
+        self.assertFalse(with_future["featured_is_today"])
+        self.assertEqual([r["nom"] for r in with_future["upcoming_races"]], ["Future Far"])
+        self.assertEqual([r["nom"] for r in with_future["past_races"]], ["Past Recent", "Past Old"])
+
+        past_only = [r for r in sample if r["date"] < date(2026, 9, 20)]
+        with_past = database.partition_home_races(past_only, reference_date=date(2026, 9, 20))
+        self.assertEqual(with_past["featured_race"]["nom"], "Past Recent")
+        self.assertFalse(with_past["featured_is_upcoming"])
+        self.assertFalse(with_past["featured_is_today"])
+        self.assertEqual(with_past["upcoming_races"], [])
+        self.assertEqual([r["nom"] for r in with_past["past_races"]], ["Past Old"])
+
+    def test_pre_race_ui_and_shared_stylesheet_served_cleanly(self) -> None:
+        flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
+        client = flask_app.test_client()
+        private_url = f"http://127.0.0.1:{PORT_PRIVE}"
+        public_url = f"http://127.0.0.1:{PORT_PUBLIC}"
+
+        # Shared stylesheet is served before race load on private port and on public port.
+        for base in (private_url, public_url):
+            css_resp = client.get("/static/css/chronolive.css", base_url=base)
+            self.assertEqual(css_resp.status_code, 200)
+            self.assertIn("--cl-accent", css_resp.get_data(as_text=True))
+            css_resp.close()
+
+        # New race form uses the shared stylesheet and keeps required inputs.
+        new_resp = client.get("/nouvelle_course", base_url=private_url)
+        self.assertEqual(new_resp.status_code, 200)
+        new_html = new_resp.get_data(as_text=True)
+        self.assertIn("chronolive.css", new_html)
+        self.assertIn('name="nom"', new_html)
+        self.assertIn('name="type_course"', new_html)
+
+        # Populated home page sorts newest-first, renders featured race + timeline, and styles edit form.
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            tmp_courses = Path(tmp_dir)
+            with patch.object(database, "COURSES_DIR", tmp_courses):
+                past_path = database.creer_base_course(
+                    nom="Past Crit Race",
+                    date_course=date(2025, 6, 15),
+                    lieu="Voiron",
+                    type_course=TYPE_CLM,
+                    heure_depart=time(14, 0),
+                )
+                upcoming_path = database.creer_base_course(
+                    nom="Next Hill Climb",
+                    date_course=date(2099, 9, 20),
+                    lieu="Tullins",
+                    type_course=TYPE_GRIMPEE,
+                    heure_depart=time(9, 0),
+                )
+
+                listed = database.lister_courses()
+                self.assertEqual(
+                    [c["fichier"].name for c in listed],
+                    [upcoming_path.name, past_path.name],
+                )
+
+                home_resp = client.get("/", base_url=private_url)
+                self.assertEqual(home_resp.status_code, 200)
+                home_html = home_resp.get_data(as_text=True)
+                self.assertIn("chronolive.css", home_html)
+                self.assertIn("Gestionnaire de modules", home_html)
+                self.assertNotIn("Suivi détection", home_html)
+                self.assertIn("Prochaine course", home_html)
+                self.assertIn("Next Hill Climb", home_html)
+                self.assertIn("Past Crit Race", home_html)
+                self.assertIn("Passées", home_html)
+
+                edit_resp = client.get(
+                    f"/modifier_course/{upcoming_path.name}",
+                    base_url=private_url,
+                )
+                self.assertEqual(edit_resp.status_code, 200)
+                edit_html = edit_resp.get_data(as_text=True)
+                self.assertIn("chronolive.css", edit_html)
+                self.assertIn("Next Hill Climb", edit_html)
+                self.assertIn("Départ commun", edit_html)
+
+        # Shared stylesheet stays accessible after a race DB is initialized.
+        self._init_temp_race_db(with_ready_rider=False)
+        css_after = client.get("/static/css/chronolive.css", base_url=private_url)
+        self.assertEqual(css_after.status_code, 200)
+        css_after.close()
 
 
 if __name__ == "__main__":
