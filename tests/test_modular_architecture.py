@@ -1327,6 +1327,180 @@ class ModularArchitectureTestCase(unittest.TestCase):
         finally:
             stream_resp.close()
 
+    def test_detection_model_discovery_presets_and_validation(self) -> None:
+        import modules.detection_live as detection_live
+
+        with tempfile.TemporaryDirectory() as tmp:
+            models_dir = Path(tmp)
+            ov_dir = models_dir / "yolo26s_openvino_model"
+            ov_dir.mkdir()
+            (ov_dir / "yolo26s.xml").write_text("<net/>", encoding="utf-8")
+
+            ignored_dir = models_dir / "empty_dir"
+            ignored_dir.mkdir()
+
+            (models_dir / "yolo26m.pt").write_bytes(b"pt")
+            (models_dir / "yolo26a.onnx").write_bytes(b"onnx")
+            (models_dir / "notes.txt").write_text("ignore", encoding="utf-8")
+
+            discovered = detection_live._discover_yolo_models(models_dir)
+            self.assertEqual(
+                [item["id"] for item in discovered],
+                ["yolo26s_openvino_model", "yolo26m.pt", "yolo26a.onnx"],
+            )
+            self.assertEqual(discovered[0]["label"], "yolo26s · OpenVINO")
+            self.assertEqual(discovered[1]["label"], "yolo26m · PyTorch (.pt)")
+            self.assertEqual(discovered[2]["label"], "yolo26a · ONNX (.onnx)")
+
+            self.assertEqual(
+                detection_live._validate_yolo_model_choice("yolo26m.pt", discovered),
+                "yolo26m.pt",
+            )
+            for bad_choice in ("../secret.pt", "sub/yolo26m.pt", "missing.pt"):
+                with self.assertRaises(ValueError):
+                    detection_live._validate_yolo_model_choice(bad_choice, discovered)
+
+        # Unified OCR presets and legacy compatibility.
+        self.assertEqual(
+            detection_live._parse_ocr_preset("auto"),
+            ("auto", "auto", "tiny"),
+        )
+        self.assertEqual(
+            detection_live._parse_ocr_preset("rapidocr:tiny"),
+            ("rapidocr:tiny", "rapidocr", "tiny"),
+        )
+        self.assertEqual(
+            detection_live._parse_ocr_preset("rapidocr:mobile"),
+            ("rapidocr:mobile", "rapidocr", "mobile"),
+        )
+        self.assertEqual(
+            detection_live._parse_ocr_preset("rapidocr:small"),
+            ("rapidocr:small", "rapidocr", "small"),
+        )
+        self.assertEqual(
+            detection_live._parse_ocr_preset("easyocr"),
+            ("easyocr", "easyocr", "tiny"),
+        )
+        self.assertEqual(
+            detection_live._parse_ocr_preset(ocr_engine="rapidocr", ocr_model_profile="small"),
+            ("rapidocr:small", "rapidocr", "small"),
+        )
+
+    def test_detection_selectors_ui_restart_isolation_and_worker_args(self) -> None:
+        import modules.detection_live as detection_live
+
+        flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
+        client = flask_app.test_client()
+        private_url = f"http://127.0.0.1:{PORT_PRIVE}"
+        public_url = f"http://127.0.0.1:{PORT_PUBLIC}"
+
+        # Public port strictly blocks the new restart route.
+        self.assertEqual(
+            client.post("/detection/worker/restart", json={}, base_url=public_url).status_code,
+            403,
+        )
+
+        # /detection renders YOLO selector and unified OCR presets without innerHTML or https://.
+        fake_models = [
+            {
+                "id": "yolo26s_openvino_model",
+                "name": "yolo26s",
+                "format": "openvino",
+                "label": "yolo26s · OpenVINO",
+                "short_label": "yolo26s (OpenVINO)",
+            },
+            {
+                "id": "yolo26m.pt",
+                "name": "yolo26m",
+                "format": "pt",
+                "label": "yolo26m · PyTorch (.pt)",
+                "short_label": "yolo26m (.pt)",
+            },
+        ]
+        with patch.object(detection_live, "_discover_yolo_models", return_value=fake_models):
+            resp = client.get("/detection", base_url=private_url)
+            self.assertEqual(resp.status_code, 200)
+            html = resp.get_data(as_text=True)
+            self.assertIn('id="yoloModelSelect"', html)
+            self.assertIn('value="yolo26s_openvino_model"', html)
+            self.assertIn("yolo26s · OpenVINO", html)
+            self.assertIn('value="yolo26m.pt"', html)
+            self.assertIn('value="rapidocr:mobile"', html)
+            self.assertIn('value="rapidocr:small"', html)
+            self.assertNotIn("innerHTML", html)
+            self.assertNotIn("https://", html)
+
+            # Worker start and restart forward --model, --ocr-engine, --ocr-model-profile
+            # and preserve source/filter on restart.
+            manager = detection_live.DetectionWorkerManager()
+            spawned_cmds: list[list[str]] = []
+
+            class FakeProc:
+                def __init__(self, pid: int) -> None:
+                    self.pid = pid
+                    self.stdout = iter([])
+                    self._terminated = False
+
+                def poll(self) -> int | None:
+                    return 0 if self._terminated else None
+
+                def terminate(self) -> None:
+                    self._terminated = True
+
+                def wait(self, timeout: float | None = None) -> int:
+                    self._terminated = True
+                    return 0
+
+            def fake_popen(cmd, **_kwargs):
+                spawned_cmds.append(list(cmd))
+                return FakeProc(pid=1000 + len(spawned_cmds))
+
+            with patch.object(detection_live.subprocess, "Popen", side_effect=fake_popen):
+                start_res = manager.start(
+                    source_type="camera",
+                    filter_mode="all_persons",
+                    yolo_model="yolo26s_openvino_model",
+                    ocr_preset="rapidocr:mobile",
+                )
+                self.assertTrue(start_res["ok"])
+                self.assertIn("--model", spawned_cmds[0])
+                self.assertEqual(
+                    spawned_cmds[0][spawned_cmds[0].index("--model") + 1],
+                    "yolo26s_openvino_model",
+                )
+                self.assertEqual(
+                    spawned_cmds[0][spawned_cmds[0].index("--ocr-engine") + 1],
+                    "rapidocr",
+                )
+                self.assertEqual(
+                    spawned_cmds[0][spawned_cmds[0].index("--ocr-model-profile") + 1],
+                    "mobile",
+                )
+
+                restart_res = manager.restart(
+                    yolo_model="yolo26m.pt",
+                    ocr_preset="easyocr",
+                )
+                self.assertTrue(restart_res["ok"])
+                self.assertEqual(len(spawned_cmds), 2)
+                self.assertEqual(
+                    spawned_cmds[1][spawned_cmds[1].index("--filter-mode") + 1],
+                    "all_persons",
+                )
+                self.assertEqual(
+                    spawned_cmds[1][spawned_cmds[1].index("--source") + 1],
+                    "camera",
+                )
+                self.assertEqual(
+                    spawned_cmds[1][spawned_cmds[1].index("--model") + 1],
+                    "yolo26m.pt",
+                )
+                self.assertEqual(
+                    spawned_cmds[1][spawned_cmds[1].index("--ocr-engine") + 1],
+                    "easyocr",
+                )
+                manager.stop()
+
 
 if __name__ == "__main__":
     unittest.main()

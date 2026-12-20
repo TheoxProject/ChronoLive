@@ -86,11 +86,22 @@
                     <button type="button" class="cl-det-seg-btn" id="btnFilterAll">Toutes les personnes</button>
                 </div>
 
+                <span class="cl-det-field-label">YOLO</span>
+                <select id="yoloModelSelect" class="cl-det-select" aria-label="Modèle YOLO">
+                    {% if available_yolo_models %}
+                        {% for model in available_yolo_models %}
+                            <option value="{{ model.id }}"{% if model.id == default_yolo_model %} selected{% endif %}>{{ model.label }}</option>
+                        {% endfor %}
+                    {% else %}
+                        <option value="" disabled selected>Aucun modèle dans detection/models/</option>
+                    {% endif %}
+                </select>
+
                 <span class="cl-det-field-label">OCR</span>
-                <select id="ocrEngineSelect" class="cl-det-select" aria-label="Moteur OCR">
-                    <option value="auto">Auto (RapidOCR → EasyOCR)</option>
-                    <option value="rapidocr">RapidOCR (CPU rapide)</option>
-                    <option value="easyocr">EasyOCR</option>
+                <select id="ocrEngineSelect" class="cl-det-select" aria-label="Moteur et profil OCR">
+                    {% for preset in ocr_presets %}
+                        <option value="{{ preset.id }}"{% if preset.id == default_ocr_preset %} selected{% endif %}>{{ preset.label }}</option>
+                    {% endfor %}
                 </select>
 
                 <button type="button" class="cl-det-btn" id="btnPhoneGuide">Aide S24 / USB</button>
@@ -265,14 +276,111 @@
     (function () {
         "use strict";
 
+        const STORAGE_YOLO_KEY = "chronolive.detection.yolo_model";
+        const STORAGE_OCR_KEY = "chronolive.detection.ocr_preset";
+
         let streamMode = "annotated";
         let isOnline = false;
+        let isRestartingModel = false;
         let historyFilter = "all";
         let latestState = null;
         let roiDrawActive = false;
         let roiDragStart = null;
         let roiDragCurrent = null;
         let currentRoiZone = null;
+
+        function readStoredValue(key) {
+            try {
+                return window.localStorage.getItem(key);
+            } catch (_err) {
+                return null;
+            }
+        }
+
+        function writeStoredValue(key, value) {
+            try {
+                if (value) {
+                    window.localStorage.setItem(key, value);
+                }
+            } catch (_err) {
+                // Ignore storage quota or privacy mode errors
+            }
+        }
+
+        function selectOptionIfPresent(selectEl, value) {
+            if (!selectEl || !value) return false;
+            for (let i = 0; i < selectEl.options.length; i += 1) {
+                if (selectEl.options[i].value === value && !selectEl.options[i].disabled) {
+                    selectEl.value = value;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function syncYoloModelOptions(models, defaultModelId) {
+            const selectEl = document.getElementById("yoloModelSelect");
+            if (!selectEl || !Array.isArray(models)) return;
+
+            const existingIds = [];
+            for (let i = 0; i < selectEl.options.length; i += 1) {
+                if (!selectEl.options[i].disabled) {
+                    existingIds.push(selectEl.options[i].value);
+                }
+            }
+            const nextIds = models.map(function (m) { return String(m.id); });
+            if (
+                existingIds.length === nextIds.length &&
+                existingIds.every(function (id, idx) { return id === nextIds[idx]; })
+            ) {
+                return;
+            }
+
+            const previousValue = selectEl.value;
+            selectEl.textContent = "";
+            if (!models.length) {
+                const emptyOpt = document.createElement("option");
+                emptyOpt.value = "";
+                emptyOpt.disabled = true;
+                emptyOpt.selected = true;
+                emptyOpt.textContent = "Aucun modèle dans detection/models/";
+                selectEl.appendChild(emptyOpt);
+                return;
+            }
+
+            models.forEach(function (m) {
+                const opt = document.createElement("option");
+                opt.value = String(m.id);
+                opt.textContent = String(m.label || m.id);
+                selectEl.appendChild(opt);
+            });
+
+            const stored = readStoredValue(STORAGE_YOLO_KEY);
+            if (
+                !selectOptionIfPresent(selectEl, previousValue) &&
+                !selectOptionIfPresent(selectEl, stored) &&
+                !selectOptionIfPresent(selectEl, defaultModelId)
+            ) {
+                selectEl.selectedIndex = 0;
+            }
+        }
+
+        function formatCompactYoloModel(modelName) {
+            const raw = String(modelName || "").trim();
+            if (!raw) return "";
+            const lower = raw.toLowerCase();
+            if (lower.endsWith("_openvino_model")) {
+                return raw.slice(0, -"_openvino_model".length) + " (OV)";
+            }
+            return raw;
+        }
+
+        function restoreStoredModelSelections() {
+            const yoloSelect = document.getElementById("yoloModelSelect");
+            const ocrSelect = document.getElementById("ocrEngineSelect");
+            selectOptionIfPresent(yoloSelect, readStoredValue(STORAGE_YOLO_KEY));
+            selectOptionIfPresent(ocrSelect, readStoredValue(STORAGE_OCR_KEY));
+        }
 
         function showError(msg) {
             const banner = document.getElementById("errorBanner");
@@ -307,20 +415,71 @@
             showError("");
             const sourceType = document.getElementById("sourceTypeSelect").value;
             const videoPath = document.getElementById("videoPathInput").value;
-            const ocrEngine = document.getElementById("ocrEngineSelect").value;
+            const yoloModel = document.getElementById("yoloModelSelect").value;
+            const ocrPreset = document.getElementById("ocrEngineSelect").value;
             const filterMode = document.getElementById("btnFilterAll").classList.contains("is-active")
                 ? "all_persons"
                 : "cyclists_only";
+            writeStoredValue(STORAGE_YOLO_KEY, yoloModel);
+            writeStoredValue(STORAGE_OCR_KEY, ocrPreset);
             try {
                 await postJson("/detection/worker/start", {
                     source_type: sourceType,
                     video_path: videoPath,
                     filter_mode: filterMode,
-                    ocr_engine: ocrEngine
+                    yolo_model: yoloModel,
+                    ocr_preset: ocrPreset
                 });
                 refreshOnce();
             } catch (err) {
                 showError(err.message);
+            }
+        }
+
+        async function onModelSelectorChange() {
+            const yoloSelect = document.getElementById("yoloModelSelect");
+            const ocrSelect = document.getElementById("ocrEngineSelect");
+            const yoloModel = yoloSelect.value;
+            const ocrPreset = ocrSelect.value;
+            writeStoredValue(STORAGE_YOLO_KEY, yoloModel);
+            writeStoredValue(STORAGE_OCR_KEY, ocrPreset);
+
+            if (isRestartingModel) return;
+
+            const worker = (latestState && latestState.worker) || {};
+            if (worker.managed_running) {
+                showError("");
+                isRestartingModel = true;
+                yoloSelect.disabled = true;
+                ocrSelect.disabled = true;
+                document.getElementById("bridgeStatusText").textContent = "Redémarrage avec le nouveau modèle…";
+                const sourceType = document.getElementById("sourceTypeSelect").value;
+                const videoPath = document.getElementById("videoPathInput").value;
+                const filterMode = document.getElementById("btnFilterAll").classList.contains("is-active")
+                    ? "all_persons"
+                    : "cyclists_only";
+                try {
+                    await postJson("/detection/worker/restart", {
+                        source_type: sourceType,
+                        video_path: videoPath,
+                        filter_mode: filterMode,
+                        yolo_model: yoloModel,
+                        ocr_preset: ocrPreset
+                    });
+                    await refreshOnce();
+                } catch (err) {
+                    showError(err.message);
+                } finally {
+                    isRestartingModel = false;
+                    yoloSelect.disabled = false;
+                    ocrSelect.disabled = false;
+                }
+            } else if (isOnline) {
+                showError(
+                    "Le moteur de détection a été lancé hors de ChronoLive : " +
+                    "redémarrez-le manuellement avec --model / --ocr-engine / --ocr-model-profile " +
+                    "pour appliquer le changement."
+                );
             }
         }
 
@@ -644,6 +803,14 @@
             const wasOnline = isOnline;
             isOnline = Boolean(data.online);
 
+            if (Array.isArray(data.available_yolo_models)) {
+                syncYoloModelOptions(data.available_yolo_models, data.default_yolo_model || "");
+            }
+            if (worker.managed_running && !isRestartingModel) {
+                selectOptionIfPresent(document.getElementById("yoloModelSelect"), worker.yolo_model);
+                selectOptionIfPresent(document.getElementById("ocrEngineSelect"), worker.ocr_preset);
+            }
+
             const dot = document.getElementById("bridgeStatusDot");
             const statusText = document.getElementById("bridgeStatusText");
             dot.className = "cl-det-dot " + (
@@ -651,7 +818,9 @@
                     ? (tel.camera_connected ? "green pulse" : "amber pulse")
                     : (worker.managed_running ? "amber pulse" : "slate")
             );
-            if (isOnline) {
+            if (isRestartingModel) {
+                statusText.textContent = "Redémarrage avec le nouveau modèle…";
+            } else if (isOnline) {
                 statusText.textContent = tel.camera_connected ? "En ligne · Source active" : "En ligne · En attente caméra";
             } else if (worker.managed_running) {
                 statusText.textContent = "Démarrage du modèle…";
@@ -713,8 +882,10 @@
                 : "Hors ligne";
             document.getElementById("metReceive").textContent =
                 Number(tel.received_fps || 0).toFixed(1) + " FPS · " + (tel.resolution || "—");
-            document.getElementById("metYolo").textContent =
-                Number(tel.analysis_fps || 0).toFixed(1) + " FPS · " + Number(tel.last_yolo_ms || 0).toFixed(1) + " ms";
+            const activeYoloLabel = formatCompactYoloModel(tel.model_name);
+            document.getElementById("metYolo").textContent = (
+                activeYoloLabel ? (activeYoloLabel + " · ") : ""
+            ) + Number(tel.analysis_fps || 0).toFixed(1) + " FPS · " + Number(tel.last_yolo_ms || 0).toFixed(1) + " ms";
             document.getElementById("metOcr").textContent =
                 (tel.ocr_engine || "—") + " · " + Number(tel.last_ocr_ms || 0).toFixed(1) + " ms";
             document.getElementById("metMode").textContent =
@@ -736,10 +907,15 @@
             }
         }
 
+        // Restore last selected models from browser storage before live sync
+        restoreStoredModelSelections();
+
         // Bind UI events
         document.getElementById("btnStartWorker").addEventListener("click", startWorker);
         document.getElementById("btnStopWorker").addEventListener("click", stopWorker);
         document.getElementById("sourceTypeSelect").addEventListener("change", onSourceTypeChange);
+        document.getElementById("yoloModelSelect").addEventListener("change", onModelSelectorChange);
+        document.getElementById("ocrEngineSelect").addEventListener("change", onModelSelectorChange);
         document.getElementById("btnPauseResume").addEventListener("click", togglePlaybackPause);
         document.getElementById("btnReplay").addEventListener("click", function () { sendPlayback("restart"); });
         document.getElementById("btnFilterCyclists").addEventListener("click", function () { setFilterMode("cyclists_only"); });

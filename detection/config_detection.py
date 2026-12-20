@@ -2,6 +2,7 @@
 
 import os
 from pathlib import Path
+from typing import Optional
 
 
 # Le protocole Camera2 existant n'est pas modifié.
@@ -162,10 +163,33 @@ DISPLAY_REFRESH_MS = 30
 METRICS_REFRESH_MS = 250
 
 
-def resolve_model_path() -> Path:
+def is_openvino_model_path(model_path: Path) -> bool:
+    """Return True when ``model_path`` points to an OpenVINO IR model directory."""
+    if model_path.name.lower().endswith("_openvino_model"):
+        return True
+    if model_path.is_dir():
+        return any(model_path.glob("*.xml"))
+    return False
+
+
+def resolve_yolo_device(
+    model_path: Path,
+    requested_device: str = YOLO_DEVICE,
+) -> str:
+    """Resolve the inference device, falling back to CPU for non-OpenVINO models."""
+    device = (requested_device or "").strip() or YOLO_DEVICE
+    if device.lower().startswith("intel:") and not is_openvino_model_path(model_path):
+        return "cpu"
+    return device
+
+
+def resolve_model_path(model_spec: Optional[str] = None) -> Path:
     """Résout le modèle à partir du chemin explicite ou des dossiers usuels."""
 
-    configured_path = Path(YOLO_MODEL_PATH).expanduser()
+    raw_spec = YOLO_MODEL_PATH if not model_spec else str(model_spec).strip()
+    if not raw_spec:
+        raw_spec = YOLO_MODEL_PATH
+    configured_path = Path(raw_spec).expanduser()
     if configured_path.is_absolute() and configured_path.exists():
         return configured_path
     if configured_path.exists():

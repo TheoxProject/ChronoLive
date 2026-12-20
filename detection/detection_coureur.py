@@ -34,6 +34,7 @@ from config_detection import (
     BIB_OCR_INTERVAL_FRAMES,
     BIB_OCR_MIN_CONFIDENCE,
     BIB_OCR_MIN_SHARPNESS,
+    BIB_OCR_MODEL_PROFILE,
     BIB_OCR_STABLE_CONFIDENCE,
     BIB_OCR_STOP_AFTER_LOCK,
     BIB_OCR_WORKERS,
@@ -56,6 +57,7 @@ from config_detection import (
     YOLO_PERSON_CLASS,
     YOLO_TRACKER,
     resolve_model_path,
+    resolve_yolo_device,
 )
 from ocr_engine import create_ocr_engine
 from traitement_images import (
@@ -423,6 +425,8 @@ class DetectionApplication:
         enable_bridge: bool = True,
         filter_mode: str = DETECTION_FILTER_MODE,
         ocr_engine_preference: str = BIB_OCR_ENGINE,
+        ocr_model_profile: str = BIB_OCR_MODEL_PROFILE,
+        model_path: Optional[str] = None,
         use_async_ocr: bool = True,
         video_loop: bool = True,
     ) -> None:
@@ -445,6 +449,12 @@ class DetectionApplication:
         self._ocr_reader = None
         self._ocr_engine_name = "none"
         self._ocr_engine_preference = ocr_engine_preference
+        normalized_profile = (ocr_model_profile or BIB_OCR_MODEL_PROFILE).strip().lower()
+        self._ocr_model_profile = (
+            normalized_profile
+            if normalized_profile in {"tiny", "mobile", "small"}
+            else BIB_OCR_MODEL_PROFILE
+        )
         self._use_async_ocr = bool(use_async_ocr)
         self._async_ocr: Optional[AsyncBibOCRWorker] = None
 
@@ -480,7 +490,8 @@ class DetectionApplication:
         self._burst_disconnect_deadline_ns: Optional[int] = None
         self._last_idle_sequence = -1
         self._last_status_change = "Initialisation"
-        self._model_path = resolve_model_path()
+        self._model_path = resolve_model_path(model_path)
+        self._yolo_device = resolve_yolo_device(self._model_path, YOLO_DEVICE)
         self._last_logged_processing_signature = ""
 
     def load_model(self) -> None:
@@ -499,13 +510,20 @@ class DetectionApplication:
 
         print(f"Chargement du modèle : {self._model_path}")
         self._model = YOLO(str(self._model_path))
-        print(f"Modèle chargé ; périphérique demandé : {YOLO_DEVICE}")
+        if self._yolo_device != YOLO_DEVICE:
+            print(
+                f"Modèle chargé ; périphérique adapté : {self._yolo_device} "
+                f"(repli automatique depuis {YOLO_DEVICE} pour ce format de modèle)."
+            )
+        else:
+            print(f"Modèle chargé ; périphérique demandé : {self._yolo_device}")
 
     def load_ocr_reader(self) -> None:
         """Load the primary OCR engine (RapidOCR by default, EasyOCR fallback)."""
         engine, engine_name = create_ocr_engine(
             preference=self._ocr_engine_preference,
             use_gpu=BIB_OCR_GPU,
+            model_profile=self._ocr_model_profile,
         )
         self._ocr_reader = engine
         self._ocr_engine_name = engine_name
@@ -523,7 +541,13 @@ class DetectionApplication:
             is_rapidocr = engine_name.lower().startswith("rapidocr")
             num_workers = BIB_OCR_WORKERS if is_rapidocr else 1
             reader_factory = (
-                (lambda: create_ocr_engine(preference="rapidocr", use_gpu=BIB_OCR_GPU)[0])
+                (
+                    lambda: create_ocr_engine(
+                        preference="rapidocr",
+                        use_gpu=BIB_OCR_GPU,
+                        model_profile=self._ocr_model_profile,
+                    )[0]
+                )
                 if num_workers > 1
                 else None
             )
@@ -682,7 +706,10 @@ class DetectionApplication:
                 "ocr_last_error": "",
             })
         result["model_path"] = str(self._model_path)
-        result["requested_device"] = YOLO_DEVICE
+        result["model_name"] = self._model_path.name
+        result["requested_device"] = self._yolo_device
+        result["ocr_engine_preference"] = self._ocr_engine_preference
+        result["ocr_model_profile"] = self._ocr_model_profile
         result["processing_status"] = self._last_status_change
         return result
 
@@ -956,7 +983,7 @@ class DetectionApplication:
                 classes=active_classes,
                 conf=YOLO_CONFIDENCE,
                 imgsz=YOLO_IMAGE_SIZE,
-                device=YOLO_DEVICE,
+                device=self._yolo_device,
                 tracker=YOLO_TRACKER,
                 verbose=False,
             )
@@ -1324,10 +1351,21 @@ def _parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
         help="Filtrage : cyclistes uniquement (personne+vélo) ou toutes les personnes.",
     )
     parser.add_argument(
+        "--model",
+        default=None,
+        help="Modèle YOLO à charger (nom dans detection/models/ ou chemin explicite).",
+    )
+    parser.add_argument(
         "--ocr-engine",
         choices=["auto", "rapidocr", "easyocr"],
         default=BIB_OCR_ENGINE,
         help="Moteur OCR des dossards.",
+    )
+    parser.add_argument(
+        "--ocr-model-profile",
+        choices=["tiny", "mobile", "small"],
+        default=BIB_OCR_MODEL_PROFILE,
+        help="Profil de modèle RapidOCR (tiny, mobile ou small).",
     )
     parser.add_argument(
         "--no-loop",
@@ -1348,6 +1386,8 @@ def main(argv: Optional[list[str]] = None) -> int:
         enable_bridge=not args.no_bridge,
         filter_mode=args.filter_mode,
         ocr_engine_preference=args.ocr_engine,
+        ocr_model_profile=args.ocr_model_profile,
+        model_path=args.model,
         video_loop=not args.no_loop,
     )
     try:

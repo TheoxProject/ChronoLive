@@ -120,13 +120,21 @@ class RapidOCREngine:
         num_threads: int = BIB_OCR_THREADS,
         det_max_side: int = BIB_OCR_DET_MAX_SIDE,
     ) -> None:
-        self._engine, self.backend_name, self.supports_rec_only = self._build_engine(
+        (
+            self._engine,
+            self.backend_name,
+            self.supports_rec_only,
+            self.model_profile,
+        ) = self._build_engine(
             backend=backend,
             model_profile=model_profile,
             num_threads=num_threads,
             det_max_side=det_max_side,
         )
-        self.engine_name = f"rapidocr ({self.backend_name})"
+        if self.model_profile in {"tiny", "mobile", "small"}:
+            self.engine_name = f"rapidocr ({self.backend_name} · {self.model_profile})"
+        else:
+            self.engine_name = f"rapidocr ({self.backend_name})"
 
     @staticmethod
     def _build_engine(
@@ -135,7 +143,7 @@ class RapidOCREngine:
         model_profile: str = BIB_OCR_MODEL_PROFILE,
         num_threads: int = BIB_OCR_THREADS,
         det_max_side: int = BIB_OCR_DET_MAX_SIDE,
-    ) -> tuple[Any, str, bool]:
+    ) -> tuple[Any, str, bool, str]:
         try:
             from rapidocr import (
                 EngineType,
@@ -197,11 +205,11 @@ class RapidOCREngine:
                         model_type_cls=ModelType,
                         ocr_version_cls=OCRVersion,
                     )
-                    return RapidOCR(params=params), cand_backend, True
+                    return RapidOCR(params=params), cand_backend, True, cand_profile
                 except Exception:
                     continue
 
-            return RapidOCR(), "default", True
+            return RapidOCR(), "default", True, "default"
 
         try:
             from rapidocr_onnxruntime import RapidOCR as LegacyRapidOCR
@@ -211,7 +219,7 @@ class RapidOCREngine:
                 "(installez 'rapidocr' et 'onnxruntime')."
             ) from exc
 
-        return LegacyRapidOCR(), "legacy", False
+        return LegacyRapidOCR(), "legacy", False, "legacy"
 
     def read_rec_only(self, image_bgr: np.ndarray) -> list[tuple[Any, str, float]]:
         """Run recognition-only fast path (no Det/Cls) on a tightly localized bib crop."""
@@ -264,6 +272,7 @@ class EasyOCREngine:
 def create_ocr_engine(
     preference: str = BIB_OCR_ENGINE,
     use_gpu: bool = BIB_OCR_GPU,
+    model_profile: str = BIB_OCR_MODEL_PROFILE,
 ) -> tuple[object, str]:
     """Create the configured OCR engine with automatic RapidOCR -> EasyOCR fallback."""
     mode = (preference or "auto").strip().lower()
@@ -271,9 +280,14 @@ def create_ocr_engine(
         raise ValueError(
             f"Moteur OCR inconnu : {preference!r} (attendu: auto, rapidocr ou easyocr)"
         )
+    profile = (model_profile or BIB_OCR_MODEL_PROFILE).strip().lower()
+    if profile not in {"tiny", "mobile", "small"}:
+        raise ValueError(
+            f"Profil OCR inconnu : {model_profile!r} (attendu: tiny, mobile ou small)"
+        )
 
     if mode == "rapidocr":
-        engine = RapidOCREngine()
+        engine = RapidOCREngine(model_profile=profile)
         return engine, engine.engine_name
 
     if mode == "easyocr":
@@ -283,7 +297,7 @@ def create_ocr_engine(
     # Auto mode: prefer RapidOCR on CPU for speed, fall back cleanly to EasyOCR.
     rapid_error: Exception | None = None
     try:
-        engine = RapidOCREngine()
+        engine = RapidOCREngine(model_profile=profile)
         return engine, engine.engine_name
     except Exception as exc:
         rapid_error = exc
