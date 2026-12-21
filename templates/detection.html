@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>ChronoLive — Suivi Détection</title>
+    <title>ChronoLive — Détection &amp; Validation IA</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/chronolive.css') }}">
 </head>
 <body class="cl-det-body">
@@ -20,9 +20,9 @@
             <div>
                 <div class="cl-det-title-row">
                     <span class="cl-det-brand-name">ChronoLive</span>
-                    <span class="cl-det-tag cl-mono">Suivi Détection</span>
+                    <span class="cl-det-tag cl-mono">Détection &amp; Validation IA</span>
                 </div>
-                <div class="cl-det-sub">Détection coureurs (personne + vélo) &amp; OCR dossards dorsaux</div>
+                <div class="cl-det-sub">YOLO / RF-DETR · ByteTrack · RapidOCR / PARSeq · Revue commissaire clavier</div>
             </div>
         </div>
 
@@ -37,18 +37,21 @@
     </div>
 
     <div class="cl-det-header-actions">
-        <div class="cl-det-status-pill" id="bridgeStatusPill">
-            <span class="cl-det-dot slate" id="bridgeStatusDot" aria-hidden="true"></span>
-            <span id="bridgeStatusText">Moteur arrêté</span>
+        <div class="cl-det-status-pill" id="workerStatusPill">
+            <span class="cl-det-dot slate" id="workerStatusDot" aria-hidden="true"></span>
+            <span id="workerStatusText">Moteur arrêté</span>
         </div>
-        <a href="{{ url_for('controle.controle') }}" class="cl-det-btn cl-det-btn--ghost">Gestionnaire de modules</a>
+        {% if chrono_url %}
+        <a href="{{ chrono_url }}" class="cl-det-btn cl-det-btn--ghost">Chronométrage</a>
+        {% endif %}
+        <a href="{{ url_for('controle.controle') }}" class="cl-det-btn cl-det-btn--ghost">Modules</a>
         <a href="{{ back_url }}" class="cl-det-btn cl-det-btn--ghost">{{ back_label }}</a>
     </div>
 </header>
 
 <main class="cl-det-workspace">
 
-    <!-- Worker & Source Control Bar -->
+    <!-- Top Control Bar -->
     <section class="cl-panel">
         <div class="cl-det-control-bar">
             <div class="cl-det-control-group">
@@ -56,7 +59,7 @@
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                         <polygon points="6 4 20 12 6 20 6 4"></polygon>
                     </svg>
-                    <span>Démarrer la détection</span>
+                    <span>Démarrer</span>
                 </button>
                 <button type="button" class="cl-det-btn cl-det-btn--danger" id="btnStopWorker" disabled>
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -67,11 +70,16 @@
 
                 <span class="cl-det-field-label">Source</span>
                 <select id="sourceTypeSelect" class="cl-det-select" aria-label="Source vidéo">
-                    <option value="camera">Caméra téléphone S24 (WebSocket :{{ camera_port }})</option>
-                    <option value="video">Fichier vidéo (test)</option>
-                    <option value="webcam">Webcam PC (0)</option>
+                    <option value="camera_ws">Caméra S24 (WebSocket :{{ camera_port }})</option>
+                    <option value="video">Fichier vidéo MP4 (rejeu)</option>
+                    <option value="webcam">Webcam USB (index)</option>
+                    <option value="rtsp">Flux RTSP / HTTP</option>
                 </select>
-                <input type="text" id="videoPathInput" class="cl-det-input cl-det-path-input cl-mono" placeholder="C:\chemin\vers\course.mp4" hidden>
+                <input type="text" id="sourceValueInput" class="cl-det-input cl-det-path-input cl-mono" placeholder="Chemin MP4 ou URL RTSP..." hidden>
+                <input type="text" id="replayStartInput" class="cl-det-input cl-vis-time-input cl-mono" placeholder="HH:MM:SS" title="Heure de départ fictive (optionnel pour rejeu vidéo)" hidden>
+                <label class="cl-det-check-pill" id="loopVideoLabel" hidden>
+                    <input type="checkbox" id="chkLoopVideo"> Boucle
+                </label>
 
                 <div id="playbackControls" class="cl-det-control-group" hidden>
                     <button type="button" class="cl-det-btn" id="btnPauseResume">Pause</button>
@@ -80,137 +88,222 @@
             </div>
 
             <div class="cl-det-control-group">
-                <span class="cl-det-field-label">Filtrage</span>
-                <div class="cl-det-seg-group">
-                    <button type="button" class="cl-det-seg-btn is-active" id="btnFilterCyclists">Cyclistes uniquement</button>
-                    <button type="button" class="cl-det-seg-btn" id="btnFilterAll">Toutes les personnes</button>
+                <span class="cl-det-field-label">Mode validation</span>
+                <div class="cl-det-seg-group" role="group" aria-label="Mode de confirmation opérateur">
+                    <button type="button" class="cl-det-seg-btn{% if settings.confirmation_mode == 'manual_only' %} is-active{% endif %}" data-conf-mode="manual_only" id="btnModeManual">Manuel seul</button>
+                    <button type="button" class="cl-det-seg-btn{% if settings.confirmation_mode == 'hybrid_auto' %} is-active{% endif %}" data-conf-mode="hybrid_auto" id="btnModeHybrid">Hybride auto</button>
+                    <button type="button" class="cl-det-seg-btn{% if settings.confirmation_mode == 'auto_all' %} is-active{% endif %}" data-conf-mode="auto_all" id="btnModeAutoAll">Tout auto</button>
                 </div>
+            </div>
+        </div>
 
-                <span class="cl-det-field-label">YOLO</span>
-                <select id="yoloModelSelect" class="cl-det-select" aria-label="Modèle YOLO">
-                    {% if available_yolo_models %}
-                        {% for model in available_yolo_models %}
-                            <option value="{{ model.id }}"{% if model.id == default_yolo_model %} selected{% endif %}>{{ model.label }}</option>
-                        {% endfor %}
-                    {% else %}
-                        <option value="" disabled selected>Aucun modèle dans detection/models/</option>
-                    {% endif %}
-                </select>
-
-                <span class="cl-det-field-label">OCR</span>
-                <select id="ocrEngineSelect" class="cl-det-select" aria-label="Moteur et profil OCR">
-                    {% for preset in ocr_presets %}
-                        <option value="{{ preset.id }}"{% if preset.id == default_ocr_preset %} selected{% endif %}>{{ preset.label }}</option>
+        <div class="cl-det-control-bar cl-vis-control-row-secondary">
+            <div class="cl-det-control-group">
+                <span class="cl-det-field-label">Détecteur</span>
+                <select id="detectorSelect" class="cl-det-select" aria-label="Backend détecteur">
+                    {% for det in vision_env.detectors %}
+                        <option value="{{ det.name }}"{% if det.name == settings.detector_backend %} selected{% endif %}>
+                            {{ det.label }}{% if det.status != 'available' %} [indisponible]{% endif %}
+                        </option>
                     {% endfor %}
                 </select>
 
+                <span class="cl-det-field-label">OCR</span>
+                <select id="ocrSelect" class="cl-det-select" aria-label="Backend OCR">
+                    {% for ocr in vision_env.ocr_engines %}
+                        <option value="{{ ocr.name }}"{% if ocr.name == settings.ocr_backend %} selected{% endif %}>
+                            {{ ocr.label }}{% if ocr.status != 'available' %} [indisponible]{% endif %}
+                        </option>
+                    {% endfor %}
+                </select>
+
+                <span class="cl-det-field-label">Côté dos</span>
+                <select id="bibSideSelect" class="cl-det-select" aria-label="Position du dossard au dos">
+                    <option value="auto"{% if settings.bib_side == 'auto' %} selected{% endif %}>Auto</option>
+                    <option value="left"{% if settings.bib_side == 'left' %} selected{% endif %}>Gauche</option>
+                    <option value="center"{% if settings.bib_side == 'center' %} selected{% endif %}>Centre</option>
+                    <option value="right"{% if settings.bib_side == 'right' %} selected{% endif %}>Droite</option>
+                </select>
+            </div>
+
+            <div class="cl-det-control-group">
+                <button type="button" class="cl-det-btn" id="btnToggleAdvanced">Seuils auto &amp; cooldown</button>
                 <button type="button" class="cl-det-btn" id="btnPhoneGuide">Aide S24 / USB</button>
             </div>
         </div>
 
+        <!-- Collapsible Advanced Settings Drawer -->
+        <div class="cl-vis-drawer" id="advancedDrawer" hidden>
+            <div class="cl-vis-drawer-grid">
+                <label class="cl-vis-field">
+                    <span>Votes min. auto</span>
+                    <input type="number" id="inpMinVotes" class="cl-det-input cl-mono" min="1" max="50" step="1" value="{{ settings.auto_min_votes }}">
+                </label>
+                <label class="cl-vis-field">
+                    <span>Confiance min. (0–1)</span>
+                    <input type="number" id="inpMinConf" class="cl-det-input cl-mono" min="0" max="1" step="0.05" value="{{ settings.auto_min_confidence }}">
+                </label>
+                <label class="cl-vis-field">
+                    <span>Accord min. (0–1)</span>
+                    <input type="number" id="inpMinAgree" class="cl-det-input cl-mono" min="0" max="1" step="0.05" value="{{ settings.auto_min_agreement }}">
+                </label>
+                <label class="cl-vis-field">
+                    <span>Cooldown doublon (s)</span>
+                    <input type="number" id="inpCooldown" class="cl-det-input cl-mono" min="0" max="600" step="1" value="{{ settings.duplicate_bib_cooldown_s }}">
+                </label>
+                <label class="cl-det-check-pill cl-vis-check-tall">
+                    <input type="checkbox" id="chkRequireStartList"{% if settings.require_start_list_for_auto %} checked{% endif %}>
+                    Exiger dossard inscrit pour validation auto
+                </label>
+                <div class="cl-vis-drawer-actions">
+                    <button type="button" class="cl-det-btn cl-det-btn--primary" id="btnSaveThresholds">Appliquer à chaud</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Android S24 Setup Guide -->
         <div class="cl-det-guide" id="phoneGuide">
-            <div class="cl-det-guide-title">Connexion du téléphone caméra (Samsung S24 Camera2) — Vue arrière / 3/4 arrière</div>
+            <div class="cl-det-guide-title">Connexion du téléphone caméra (Samsung S24 Camera2) — Protocole binaire CL</div>
             <div class="cl-det-guide-grid">
                 <div>
-                    <div><strong>Option A — USB filaire (recommandé en course, latence &lt; 10 ms)</strong></div>
+                    <div><strong>Option A — USB filaire (recommandé en course)</strong></div>
                     <div>1. Activer le débogage USB sur le S24 et brancher au PC.</div>
-                    <div>2. Exécuter dans PowerShell : <span class="cl-det-code-chip cl-mono">adb reverse tcp:{{ camera_port }} tcp:{{ camera_port }}</span></div>
-                    <div>3. Dans l'appli Android, viser : <span class="cl-det-code-chip cl-mono">ws://127.0.0.1:{{ camera_port }}/camera</span></div>
+                    <div>2. PowerShell : <span class="cl-det-code-chip cl-mono">adb reverse tcp:{{ camera_port }} tcp:{{ camera_port }}</span></div>
+                    <div>3. URL Android : <span class="cl-det-code-chip cl-mono">ws://127.0.0.1:{{ camera_port }}/camera</span></div>
                 </div>
                 <div>
                     <div><strong>Option B — Wi-Fi 5 GHz local</strong></div>
-                    <div>Dans l'appli Android Camera2, saisir :</div>
-                    <div class="cl-det-guide-hint"><span class="cl-det-code-chip cl-mono">ws://{{ lan_ip }}:{{ camera_port }}/camera</span></div>
+                    <div>URL Android : <span class="cl-det-code-chip cl-mono">ws://{{ lan_ip }}:{{ camera_port }}/camera</span></div>
                     <div class="cl-det-guide-hint">Autoriser le port TCP {{ camera_port }} dans le pare-feu Windows si besoin.</div>
                 </div>
                 <div>
-                    <div><strong>Réglages optique conseillés (dossard au dos)</strong></div>
-                    <div>Obturateur manuel rapide : <strong>1/500 s à 1/1000 s</strong> (évite le flou de mouvement).</div>
-                    <div>Mise au point fixe sur la zone 2–4 m après la ligne · 1080p 60 FPS.</div>
+                    <div><strong>Optique conseillée</strong></div>
+                    <div>Obturateur rapide : <strong>1/500 s à 1/1000 s</strong> · mise au point fixe après la ligne.</div>
                 </div>
             </div>
         </div>
     </section>
 
-    <div class="cl-det-alert" id="errorBanner" role="alert"></div>
+    <!-- Availability / Error Banner -->
+    <div class="cl-det-alert{% if vision_env.status != 'available' %} visible{% endif %}" id="errorBanner" role="alert">
+        {% if vision_env.status != 'available' and vision_env.reason %}{{ vision_env.reason }}{% endif %}
+    </div>
 
-    <!-- Main Split Workspace -->
+    <!-- Main Split Cockpit -->
     <section class="cl-det-main-grid">
 
-        <!-- Left: Live MJPEG + Interactive ROI -->
-        <div class="cl-panel">
-            <div class="cl-det-panel-head">
-                <div>
-                    <h2 class="cl-det-panel-title">Flux vidéo en direct</h2>
-                    <div class="cl-det-panel-sub" id="streamSubtitle">Mode supervision uniquement — aucune écriture automatique dans le chronométrage</div>
-                </div>
-                <div class="cl-det-toolbar">
-                    <div class="cl-det-seg-group">
-                        <button type="button" class="cl-det-seg-btn is-active" id="btnStreamAnnotated">Annoté</button>
-                        <button type="button" class="cl-det-seg-btn" id="btnStreamRaw">Brut</button>
+        <!-- Left Column: Live MJPEG + Finish Line Y + Active Tracks -->
+        <div class="cl-vis-left-stack">
+            <div class="cl-panel">
+                <div class="cl-det-panel-head">
+                    <div>
+                        <h2 class="cl-det-panel-title">Flux vidéo en direct</h2>
+                        <div class="cl-det-panel-sub" id="streamSubtitle">
+                            Glissez la ligne d'arrivée (ambre) pour verrouiller le temps exact de franchissement
+                        </div>
                     </div>
-                    <label class="cl-det-check-pill">
-                        <input type="checkbox" id="chkShowBibRoi"> Zone dossard dos
-                    </label>
-                    <label class="cl-det-check-pill">
-                        <input type="checkbox" id="chkShowBicycles" checked> Boîtes vélos
-                    </label>
-                    <button type="button" class="cl-det-btn" id="btnDrawRoi">Dessiner zone ROI</button>
-                    <button type="button" class="cl-det-btn" id="btnClearRoi">Effacer ROI</button>
+                    <div class="cl-det-toolbar">
+                        <div class="cl-det-seg-group">
+                            <button type="button" class="cl-det-seg-btn is-active" id="btnStreamAnnotated">Annoté</button>
+                            <button type="button" class="cl-det-seg-btn" id="btnStreamRaw">Brut</button>
+                        </div>
+                        <label class="cl-det-check-pill">
+                            <input type="checkbox" id="chkShowBibRoi"> Zone dos
+                        </label>
+                        <button type="button" class="cl-det-btn" id="btnSetFinishLine">Ligne Y</button>
+                        <button type="button" class="cl-det-btn" id="btnClearFinishLine">Effacer ligne</button>
+                        <button type="button" class="cl-det-btn" id="btnDrawRoi">ROI</button>
+                        <button type="button" class="cl-det-btn" id="btnClearRoi">Effacer ROI</button>
+                    </div>
+                </div>
+
+                <div class="cl-det-stage" id="videoStage">
+                    <img id="liveStreamImg" alt="Flux vidéo détection">
+                    <canvas class="cl-det-roi-canvas" id="roiCanvas"></canvas>
+                    <div class="cl-det-placeholder" id="videoPlaceholder">
+                        <div class="cl-det-placeholder-icon" aria-hidden="true">
+                            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
+                                <line x1="2" y1="2" x2="22" y2="22"></line>
+                            </svg>
+                        </div>
+                        <div class="cl-det-placeholder-title" id="placeholderTitle">Moteur vision arrêté</div>
+                        <div class="cl-det-placeholder-desc" id="placeholderDesc">
+                            Sélectionnez une source ci-dessus puis cliquez sur <strong>Démarrer</strong>.
+                            {% if vision_env.status != 'available' %}
+                            <br><span class="cl-vis-unavail-note">Statut dépendances : indisponible — mode manuel intact.</span>
+                            {% endif %}
+                        </div>
+                    </div>
                 </div>
             </div>
 
-            <div class="cl-det-stage" id="videoStage">
-                <img id="liveStreamImg" alt="Flux vidéo détection">
-                <canvas class="cl-det-roi-canvas" id="roiCanvas"></canvas>
-                <div class="cl-det-placeholder" id="videoPlaceholder">
-                    <div class="cl-det-placeholder-icon" aria-hidden="true">
-                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                            <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"></path>
-                            <line x1="2" y1="2" x2="22" y2="22"></line>
-                        </svg>
+            <div class="cl-panel">
+                <div class="cl-det-panel-head">
+                    <div>
+                        <h2 class="cl-det-panel-title">Suivi actif dans le cadre</h2>
+                        <div class="cl-det-panel-sub" id="activeSummary">0 piste active</div>
                     </div>
-                    <div class="cl-det-placeholder-title" id="placeholderTitle">Moteur de détection arrêté</div>
-                    <div class="cl-det-placeholder-desc" id="placeholderDesc">
-                        Cliquez sur <strong>Démarrer la détection</strong> ci-dessus ou lancez
-                        <span class="cl-mono">python detection/detection_coureur.py --headless</span> dans un terminal.
-                    </div>
-                    <div class="cl-det-log-box cl-mono" id="workerLogBox" hidden></div>
+                    <span class="cl-det-roster-tag cl-mono" id="rosterHintTag">
+                        {% if race_loaded %}Base course chargée{% else %}Sans base course{% endif %}
+                    </span>
+                </div>
+                <div class="cl-det-tracks-list" id="activeTracksList">
+                    <div class="cl-det-empty">Aucun coureur suivi pour le moment.</div>
                 </div>
             </div>
         </div>
 
-        <!-- Right: Active Tracks & Session History -->
+        <!-- Right Column: Keyboard-First Commissaire Review Queue + Audit Log -->
         <div class="cl-det-right-stack">
 
-            <div class="cl-panel">
+            <div class="cl-panel" id="reviewQueuePanel">
                 <div class="cl-det-panel-head">
                     <div>
-                        <h2 class="cl-det-panel-title">Suivi en direct (dans le cadre)</h2>
-                        <div class="cl-det-panel-sub" id="activeSummary">0 piste active</div>
+                        <h2 class="cl-det-panel-title">
+                            File de validation commissaire
+                            <span class="cl-count-pill cl-vis-pending-pill" id="pendingCountBadge">0</span>
+                        </h2>
+                        <div class="cl-det-panel-sub">Ordre chronologique · Temps de franchissement verrouillé</div>
                     </div>
-                    <span class="cl-det-roster-tag cl-mono" id="rosterHintTag">
-                        {% if race_loaded %}Base course active{% else %}Sans base course{% endif %}
-                    </span>
+                    <button type="button" class="cl-det-btn" id="btnUndo" title="Annuler la dernière décision (Ctrl+Z)">
+                        ↶ Annuler (Ctrl+Z)
+                    </button>
                 </div>
-                <div class="cl-det-tracks-list" id="activeTracksList">
-                    <div class="cl-det-empty">Aucun coureur détecté pour le moment.</div>
+
+                <!-- Focused Review Card -->
+                <div id="focusedReviewContainer" class="cl-vis-review-stage">
+                    <div class="cl-det-empty">Aucun passage en attente de validation.</div>
+                </div>
+
+                <!-- Remaining Queue Items -->
+                <div id="queueListContainer" class="cl-vis-queue-list"></div>
+
+                <!-- Hotkey Legend -->
+                <div class="cl-vis-hotkey-bar">
+                    <span><kbd class="cl-kbd-chip">Entrée</kbd> Valider</span>
+                    <span><kbd class="cl-kbd-chip">1</kbd> <kbd class="cl-kbd-chip">2</kbd> <kbd class="cl-kbd-chip">3</kbd> Candidat</span>
+                    <span><kbd class="cl-kbd-chip">0–9</kbd> + <kbd class="cl-kbd-chip">Entrée</kbd> Corriger</span>
+                    <span><kbd class="cl-kbd-chip">X</kbd> / <kbd class="cl-kbd-chip">Suppr</kbd> Ignorer</span>
+                    <span><kbd class="cl-kbd-chip">Ctrl+Z</kbd> Annuler</span>
                 </div>
             </div>
 
+            <!-- Audit Trail -->
             <div class="cl-panel">
                 <div class="cl-det-panel-head">
                     <div>
-                        <h2 class="cl-det-panel-title">Historique de session</h2>
-                        <div class="cl-det-panel-sub" id="historySummary">0 passage suivi</div>
+                        <h2 class="cl-det-panel-title">Journal des passages (Audit)</h2>
+                        <div class="cl-det-panel-sub" id="auditSummary">0 passage</div>
                     </div>
                     <div class="cl-det-toolbar">
                         <div class="cl-det-seg-group">
-                            <button type="button" class="cl-det-seg-btn is-active" id="fltAll">Tous</button>
-                            <button type="button" class="cl-det-seg-btn" id="fltConfirmed">Confirmés</button>
-                            <button type="button" class="cl-det-seg-btn" id="fltPending">À vérifier</button>
+                            <button type="button" class="cl-det-seg-btn is-active" data-audit-flt="all" id="fltAuditAll">Tous</button>
+                            <button type="button" class="cl-det-seg-btn" data-audit-flt="auto_accepted" id="fltAuditAuto">Auto</button>
+                            <button type="button" class="cl-det-seg-btn" data-audit-flt="human" id="fltAuditHuman">Validés</button>
+                            <button type="button" class="cl-det-seg-btn" data-audit-flt="dismissed" id="fltAuditDismissed">Ignorés</button>
                         </div>
-                        <button type="button" class="cl-det-btn" id="btnClearHistory">Vider</button>
+                        <button type="button" class="cl-det-btn" id="btnClearPending">Vider file</button>
                     </div>
                 </div>
 
@@ -221,776 +314,878 @@
                                 <th>Heure</th>
                                 <th>Dos</th>
                                 <th>Dossard</th>
-                                <th>Coureur</th>
-                                <th>État</th>
+                                <th>Décision</th>
+                                <th>Action</th>
                             </tr>
                         </thead>
-                        <tbody id="historyTableBody">
-                            <tr><td colspan="5" class="cl-det-empty">Aucune détection enregistrée.</td></tr>
+                        <tbody id="auditTableBody">
+                            <tr><td colspan="5" class="cl-det-empty">Aucun passage enregistré.</td></tr>
                         </tbody>
                     </table>
                 </div>
             </div>
 
         </div>
-
     </section>
 
     <!-- Bottom Telemetry Strip -->
     <section class="cl-panel">
         <div class="cl-det-telemetry-grid">
             <div class="cl-det-metric">
-                <div class="cl-det-metric-label">Caméra / Source</div>
-                <div class="cl-det-metric-val cl-mono" id="metCamera">Hors ligne</div>
+                <div class="cl-det-metric-label">Source / Résolution</div>
+                <div class="cl-det-metric-val cl-mono" id="metSource">Arrêté</div>
             </div>
             <div class="cl-det-metric">
-                <div class="cl-det-metric-label">Réception / Résolution</div>
-                <div class="cl-det-metric-val cl-mono" id="metReceive">0.0 FPS · —</div>
+                <div class="cl-det-metric-label">FPS Capture / Infér.</div>
+                <div class="cl-det-metric-val cl-mono" id="metFps">0.0 / 0.0 FPS</div>
             </div>
             <div class="cl-det-metric">
-                <div class="cl-det-metric-label">Stage 1 · YOLO</div>
-                <div class="cl-det-metric-val cl-mono" id="metYolo">0.0 FPS · 0.0 ms</div>
+                <div class="cl-det-metric-label">Détection p50 / p95</div>
+                <div class="cl-det-metric-val cl-mono" id="metDet">0.0 / 0.0 ms</div>
             </div>
             <div class="cl-det-metric">
-                <div class="cl-det-metric-label">Stage 2 · OCR</div>
-                <div class="cl-det-metric-val cl-mono" id="metOcr">— · 0.0 ms</div>
+                <div class="cl-det-metric-label">OCR p50 / p95</div>
+                <div class="cl-det-metric-val cl-mono" id="metOcr">0.0 / 0.0 ms</div>
             </div>
             <div class="cl-det-metric">
-                <div class="cl-det-metric-label">File OCR / Mode</div>
-                <div class="cl-det-metric-val cl-mono" id="metMode">0 en file · —</div>
+                <div class="cl-det-metric-label">E2E p50 / p95</div>
+                <div class="cl-det-metric-val cl-mono" id="metE2e">0.0 / 0.0 ms</div>
             </div>
             <div class="cl-det-metric">
-                <div class="cl-det-metric-label">Buffer RAM</div>
-                <div class="cl-det-metric-val cl-mono" id="metBuffer">0.0 / 512 Mio</div>
+                <div class="cl-det-metric-label">File / Pertes</div>
+                <div class="cl-det-metric-val cl-mono" id="metQueue">0/4 · 0 pert.</div>
             </div>
             <div class="cl-det-metric">
-                <div class="cl-det-metric-label">Pertes / Latence</div>
-                <div class="cl-det-metric-val cl-mono" id="metLatency">0 pert. · 0 ms</div>
+                <div class="cl-det-metric-label">Warmup / OCR</div>
+                <div class="cl-det-metric-val cl-mono" id="metWarmup">— · 0 appels</div>
             </div>
         </div>
     </section>
 
 </main>
 
+<!-- Crop Lightbox Modal (offline) -->
+<div id="cropModal" class="cl-modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Aperçu agrandi du dossard">
+    <div class="cl-modal cl-vis-lightbox">
+        <img id="cropModalImg" alt="Crop dossard agrandi" class="cl-vis-lightbox-img">
+        <div id="cropModalCaption" class="cl-mono cl-det-panel-sub"></div>
+        <button type="button" class="cl-btn cl-btn--secondary" id="btnCloseCropModal">Fermer (Échap)</button>
+    </div>
+</div>
+
 <script>
-    (function () {
-        "use strict";
+(function () {
+    "use strict";
 
-        const STORAGE_YOLO_KEY = "chronolive.detection.yolo_model";
-        const STORAGE_OCR_KEY = "chronolive.detection.ocr_preset";
+    let streamMode = "annotated";
+    let isOnline = false;
+    let auditFilter = "all";
+    let latestPayload = null;
+    let selectedDetectionId = null;
+    let finishLineDrawActive = false;
+    let roiDrawActive = false;
+    let roiDragStart = null;
+    let roiDragCurrent = null;
+    let currentFinishLineY = null;
+    let currentRoiZone = null;
+    let rosterPreview = {};
 
-        let streamMode = "annotated";
-        let isOnline = false;
-        let isRestartingModel = false;
-        let historyFilter = "all";
-        let latestState = null;
-        let roiDrawActive = false;
-        let roiDragStart = null;
-        let roiDragCurrent = null;
-        let currentRoiZone = null;
+    function el(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined && text !== null) node.textContent = String(text);
+        return node;
+    }
 
-        function readStoredValue(key) {
-            try {
-                return window.localStorage.getItem(key);
-            } catch (_err) {
-                return null;
-            }
+    function showError(msg) {
+        const banner = document.getElementById("errorBanner");
+        if (msg) {
+            banner.textContent = msg;
+            banner.classList.add("visible");
+        } else {
+            banner.textContent = "";
+            banner.classList.remove("visible");
         }
-
-        function writeStoredValue(key, value) {
-            try {
-                if (value) {
-                    window.localStorage.setItem(key, value);
-                }
-            } catch (_err) {
-                // Ignore storage quota or privacy mode errors
-            }
-        }
-
-        function selectOptionIfPresent(selectEl, value) {
-            if (!selectEl || !value) return false;
-            for (let i = 0; i < selectEl.options.length; i += 1) {
-                if (selectEl.options[i].value === value && !selectEl.options[i].disabled) {
-                    selectEl.value = value;
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        function syncYoloModelOptions(models, defaultModelId) {
-            const selectEl = document.getElementById("yoloModelSelect");
-            if (!selectEl || !Array.isArray(models)) return;
-
-            const existingIds = [];
-            for (let i = 0; i < selectEl.options.length; i += 1) {
-                if (!selectEl.options[i].disabled) {
-                    existingIds.push(selectEl.options[i].value);
-                }
-            }
-            const nextIds = models.map(function (m) { return String(m.id); });
-            if (
-                existingIds.length === nextIds.length &&
-                existingIds.every(function (id, idx) { return id === nextIds[idx]; })
-            ) {
-                return;
-            }
-
-            const previousValue = selectEl.value;
-            selectEl.textContent = "";
-            if (!models.length) {
-                const emptyOpt = document.createElement("option");
-                emptyOpt.value = "";
-                emptyOpt.disabled = true;
-                emptyOpt.selected = true;
-                emptyOpt.textContent = "Aucun modèle dans detection/models/";
-                selectEl.appendChild(emptyOpt);
-                return;
-            }
-
-            models.forEach(function (m) {
-                const opt = document.createElement("option");
-                opt.value = String(m.id);
-                opt.textContent = String(m.label || m.id);
-                selectEl.appendChild(opt);
-            });
-
-            const stored = readStoredValue(STORAGE_YOLO_KEY);
-            if (
-                !selectOptionIfPresent(selectEl, previousValue) &&
-                !selectOptionIfPresent(selectEl, stored) &&
-                !selectOptionIfPresent(selectEl, defaultModelId)
-            ) {
-                selectEl.selectedIndex = 0;
-            }
-        }
-
-        function formatCompactYoloModel(modelName) {
-            const raw = String(modelName || "").trim();
-            if (!raw) return "";
-            const lower = raw.toLowerCase();
-            if (lower.endsWith("_openvino_model")) {
-                return raw.slice(0, -"_openvino_model".length) + " (OV)";
-            }
-            return raw;
-        }
-
-        function restoreStoredModelSelections() {
-            const yoloSelect = document.getElementById("yoloModelSelect");
-            const ocrSelect = document.getElementById("ocrEngineSelect");
-            selectOptionIfPresent(yoloSelect, readStoredValue(STORAGE_YOLO_KEY));
-            selectOptionIfPresent(ocrSelect, readStoredValue(STORAGE_OCR_KEY));
-        }
-
-        function showError(msg) {
-            const banner = document.getElementById("errorBanner");
-            if (msg) {
-                banner.textContent = msg;
-                banner.classList.add("visible");
-            } else {
-                banner.textContent = "";
-                banner.classList.remove("visible");
-            }
-        }
-
-        function onSourceTypeChange() {
-            const val = document.getElementById("sourceTypeSelect").value;
-            document.getElementById("videoPathInput").hidden = val !== "video";
-        }
-
-        async function postJson(url, payload) {
-            const resp = await fetch(url, {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(payload || {})
-            });
-            const data = await resp.json();
-            if (!resp.ok || data.ok === false) {
-                throw new Error(data.error || ("Erreur HTTP " + resp.status));
-            }
-            return data;
-        }
-
-        async function startWorker() {
-            showError("");
-            const sourceType = document.getElementById("sourceTypeSelect").value;
-            const videoPath = document.getElementById("videoPathInput").value;
-            const yoloModel = document.getElementById("yoloModelSelect").value;
-            const ocrPreset = document.getElementById("ocrEngineSelect").value;
-            const filterMode = document.getElementById("btnFilterAll").classList.contains("is-active")
-                ? "all_persons"
-                : "cyclists_only";
-            writeStoredValue(STORAGE_YOLO_KEY, yoloModel);
-            writeStoredValue(STORAGE_OCR_KEY, ocrPreset);
-            try {
-                await postJson("/detection/worker/start", {
-                    source_type: sourceType,
-                    video_path: videoPath,
-                    filter_mode: filterMode,
-                    yolo_model: yoloModel,
-                    ocr_preset: ocrPreset
-                });
-                refreshOnce();
-            } catch (err) {
-                showError(err.message);
-            }
-        }
-
-        async function onModelSelectorChange() {
-            const yoloSelect = document.getElementById("yoloModelSelect");
-            const ocrSelect = document.getElementById("ocrEngineSelect");
-            const yoloModel = yoloSelect.value;
-            const ocrPreset = ocrSelect.value;
-            writeStoredValue(STORAGE_YOLO_KEY, yoloModel);
-            writeStoredValue(STORAGE_OCR_KEY, ocrPreset);
-
-            if (isRestartingModel) return;
-
-            const worker = (latestState && latestState.worker) || {};
-            if (worker.managed_running) {
-                showError("");
-                isRestartingModel = true;
-                yoloSelect.disabled = true;
-                ocrSelect.disabled = true;
-                document.getElementById("bridgeStatusText").textContent = "Redémarrage avec le nouveau modèle…";
-                const sourceType = document.getElementById("sourceTypeSelect").value;
-                const videoPath = document.getElementById("videoPathInput").value;
-                const filterMode = document.getElementById("btnFilterAll").classList.contains("is-active")
-                    ? "all_persons"
-                    : "cyclists_only";
-                try {
-                    await postJson("/detection/worker/restart", {
-                        source_type: sourceType,
-                        video_path: videoPath,
-                        filter_mode: filterMode,
-                        yolo_model: yoloModel,
-                        ocr_preset: ocrPreset
-                    });
-                    await refreshOnce();
-                } catch (err) {
-                    showError(err.message);
-                } finally {
-                    isRestartingModel = false;
-                    yoloSelect.disabled = false;
-                    ocrSelect.disabled = false;
-                }
-            } else if (isOnline) {
-                showError(
-                    "Le moteur de détection a été lancé hors de ChronoLive : " +
-                    "redémarrez-le manuellement avec --model / --ocr-engine / --ocr-model-profile " +
-                    "pour appliquer le changement."
-                );
-            }
-        }
-
-        async function stopWorker() {
-            showError("");
-            try {
-                await postJson("/detection/worker/stop", {});
-                refreshOnce();
-            } catch (err) {
-                showError(err.message);
-            }
-        }
-
-        async function setFilterMode(mode) {
-            document.getElementById("btnFilterCyclists").classList.toggle("is-active", mode === "cyclists_only");
-            document.getElementById("btnFilterAll").classList.toggle("is-active", mode === "all_persons");
-            if (!isOnline) return;
-            try {
-                await postJson("/detection/config", { filter_mode: mode });
-            } catch (err) {
-                showError(err.message);
-            }
-        }
-
-        async function pushOverlayConfig() {
-            if (!isOnline) return;
-            try {
-                await postJson("/detection/config", {
-                    show_bib_roi: document.getElementById("chkShowBibRoi").checked,
-                    show_bicycles: document.getElementById("chkShowBicycles").checked
-                });
-            } catch (err) {
-                showError(err.message);
-            }
-        }
-
-        async function clearRoiZone() {
-            currentRoiZone = null;
-            drawRoiCanvas();
-            if (!isOnline) return;
-            try {
-                await postJson("/detection/config", { roi_zone: null });
-            } catch (err) {
-                showError(err.message);
-            }
-        }
-
-        async function clearHistory() {
-            if (!isOnline) return;
-            try {
-                await postJson("/detection/config", { clear_history: true });
-                refreshOnce();
-            } catch (err) {
-                showError(err.message);
-            }
-        }
-
-        async function sendPlayback(action) {
-            try {
-                await postJson("/detection/playback", { action: action });
-                refreshOnce();
-            } catch (err) {
-                showError(err.message);
-            }
-        }
-
-        function togglePlaybackPause() {
-            const paused = Boolean(latestState && latestState.playback && latestState.playback.paused);
-            sendPlayback(paused ? "resume" : "pause");
-        }
-
-        function setStreamMode(mode) {
-            streamMode = mode;
-            document.getElementById("btnStreamAnnotated").classList.toggle("is-active", mode === "annotated");
-            document.getElementById("btnStreamRaw").classList.toggle("is-active", mode === "raw");
-            if (isOnline) {
-                const img = document.getElementById("liveStreamImg");
-                img.src = "/detection/stream/" + streamMode + "?t=" + Date.now();
-            }
-        }
-
-        function toggleRoiDrawMode() {
-            roiDrawActive = !roiDrawActive;
-            const btn = document.getElementById("btnDrawRoi");
-            const canvas = document.getElementById("roiCanvas");
-            btn.classList.toggle("cl-det-btn--active", roiDrawActive);
-            btn.textContent = roiDrawActive ? "Glisser sur la vidéo…" : "Dessiner zone ROI";
-            canvas.classList.toggle("drawing", roiDrawActive);
-            drawRoiCanvas();
-        }
-
-        function syncCanvasSize() {
-            const canvas = document.getElementById("roiCanvas");
-            const stage = document.getElementById("videoStage");
-            if (canvas.width !== stage.clientWidth || canvas.height !== stage.clientHeight) {
-                canvas.width = stage.clientWidth;
-                canvas.height = stage.clientHeight;
-            }
-        }
-
-        function getImageDisplayRect() {
-            const stage = document.getElementById("videoStage");
-            const img = document.getElementById("liveStreamImg");
-            const sw = stage.clientWidth;
-            const sh = stage.clientHeight;
-            if (!img.naturalWidth || !img.naturalHeight) {
-                return { x: 0, y: 0, w: sw, h: sh };
-            }
-            const scale = Math.min(sw / img.naturalWidth, sh / img.naturalHeight);
-            const w = img.naturalWidth * scale;
-            const h = img.naturalHeight * scale;
-            return { x: (sw - w) * 0.5, y: (sh - h) * 0.5, w: w, h: h };
-        }
-
-        function drawRoiCanvas() {
-            syncCanvasSize();
-            const canvas = document.getElementById("roiCanvas");
-            const ctx = canvas.getContext("2d");
-            ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-            if (roiDragStart && roiDragCurrent) {
-                const x = Math.min(roiDragStart.x, roiDragCurrent.x);
-                const y = Math.min(roiDragStart.y, roiDragCurrent.y);
-                const w = Math.abs(roiDragCurrent.x - roiDragStart.x);
-                const h = Math.abs(roiDragCurrent.y - roiDragStart.y);
-                ctx.save();
-                ctx.strokeStyle = "#f59e0b";
-                ctx.lineWidth = 2.2;
-                ctx.setLineDash([6, 4]);
-                ctx.fillStyle = "rgba(245, 158, 11, 0.16)";
-                ctx.fillRect(x, y, w, h);
-                ctx.strokeRect(x, y, w, h);
-                ctx.restore();
-            }
-        }
-
-        function buildCropUrl(track) {
-            const tid = encodeURIComponent(String(track.track_id));
-            const attempts = Number(track.ocr_attempts || 0);
-            const sharpness = Math.round(Number(track.best_sharpness || 0));
-            return "/detection/tracks/" + tid + "/crop.jpg?v=" + attempts + "_" + sharpness;
-        }
-
-        function renderActiveTracks(tracks) {
-            const container = document.getElementById("activeTracksList");
-            document.getElementById("activeSummary").textContent =
-                tracks.length + (tracks.length > 1 ? " pistes actives" : " piste active");
-            container.textContent = "";
-
-            if (!tracks.length) {
-                const empty = document.createElement("div");
-                empty.className = "cl-det-empty";
-                empty.textContent = "Aucun coureur dans le cadre.";
-                container.appendChild(empty);
-                return;
-            }
-
-            tracks.forEach(function (t) {
-                const statusClass = t.bib_stable ? "confirmed" : (t.bib_number ? "provisional" : "pending");
-                const card = document.createElement("div");
-                card.className = "cl-det-track-card" + (statusClass === "pending" ? "" : (" " + statusClass));
-
-                if (t.has_crop) {
-                    const img = document.createElement("img");
-                    img.className = "cl-det-crop-thumb";
-                    img.src = buildCropUrl(t);
-                    img.alt = "Dos";
-                    card.appendChild(img);
-                } else {
-                    const placeholder = document.createElement("div");
-                    placeholder.className = "cl-det-crop-thumb cl-mono";
-                    placeholder.textContent = "Dos —";
-                    card.appendChild(placeholder);
-                }
-
-                const body = document.createElement("div");
-                const top = document.createElement("div");
-                top.className = "cl-det-track-top";
-
-                const bibPill = document.createElement("span");
-                bibPill.className = "cl-det-bib-pill " + statusClass;
-                const bibText = t.bib_number
-                    ? (t.bib_stable ? ("DOSSARD " + t.bib_number) : ("DOSSARD ? " + t.bib_number))
-                    : "Lecture OCR…";
-                const confPct = t.bib_number ? (" · " + Math.round((t.bib_confidence || 0) * 100) + "%") : "";
-                bibPill.textContent = bibText + confPct;
-
-                const idTag = document.createElement("span");
-                idTag.className = "cl-det-track-id cl-mono";
-                idTag.textContent = "Track #" + t.track_id + " · " + (t.is_rider ? "Cycliste" : "Personne");
-
-                top.appendChild(bibPill);
-                top.appendChild(idTag);
-                body.appendChild(top);
-
-                if (t.rider_name) {
-                    const riderLine = document.createElement("div");
-                    riderLine.className = "cl-det-rider-line";
-                    riderLine.textContent = t.rider_name + (t.rider_category ? (" · " + t.rider_category) : "");
-                    body.appendChild(riderLine);
-                } else if (t.bib_number) {
-                    const riderLine = document.createElement("div");
-                    riderLine.className = "cl-det-rider-line unmatched";
-                    riderLine.textContent = "Non associé à un inscrit";
-                    body.appendChild(riderLine);
-                }
-
-                const meta = document.createElement("div");
-                meta.className = "cl-det-track-meta cl-mono";
-                meta.textContent =
-                    "Votes " + (t.votes || 0) + "/" + (t.required_votes || 3) +
-                    " · Netteté " + Math.round(t.best_sharpness || 0) +
-                    " · Frames " + (t.frames_seen || 0);
-                body.appendChild(meta);
-
-                card.appendChild(body);
-                container.appendChild(card);
-            });
-        }
-
-        function setHistoryFilter(flt) {
-            historyFilter = flt;
-            document.getElementById("fltAll").classList.toggle("is-active", flt === "all");
-            document.getElementById("fltConfirmed").classList.toggle("is-active", flt === "confirmed");
-            document.getElementById("fltPending").classList.toggle("is-active", flt === "pending");
-            if (latestState) {
-                renderHistory(latestState.recent_tracks || []);
-            }
-        }
-
-        function renderHistory(tracks) {
-            const filtered = tracks.filter(function (t) {
-                if (historyFilter === "confirmed") return Boolean(t.bib_stable);
-                if (historyFilter === "pending") return !t.bib_stable;
-                return true;
-            });
-
-            document.getElementById("historySummary").textContent =
-                filtered.length + (filtered.length > 1 ? " pistes affichées" : " piste affichée");
-
-            const tbody = document.getElementById("historyTableBody");
-            tbody.textContent = "";
-
-            if (!filtered.length) {
-                const tr = document.createElement("tr");
-                const td = document.createElement("td");
-                td.colSpan = 5;
-                td.className = "cl-det-empty";
-                td.textContent = "Aucune piste pour ce filtre.";
-                tr.appendChild(td);
-                tbody.appendChild(tr);
-                return;
-            }
-
-            filtered.slice(0, 60).forEach(function (t) {
-                const tr = document.createElement("tr");
-
-                const tdTime = document.createElement("td");
-                tdTime.className = "cl-mono";
-                tdTime.textContent = String(t.last_seen_time || t.first_seen_time || "—");
-                const idSub = document.createElement("div");
-                idSub.className = "cl-det-time-id";
-                idSub.textContent = "#" + String(t.track_id);
-                tdTime.appendChild(idSub);
-
-                const tdCrop = document.createElement("td");
-                if (t.has_crop) {
-                    const img = document.createElement("img");
-                    img.className = "cl-det-mini-crop";
-                    img.src = buildCropUrl(t);
-                    img.alt = "Dos";
-                    tdCrop.appendChild(img);
-                } else {
-                    tdCrop.className = "cl-mono";
-                    tdCrop.textContent = "—";
-                }
-
-                const tdBib = document.createElement("td");
-                if (t.bib_number) {
-                    const strong = document.createElement("strong");
-                    strong.className = "cl-mono";
-                    strong.textContent = String(t.bib_number);
-                    tdBib.appendChild(strong);
-                    tdBib.appendChild(document.createTextNode(" (" + Math.round((t.bib_confidence || 0) * 100) + "%)"));
-                } else {
-                    tdBib.textContent = "Non lu";
-                }
-
-                const tdRider = document.createElement("td");
-                tdRider.textContent = t.rider_name ? String(t.rider_name) : "—";
-
-                const tdState = document.createElement("td");
-                const tag = document.createElement("span");
-                if (t.bib_stable) {
-                    tag.className = "cl-det-state-tag confirmed";
-                    tag.textContent = "Confirmé";
-                } else if (t.bib_number) {
-                    tag.className = "cl-det-state-tag provisional";
-                    tag.textContent = "Provisoire";
-                } else {
-                    tag.className = "cl-det-state-tag pending";
-                    tag.textContent = "En cours";
-                }
-                tdState.appendChild(tag);
-
-                tr.appendChild(tdTime);
-                tr.appendChild(tdCrop);
-                tr.appendChild(tdBib);
-                tr.appendChild(tdRider);
-                tr.appendChild(tdState);
-                tbody.appendChild(tr);
-            });
-        }
-
-        function applyState(data) {
-            latestState = data;
-            const worker = data.worker || {};
-            const tel = data.telemetry || {};
-            const cfg = data.config || {};
-            const pb = data.playback || {};
-            const wasOnline = isOnline;
-            isOnline = Boolean(data.online);
-
-            if (Array.isArray(data.available_yolo_models)) {
-                syncYoloModelOptions(data.available_yolo_models, data.default_yolo_model || "");
-            }
-            if (worker.managed_running && !isRestartingModel) {
-                selectOptionIfPresent(document.getElementById("yoloModelSelect"), worker.yolo_model);
-                selectOptionIfPresent(document.getElementById("ocrEngineSelect"), worker.ocr_preset);
-            }
-
-            const dot = document.getElementById("bridgeStatusDot");
-            const statusText = document.getElementById("bridgeStatusText");
-            dot.className = "cl-det-dot " + (
-                isOnline
-                    ? (tel.camera_connected ? "green pulse" : "amber pulse")
-                    : (worker.managed_running ? "amber pulse" : "slate")
-            );
-            if (isRestartingModel) {
-                statusText.textContent = "Redémarrage avec le nouveau modèle…";
-            } else if (isOnline) {
-                statusText.textContent = tel.camera_connected ? "En ligne · Source active" : "En ligne · En attente caméra";
-            } else if (worker.managed_running) {
-                statusText.textContent = "Démarrage du modèle…";
-            } else {
-                statusText.textContent = "Moteur arrêté";
-            }
-
-            document.getElementById("btnStartWorker").disabled = Boolean(worker.managed_running || isOnline);
-            document.getElementById("btnStopWorker").disabled = !Boolean(worker.managed_running);
-
-            const img = document.getElementById("liveStreamImg");
-            const placeholder = document.getElementById("videoPlaceholder");
-            if (isOnline && !wasOnline) {
-                img.src = "/detection/stream/" + streamMode + "?t=" + Date.now();
-            } else if (!isOnline && wasOnline) {
-                img.removeAttribute("src");
-            }
-            img.classList.toggle("active", isOnline);
-            placeholder.classList.toggle("hidden", isOnline);
-
-            if (!isOnline) {
-                document.getElementById("placeholderTitle").textContent = worker.managed_running
-                    ? "Initialisation de YOLO / OCR en cours…"
-                    : "Moteur de détection arrêté";
-                const logs = worker.logs || [];
-                const logBox = document.getElementById("workerLogBox");
-                if (logs.length) {
-                    logBox.hidden = false;
-                    logBox.textContent = logs.slice(-14).join("\n");
-                    logBox.scrollTop = logBox.scrollHeight;
-                } else {
-                    logBox.hidden = true;
-                }
-                if (worker.last_error) {
-                    showError(worker.last_error);
-                }
-            }
-
-            const isVideo = pb.source_type === "video";
-            document.getElementById("playbackControls").hidden = !(isVideo && isOnline);
-            document.getElementById("btnPauseResume").textContent = pb.paused ? "Reprendre" : "Pause";
-
-            if (isOnline && cfg.filter_mode) {
-                document.getElementById("btnFilterCyclists").classList.toggle("is-active", cfg.filter_mode === "cyclists_only");
-                document.getElementById("btnFilterAll").classList.toggle("is-active", cfg.filter_mode === "all_persons");
-                document.getElementById("chkShowBibRoi").checked = Boolean(cfg.show_bib_roi);
-                document.getElementById("chkShowBicycles").checked = cfg.show_bicycles !== false;
-            }
-
-            if (data.roster_count > 0) {
-                document.getElementById("rosterHintTag").textContent = data.roster_count + " dossards chargés";
-            }
-
-            renderActiveTracks(data.active_tracks || []);
-            renderHistory(data.recent_tracks || []);
-
-            document.getElementById("metCamera").textContent = isOnline
-                ? (tel.camera_connected ? ("Connectée (" + (pb.source_label || "S24") + ")") : "En attente S24")
-                : "Hors ligne";
-            document.getElementById("metReceive").textContent =
-                Number(tel.received_fps || 0).toFixed(1) + " FPS · " + (tel.resolution || "—");
-            const activeYoloLabel = formatCompactYoloModel(tel.model_name);
-            document.getElementById("metYolo").textContent = (
-                activeYoloLabel ? (activeYoloLabel + " · ") : ""
-            ) + Number(tel.analysis_fps || 0).toFixed(1) + " FPS · " + Number(tel.last_yolo_ms || 0).toFixed(1) + " ms";
-            document.getElementById("metOcr").textContent =
-                (tel.ocr_engine || "—") + " · " + Number(tel.last_ocr_ms || 0).toFixed(1) + " ms";
-            document.getElementById("metMode").textContent =
-                (tel.ocr_queue_depth || 0) + " en file · " + (tel.mode_buffer || "—");
-            document.getElementById("metBuffer").textContent =
-                Number(tel.buffered_mib || 0).toFixed(1) + " / " + Number(tel.buffer_limit_mib || 512).toFixed(0) + " Mio";
-            document.getElementById("metLatency").textContent =
-                (tel.frames_dropped_by_buffer || 0) + " pert. · " + Number(tel.last_processing_latency_ms || 0).toFixed(0) + " ms";
-        }
-
-        async function refreshOnce() {
-            try {
-                const resp = await fetch("/detection/data");
-                if (resp.ok) {
-                    applyState(await resp.json());
-                }
-            } catch (_err) {
-                // Ignore transient polling error
-            }
-        }
-
-        // Restore last selected models from browser storage before live sync
-        restoreStoredModelSelections();
-
-        // Bind UI events
-        document.getElementById("btnStartWorker").addEventListener("click", startWorker);
-        document.getElementById("btnStopWorker").addEventListener("click", stopWorker);
-        document.getElementById("sourceTypeSelect").addEventListener("change", onSourceTypeChange);
-        document.getElementById("yoloModelSelect").addEventListener("change", onModelSelectorChange);
-        document.getElementById("ocrEngineSelect").addEventListener("change", onModelSelectorChange);
-        document.getElementById("btnPauseResume").addEventListener("click", togglePlaybackPause);
-        document.getElementById("btnReplay").addEventListener("click", function () { sendPlayback("restart"); });
-        document.getElementById("btnFilterCyclists").addEventListener("click", function () { setFilterMode("cyclists_only"); });
-        document.getElementById("btnFilterAll").addEventListener("click", function () { setFilterMode("all_persons"); });
-        document.getElementById("btnPhoneGuide").addEventListener("click", function () {
-            document.getElementById("phoneGuide").classList.toggle("is-open");
+    }
+
+    async function postJson(url, payload) {
+        const resp = await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload || {})
         });
-        document.getElementById("btnStreamAnnotated").addEventListener("click", function () { setStreamMode("annotated"); });
-        document.getElementById("btnStreamRaw").addEventListener("click", function () { setStreamMode("raw"); });
-        document.getElementById("chkShowBibRoi").addEventListener("change", pushOverlayConfig);
-        document.getElementById("chkShowBicycles").addEventListener("change", pushOverlayConfig);
-        document.getElementById("btnDrawRoi").addEventListener("click", toggleRoiDrawMode);
-        document.getElementById("btnClearRoi").addEventListener("click", clearRoiZone);
-        document.getElementById("fltAll").addEventListener("click", function () { setHistoryFilter("all"); });
-        document.getElementById("fltConfirmed").addEventListener("click", function () { setHistoryFilter("confirmed"); });
-        document.getElementById("fltPending").addEventListener("click", function () { setHistoryFilter("pending"); });
-        document.getElementById("btnClearHistory").addEventListener("click", clearHistory);
+        const data = await resp.json();
+        if (!resp.ok || data.ok === false) {
+            const err = new Error(data.error || ("Erreur HTTP " + resp.status));
+            err.payload = data;
+            throw err;
+        }
+        return data;
+    }
 
-        // ROI canvas drag events
-        const roiCanvas = document.getElementById("roiCanvas");
-        roiCanvas.addEventListener("mousedown", function (ev) {
-            if (!roiDrawActive) return;
-            const rect = roiCanvas.getBoundingClientRect();
-            roiDragStart = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
-            roiDragCurrent = roiDragStart;
-            drawRoiCanvas();
-        });
-        roiCanvas.addEventListener("mousemove", function (ev) {
-            if (!roiDrawActive || !roiDragStart) return;
-            const rect = roiCanvas.getBoundingClientRect();
-            roiDragCurrent = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
-            drawRoiCanvas();
-        });
-        window.addEventListener("mouseup", async function () {
-            if (!roiDrawActive || !roiDragStart || !roiDragCurrent) return;
-            const start = roiDragStart;
-            const end = roiDragCurrent;
-            roiDragStart = null;
-            roiDragCurrent = null;
-            drawRoiCanvas();
+    function onSourceTypeChange() {
+        const stype = document.getElementById("sourceTypeSelect").value;
+        const valInput = document.getElementById("sourceValueInput");
+        const replayStart = document.getElementById("replayStartInput");
+        const loopLabel = document.getElementById("loopVideoLabel");
 
-            const box = getImageDisplayRect();
-            const nx1 = Math.max(0, Math.min(1, (Math.min(start.x, end.x) - box.x) / Math.max(1, box.w)));
-            const ny1 = Math.max(0, Math.min(1, (Math.min(start.y, end.y) - box.y) / Math.max(1, box.h)));
-            const nx2 = Math.max(0, Math.min(1, (Math.max(start.x, end.x) - box.x) / Math.max(1, box.w)));
-            const ny2 = Math.max(0, Math.min(1, (Math.max(start.y, end.y) - box.y) / Math.max(1, box.h)));
+        valInput.hidden = stype === "camera_ws";
+        replayStart.hidden = stype !== "video";
+        loopLabel.hidden = stype !== "video";
 
-            toggleRoiDrawMode();
-            if ((nx2 - nx1) >= 0.05 && (ny2 - ny1) >= 0.05) {
-                currentRoiZone = [nx1, ny1, nx2, ny2];
-                try {
-                    await postJson("/detection/config", { roi_zone: currentRoiZone });
-                } catch (err) {
-                    showError(err.message);
-                }
-            }
-        });
+        if (stype === "video") {
+            valInput.placeholder = "C:\\chemin\\vers\\video_ia.mp4";
+        } else if (stype === "webcam") {
+            valInput.placeholder = "0";
+            if (!valInput.value) valInput.value = "0";
+        } else if (stype === "rtsp") {
+            valInput.placeholder = "rtsp://192.168.1.10:554/stream";
+        }
+    }
 
-        // Connect SSE with automatic fallback polling
-        if (typeof EventSource === "undefined") {
-            window.setInterval(refreshOnce, 1000);
+    async function startWorker() {
+        showError("");
+        try {
+            await postJson("/detection/worker/start", {
+                source_type: document.getElementById("sourceTypeSelect").value,
+                source_value: document.getElementById("sourceValueInput").value,
+                detector_backend: document.getElementById("detectorSelect").value,
+                ocr_backend: document.getElementById("ocrSelect").value,
+                bib_side: document.getElementById("bibSideSelect").value,
+                loop_video: document.getElementById("chkLoopVideo").checked,
+                replay_start_time: document.getElementById("replayStartInput").value,
+                show_bib_roi: document.getElementById("chkShowBibRoi").checked
+            });
             refreshOnce();
+        } catch (err) {
+            showError(err.message);
+        }
+    }
+
+    async function stopWorker() {
+        showError("");
+        try {
+            await postJson("/detection/worker/stop", {});
+            refreshOnce();
+        } catch (err) {
+            showError(err.message);
+        }
+    }
+
+    async function setConfirmationMode(mode) {
+        showError("");
+        try {
+            await postJson("/detection/settings", { confirmation_mode: mode });
+            refreshOnce();
+        } catch (err) {
+            showError(err.message);
+        }
+    }
+
+    async function onLiveBackendSettingChange() {
+        showError("");
+        const patch = {
+            detector_backend: document.getElementById("detectorSelect").value,
+            ocr_backend: document.getElementById("ocrSelect").value,
+            bib_side: document.getElementById("bibSideSelect").value
+        };
+        try {
+            await postJson("/detection/settings", patch);
+            refreshOnce();
+        } catch (err) {
+            showError(err.message);
+        }
+    }
+
+    async function saveThresholds() {
+        showError("");
+        try {
+            await postJson("/detection/settings", {
+                auto_min_votes: Number(document.getElementById("inpMinVotes").value),
+                auto_min_confidence: Number(document.getElementById("inpMinConf").value),
+                auto_min_agreement: Number(document.getElementById("inpMinAgree").value),
+                duplicate_bib_cooldown_s: Number(document.getElementById("inpCooldown").value),
+                require_start_list_for_auto: document.getElementById("chkRequireStartList").checked
+            });
+            refreshOnce();
+        } catch (err) {
+            showError(err.message);
+        }
+    }
+
+    async function sendPlayback(action) {
+        try {
+            await postJson("/detection/playback", { action: action });
+            refreshOnce();
+        } catch (err) {
+            showError(err.message);
+        }
+    }
+
+    function setStreamMode(mode) {
+        streamMode = mode;
+        document.getElementById("btnStreamAnnotated").classList.toggle("is-active", mode === "annotated");
+        document.getElementById("btnStreamRaw").classList.toggle("is-active", mode === "raw");
+        if (isOnline) {
+            document.getElementById("liveStreamImg").src = "/detection/stream/" + streamMode + "?t=" + Date.now();
+        }
+    }
+
+    function syncCanvasSize() {
+        const canvas = document.getElementById("roiCanvas");
+        const stage = document.getElementById("videoStage");
+        if (canvas.width !== stage.clientWidth || canvas.height !== stage.clientHeight) {
+            canvas.width = stage.clientWidth;
+            canvas.height = stage.clientHeight;
+        }
+    }
+
+    function getImageDisplayRect() {
+        const stage = document.getElementById("videoStage");
+        const img = document.getElementById("liveStreamImg");
+        const sw = stage.clientWidth;
+        const sh = stage.clientHeight;
+        if (!img.naturalWidth || !img.naturalHeight) {
+            return { x: 0, y: 0, w: sw, h: sh };
+        }
+        const scale = Math.min(sw / img.naturalWidth, sh / img.naturalHeight);
+        const w = img.naturalWidth * scale;
+        const h = img.naturalHeight * scale;
+        return { x: (sw - w) * 0.5, y: (sh - h) * 0.5, w: w, h: h };
+    }
+
+    function drawOverlayCanvas() {
+        syncCanvasSize();
+        const canvas = document.getElementById("roiCanvas");
+        const ctx = canvas.getContext("2d");
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const box = getImageDisplayRect();
+
+        if (currentFinishLineY !== null && currentFinishLineY > 0 && currentFinishLineY <= 1) {
+            const ly = box.y + currentFinishLineY * box.h;
+            ctx.save();
+            ctx.strokeStyle = "#f59e0b";
+            ctx.lineWidth = 2.5;
+            ctx.setLineDash([8, 4]);
+            ctx.beginPath();
+            ctx.moveTo(box.x, ly);
+            ctx.lineTo(box.x + box.w, ly);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        if (roiDragStart && roiDragCurrent) {
+            const x = Math.min(roiDragStart.x, roiDragCurrent.x);
+            const y = Math.min(roiDragStart.y, roiDragCurrent.y);
+            const w = Math.abs(roiDragCurrent.x - roiDragStart.x);
+            const h = Math.abs(roiDragCurrent.y - roiDragStart.y);
+            ctx.save();
+            ctx.strokeStyle = "#fbbf24";
+            ctx.lineWidth = 2;
+            ctx.setLineDash([6, 4]);
+            ctx.fillStyle = "rgba(245, 158, 11, 0.16)";
+            ctx.fillRect(x, y, w, h);
+            ctx.strokeRect(x, y, w, h);
+            ctx.restore();
+        }
+    }
+
+    function openCropModal(url, caption) {
+        document.getElementById("cropModalImg").src = url;
+        document.getElementById("cropModalCaption").textContent = caption || "";
+        document.getElementById("cropModal").hidden = false;
+    }
+
+    function closeCropModal() {
+        document.getElementById("cropModal").hidden = true;
+    }
+
+    async function reviewAction(path, body) {
+        showError("");
+        try {
+            await postJson(path, body || {});
+            await refreshOnce();
+        } catch (err) {
+            showError(err.message);
+        }
+    }
+
+    function renderActiveTracks(tracks) {
+        const container = document.getElementById("activeTracksList");
+        document.getElementById("activeSummary").textContent =
+            tracks.length + (tracks.length > 1 ? " pistes actives" : " piste active");
+        container.textContent = "";
+        if (!tracks.length) {
+            container.appendChild(el("div", "cl-det-empty", "Aucun coureur suivi dans le cadre."));
             return;
         }
-        const source = new EventSource("/detection/events");
-        source.onmessage = function (ev) {
-            try {
-                applyState(JSON.parse(ev.data));
-            } catch (_err) {}
+        tracks.forEach(function (t) {
+            const stClass = t.status === "confirmed" ? "confirmed" : (t.bib_number ? "provisional" : "pending");
+            const card = el("div", "cl-vis-active-chip " + stClass);
+            const label = t.bib_number ? ("D" + t.bib_number) : "…";
+            card.appendChild(el("span", "cl-mono cl-vis-chip-bib", label));
+            card.appendChild(el("span", "cl-det-track-meta cl-mono",
+                "#" + t.track_id + " · " + Math.round((t.confidence || 0) * 100) + "% · " + (t.votes_count || 0) + "v"));
+            if (t.in_start_list === false) {
+                card.appendChild(el("span", "cl-vis-badge cl-vis-badge--warn", "Hors liste"));
+            }
+            container.appendChild(card);
+        });
+    }
+
+    function getFocusedDetection(queue) {
+        if (!queue.length) {
+            selectedDetectionId = null;
+            return null;
+        }
+        const match = queue.find(function (d) { return d.id === selectedDetectionId; });
+        if (match) return match;
+        selectedDetectionId = queue[0].id;
+        return queue[0];
+    }
+
+    function renderReviewQueue(queue) {
+        document.getElementById("pendingCountBadge").textContent = String(queue.length);
+        const focusedContainer = document.getElementById("focusedReviewContainer");
+        const listContainer = document.getElementById("queueListContainer");
+        focusedContainer.textContent = "";
+        listContainer.textContent = "";
+
+        const focused = getFocusedDetection(queue);
+        if (!focused) {
+            focusedContainer.appendChild(el("div", "cl-det-empty", "Aucun passage en attente de validation."));
+            return;
+        }
+
+        const card = el("div", "cl-vis-review-card");
+
+        // Header: locked time + bib + track info
+        const head = el("div", "cl-vis-review-head");
+        const timeWrap = el("div", "cl-vis-time-wrap");
+        timeWrap.appendChild(el("span", "cl-vis-locked-time cl-mono", focused.locked_time_display));
+        timeWrap.appendChild(el(
+            "span",
+            "cl-vis-lock-tag",
+            focused.timestamp_locked_by_crossing ? "Franchissement verrouillé" : "Meilleure image"
+        ));
+        head.appendChild(timeWrap);
+
+        const bibWrap = el("div", "cl-vis-bib-wrap");
+        bibWrap.appendChild(el("span", "cl-vis-raw-bib cl-mono", focused.raw_detected_bib ? ("#" + focused.raw_detected_bib) : "Illisible"));
+        bibWrap.appendChild(el("span", "cl-det-track-id cl-mono",
+            "Track #" + focused.track_id + " · " + Math.round((focused.confidence || 0) * 100) + "% · " +
+            Math.round((focused.weighted_agreement || 0) * 100) + "% agr. · " + focused.votes_count + "v"
+        ));
+        head.appendChild(bibWrap);
+        card.appendChild(head);
+
+        // Rider info line
+        if (focused.rider_name) {
+            card.appendChild(el("div", "cl-det-rider-line",
+                focused.rider_name + (focused.rider_category ? (" · " + focused.rider_category) : "") +
+                " (" + (focused.rider_status || "") + ")"
+            ));
+        }
+
+        // Reason badges
+        if (Array.isArray(focused.reason_labels) && focused.reason_labels.length) {
+            const badgesRow = el("div", "cl-vis-badges-row");
+            focused.reason_labels.forEach(function (rl) {
+                const isDanger = rl.code === "UNRESOLVED_BIB" || rl.code === "ALREADY_FINISHED" || rl.code === "RIDER_NOT_READY";
+                badgesRow.appendChild(el(
+                    "span",
+                    "cl-vis-badge " + (isDanger ? "cl-vis-badge--danger" : "cl-vis-badge--warn"),
+                    rl.label
+                ));
+            });
+            card.appendChild(badgesRow);
+        }
+
+        // Top-5 sharpest crops gallery
+        if (Array.isArray(focused.crop_urls) && focused.crop_urls.length) {
+            const gallery = el("div", "cl-vis-crop-gallery");
+            focused.crop_urls.forEach(function (url, idx) {
+                const btn = el("button", "cl-vis-crop-btn");
+                btn.type = "button";
+                btn.title = "Agrandir la capture #" + (idx + 1);
+                const img = document.createElement("img");
+                img.src = url;
+                img.alt = "Dossard #" + (idx + 1);
+                img.className = "cl-vis-crop-img";
+                btn.appendChild(img);
+                btn.addEventListener("click", function () {
+                    openCropModal(url, "Track #" + focused.track_id + " · " + focused.locked_time_display + " · Capture #" + (idx + 1));
+                });
+                gallery.appendChild(btn);
+            });
+            card.appendChild(gallery);
+        }
+
+        // Candidate chips (OCR + edit-distance-1 start-list)
+        if (Array.isArray(focused.candidate_chips) && focused.candidate_chips.length) {
+            const chipsRow = el("div", "cl-vis-chips-row");
+            focused.candidate_chips.slice(0, 6).forEach(function (chip, idx) {
+                const cBtn = el("button", "cl-vis-cand-chip" + (chip.eligible ? " is-eligible" : ""));
+                cBtn.type = "button";
+                if (idx < 3) {
+                    cBtn.appendChild(el("span", "cl-kbd-chip cl-vis-chip-key", String(idx + 1)));
+                }
+                cBtn.appendChild(el("strong", "cl-mono", "#" + chip.bib));
+                if (chip.rider_name) {
+                    cBtn.appendChild(el("span", "cl-vis-chip-name", chip.rider_name));
+                } else if (chip.source === "start_list_ed1") {
+                    cBtn.appendChild(el("span", "cl-vis-chip-name", "Similaire"));
+                }
+                cBtn.addEventListener("click", function () {
+                    reviewAction("/detection/review/" + focused.id + "/accept", { bib: chip.bib });
+                });
+                chipsRow.appendChild(cBtn);
+            });
+            card.appendChild(chipsRow);
+        }
+
+        // Override input + live rider lookup + actions
+        const actionRow = el("div", "cl-vis-action-row");
+        const overrideInput = el("input", "cl-det-input cl-vis-override-input cl-mono");
+        overrideInput.type = "text";
+        overrideInput.id = "overrideBibInput";
+        overrideInput.inputMode = "numeric";
+        overrideInput.autocomplete = "off";
+        overrideInput.placeholder = focused.raw_detected_bib ? ("Corriger (" + focused.raw_detected_bib + ")") : "N° dossard";
+
+        const lookupTag = el("span", "cl-vis-lookup-hint");
+        lookupTag.id = "overrideLookupHint";
+        overrideInput.addEventListener("input", function () {
+            const v = overrideInput.value.trim();
+            if (!v) {
+                lookupTag.textContent = "";
+                return;
+            }
+            const r = rosterPreview[v];
+            lookupTag.textContent = r ? (r.rider_name + " (" + r.statut + ")") : "Hors liste";
+        });
+        overrideInput.addEventListener("keydown", function (ev) {
+            if (ev.key === "Enter") {
+                ev.preventDefault();
+                const val = overrideInput.value.trim();
+                if (val) {
+                    reviewAction("/detection/review/" + focused.id + "/override", { bib: val });
+                } else {
+                    reviewAction("/detection/review/" + focused.id + "/accept", {});
+                }
+            }
+        });
+
+        const btnAccept = el("button", "cl-det-btn cl-det-btn--primary", "Valider (Entrée)");
+        btnAccept.type = "button";
+        btnAccept.addEventListener("click", function () {
+            const val = overrideInput.value.trim();
+            if (val) {
+                reviewAction("/detection/review/" + focused.id + "/override", { bib: val });
+            } else {
+                reviewAction("/detection/review/" + focused.id + "/accept", {});
+            }
+        });
+
+        const btnPending = el("button", "cl-det-btn", "Heure en attente");
+        btnPending.type = "button";
+        btnPending.title = "Enregistrer l'heure verrouillée dans Chronométrage sans associer de dossard";
+        btnPending.addEventListener("click", function () {
+            reviewAction("/detection/review/" + focused.id + "/pending_arrival", {});
+        });
+
+        const btnDismiss = el("button", "cl-det-btn cl-det-btn--danger", "Ignorer (X)");
+        btnDismiss.type = "button";
+        btnDismiss.addEventListener("click", function () {
+            reviewAction("/detection/review/" + focused.id + "/dismiss", {});
+        });
+
+        actionRow.appendChild(overrideInput);
+        actionRow.appendChild(btnAccept);
+        actionRow.appendChild(btnPending);
+        actionRow.appendChild(btnDismiss);
+        card.appendChild(actionRow);
+        card.appendChild(lookupTag);
+
+        focusedContainer.appendChild(card);
+
+        // Remaining queue rows
+        if (queue.length > 1) {
+            queue.forEach(function (item) {
+                if (item.id === focused.id) return;
+                const row = el("button", "cl-vis-queue-item");
+                row.type = "button";
+                row.appendChild(el("span", "cl-mono", item.locked_time_display));
+                row.appendChild(el("strong", "cl-mono", item.raw_detected_bib ? ("#" + item.raw_detected_bib) : "Illisible"));
+                row.appendChild(el("span", "cl-det-track-meta", item.reason_labels.map(function (r) { return r.label; }).join(" · ")));
+                row.addEventListener("click", function () {
+                    selectedDetectionId = item.id;
+                    renderReviewQueue(queue);
+                });
+                listContainer.appendChild(row);
+            });
+        }
+    }
+
+    function decisionLabel(decision) {
+        if (decision === "auto_accepted") return { text: "Auto-validé", cls: "confirmed" };
+        if (decision === "confirmed") return { text: "Validé", cls: "confirmed" };
+        if (decision === "corrected") return { text: "Corrigé", cls: "provisional" };
+        if (decision === "dismissed") return { text: "Ignoré", cls: "pending" };
+        return { text: "En attente", cls: "provisional" };
+    }
+
+    function renderAudit(items) {
+        const filtered = items.filter(function (d) {
+            if (auditFilter === "auto_accepted") return d.decision === "auto_accepted";
+            if (auditFilter === "human") return d.decision === "confirmed" || d.decision === "corrected";
+            if (auditFilter === "dismissed") return d.decision === "dismissed";
+            return true;
+        });
+
+        document.getElementById("auditSummary").textContent =
+            filtered.length + (filtered.length > 1 ? " passages" : " passage");
+
+        const tbody = document.getElementById("auditTableBody");
+        tbody.textContent = "";
+        if (!filtered.length) {
+            const tr = document.createElement("tr");
+            const td = el("td", "cl-det-empty", "Aucun passage pour ce filtre.");
+            td.colSpan = 5;
+            tr.appendChild(td);
+            tbody.appendChild(tr);
+            return;
+        }
+
+        filtered.slice(0, 60).forEach(function (d) {
+            const tr = document.createElement("tr");
+            const tdTime = el("td", "cl-mono", d.locked_time_display);
+            tdTime.appendChild(el("div", "cl-det-time-id", "#" + d.track_id));
+
+            const tdCrop = document.createElement("td");
+            if (d.crop_urls && d.crop_urls.length) {
+                const img = document.createElement("img");
+                img.src = d.crop_urls[0];
+                img.alt = "Dos";
+                img.className = "cl-det-mini-crop cl-vis-mini-clickable";
+                img.addEventListener("click", function () {
+                    openCropModal(d.crop_urls[0], "Track #" + d.track_id + " · " + d.locked_time_display);
+                });
+                tdCrop.appendChild(img);
+            } else {
+                tdCrop.textContent = "—";
+            }
+
+            const tdBib = el("td", "cl-mono");
+            if (d.final_bib && d.raw_detected_bib && d.final_bib !== d.raw_detected_bib) {
+                tdBib.textContent = d.raw_detected_bib + " → " + d.final_bib;
+            } else {
+                tdBib.textContent = d.display_bib || "—";
+            }
+            if (d.rider_name) {
+                tdBib.appendChild(el("div", "cl-det-time-id", d.rider_name));
+            }
+
+            const tdDec = document.createElement("td");
+            const dl = decisionLabel(d.decision);
+            tdDec.appendChild(el("span", "cl-det-state-tag " + dl.cls, dl.text));
+
+            const tdAct = document.createElement("td");
+            if (d.decision !== "pending_review") {
+                const revBtn = el("button", "cl-det-btn cl-vis-btn-xs", "Annuler");
+                revBtn.type = "button";
+                revBtn.addEventListener("click", function () {
+                    reviewAction("/detection/review/" + d.id + "/revert", {});
+                });
+                tdAct.appendChild(revBtn);
+            } else {
+                tdAct.textContent = "—";
+            }
+
+            tr.appendChild(tdTime);
+            tr.appendChild(tdCrop);
+            tr.appendChild(tdBib);
+            tr.appendChild(tdDec);
+            tr.appendChild(tdAct);
+            tbody.appendChild(tr);
+        });
+    }
+
+    function applyPayload(data) {
+        latestPayload = data;
+        rosterPreview = data.roster_preview || {};
+        const w = data.worker || {};
+        const s = data.settings || {};
+        const env = data.vision_env || {};
+        const wasOnline = isOnline;
+        isOnline = Boolean(data.online);
+
+        // Status pill
+        const dot = document.getElementById("workerStatusDot");
+        const statusText = document.getElementById("workerStatusText");
+        if (w.state === "running") {
+            dot.className = "cl-det-dot " + (w.camera_connected ? "green pulse" : "amber pulse");
+            statusText.textContent = w.camera_connected ? "En ligne · Source active" : "En ligne · Attente flux";
+        } else if (w.state === "starting") {
+            dot.className = "cl-det-dot amber pulse";
+            statusText.textContent = "Chargement & warmup…";
+        } else if (w.state === "unavailable" || env.status !== "available") {
+            dot.className = "cl-det-dot red";
+            statusText.textContent = "Vision indisponible";
+        } else if (w.state === "completed") {
+            dot.className = "cl-det-dot green";
+            statusText.textContent = "Rejeu terminé";
+        } else if (w.state === "error") {
+            dot.className = "cl-det-dot red";
+            statusText.textContent = "Erreur moteur";
+        } else {
+            dot.className = "cl-det-dot slate";
+            statusText.textContent = "Moteur arrêté";
+        }
+
+        document.getElementById("btnStartWorker").disabled = isOnline;
+        document.getElementById("btnStopWorker").disabled = !isOnline;
+
+        // Error banner
+        if (w.last_error) {
+            showError(w.last_error);
+        } else if (env.status !== "available" && env.reason) {
+            showError(env.reason);
+        }
+
+        // Mode buttons
+        document.querySelectorAll("[data-conf-mode]").forEach(function (btn) {
+            btn.classList.toggle("is-active", btn.dataset.confMode === s.confirmation_mode);
+        });
+
+        // Finish line & ROI
+        currentFinishLineY = (typeof s.finish_line_y === "number") ? s.finish_line_y : null;
+        currentRoiZone = Array.isArray(s.roi_zone) ? s.roi_zone : null;
+        drawOverlayCanvas();
+
+        // Stream element
+        const img = document.getElementById("liveStreamImg");
+        const placeholder = document.getElementById("videoPlaceholder");
+        if (isOnline && !wasOnline) {
+            img.src = "/detection/stream/" + streamMode + "?t=" + Date.now();
+        } else if (!isOnline && wasOnline) {
+            img.removeAttribute("src");
+        }
+        img.classList.toggle("active", isOnline);
+        placeholder.classList.toggle("hidden", isOnline);
+
+        const pb = w.playback || {};
+        const isVideo = pb.source_type === "video";
+        document.getElementById("playbackControls").hidden = !(isVideo && isOnline);
+        document.getElementById("btnPauseResume").textContent = pb.paused ? "Reprendre" : "Pause";
+
+        if (data.roster_count > 0) {
+            document.getElementById("rosterHintTag").textContent = data.roster_count + " dossards inscrits";
+        }
+
+        renderActiveTracks(w.active_tracks || []);
+        renderReviewQueue(data.review_queue || []);
+        renderAudit(data.audit_history || []);
+
+        // Telemetry strip
+        document.getElementById("metSource").textContent = (w.state || "idle") + " · " + (w.resolution || "—");
+        document.getElementById("metFps").textContent =
+            Number(w.capture_fps || 0).toFixed(1) + " / " + Number(w.inference_fps || 0).toFixed(1) + " FPS";
+        document.getElementById("metDet").textContent =
+            Number(w.det_p50_ms || 0).toFixed(1) + " / " + Number(w.det_p95_ms || 0).toFixed(1) + " ms";
+        document.getElementById("metOcr").textContent =
+            Number(w.ocr_p50_ms || 0).toFixed(1) + " / " + Number(w.ocr_p95_ms || 0).toFixed(1) + " ms";
+        document.getElementById("metE2e").textContent =
+            Number(w.e2e_p50_ms || 0).toFixed(1) + " / " + Number(w.e2e_p95_ms || 0).toFixed(1) + " ms";
+        document.getElementById("metQueue").textContent =
+            (w.queue_depth || 0) + "/" + (w.queue_maxsize || 4) + " · " + (w.frames_dropped || 0) + " pert.";
+        document.getElementById("metWarmup").textContent =
+            (w.warmup_ms ? (Number(w.warmup_ms).toFixed(0) + " ms") : "—") + " · " + (w.ocr_calls || 0) + " appels";
+    }
+
+    async function refreshOnce() {
+        try {
+            const resp = await fetch("/detection/data");
+            if (resp.ok) applyPayload(await resp.json());
+        } catch (_err) {}
+    }
+
+    // Event bindings
+    document.getElementById("btnStartWorker").addEventListener("click", startWorker);
+    document.getElementById("btnStopWorker").addEventListener("click", stopWorker);
+    document.getElementById("sourceTypeSelect").addEventListener("change", onSourceTypeChange);
+    document.getElementById("detectorSelect").addEventListener("change", onLiveBackendSettingChange);
+    document.getElementById("ocrSelect").addEventListener("change", onLiveBackendSettingChange);
+    document.getElementById("bibSideSelect").addEventListener("change", onLiveBackendSettingChange);
+    document.getElementById("btnSaveThresholds").addEventListener("click", saveThresholds);
+    document.getElementById("btnToggleAdvanced").addEventListener("click", function () {
+        const d = document.getElementById("advancedDrawer");
+        d.hidden = !d.hidden;
+    });
+    document.getElementById("btnPhoneGuide").addEventListener("click", function () {
+        document.getElementById("phoneGuide").classList.toggle("is-open");
+    });
+    document.getElementById("btnStreamAnnotated").addEventListener("click", function () { setStreamMode("annotated"); });
+    document.getElementById("btnStreamRaw").addEventListener("click", function () { setStreamMode("raw"); });
+    document.getElementById("chkShowBibRoi").addEventListener("change", function (ev) {
+        postJson("/detection/settings", { show_bib_roi: ev.target.checked }).catch(function (e) { showError(e.message); });
+    });
+    document.getElementById("btnPauseResume").addEventListener("click", function () {
+        const paused = Boolean(latestPayload && latestPayload.worker && latestPayload.worker.playback && latestPayload.worker.playback.paused);
+        sendPlayback(paused ? "resume" : "pause");
+    });
+    document.getElementById("btnReplay").addEventListener("click", function () { sendPlayback("restart"); });
+    document.getElementById("btnUndo").addEventListener("click", function () { reviewAction("/detection/review/undo", {}); });
+    document.getElementById("btnClearPending").addEventListener("click", function () {
+        postJson("/detection/settings", { clear_history: true }).then(refreshOnce).catch(function (e) { showError(e.message); });
+    });
+    document.getElementById("btnCloseCropModal").addEventListener("click", closeCropModal);
+    document.getElementById("cropModal").addEventListener("click", function (ev) {
+        if (ev.target.id === "cropModal") closeCropModal();
+    });
+
+    document.querySelectorAll("[data-conf-mode]").forEach(function (btn) {
+        btn.addEventListener("click", function () { setConfirmationMode(btn.dataset.confMode); });
+    });
+    document.querySelectorAll("[data-audit-flt]").forEach(function (btn) {
+        btn.addEventListener("click", function () {
+            auditFilter = btn.dataset.auditFlt;
+            document.querySelectorAll("[data-audit-flt]").forEach(function (b) {
+                b.classList.toggle("is-active", b === btn);
+            });
+            if (latestPayload) renderAudit(latestPayload.audit_history || []);
+        });
+    });
+
+    // Finish-line Y and ROI canvas interaction
+    const roiCanvas = document.getElementById("roiCanvas");
+    document.getElementById("btnSetFinishLine").addEventListener("click", function () {
+        finishLineDrawActive = !finishLineDrawActive;
+        roiDrawActive = false;
+        this.classList.toggle("cl-det-btn--active", finishLineDrawActive);
+        document.getElementById("btnDrawRoi").classList.remove("cl-det-btn--active");
+        roiCanvas.classList.toggle("drawing", finishLineDrawActive);
+    });
+    document.getElementById("btnClearFinishLine").addEventListener("click", function () {
+        currentFinishLineY = null;
+        drawOverlayCanvas();
+        postJson("/detection/settings", { finish_line_y: null }).catch(function (e) { showError(e.message); });
+    });
+    document.getElementById("btnDrawRoi").addEventListener("click", function () {
+        roiDrawActive = !roiDrawActive;
+        finishLineDrawActive = false;
+        this.classList.toggle("cl-det-btn--active", roiDrawActive);
+        document.getElementById("btnSetFinishLine").classList.remove("cl-det-btn--active");
+        roiCanvas.classList.toggle("drawing", roiDrawActive);
+    });
+    document.getElementById("btnClearRoi").addEventListener("click", function () {
+        currentRoiZone = null;
+        drawOverlayCanvas();
+        postJson("/detection/settings", { roi_zone: null }).catch(function (e) { showError(e.message); });
+    });
+
+    roiCanvas.addEventListener("mousedown", function (ev) {
+        const rect = roiCanvas.getBoundingClientRect();
+        const pt = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+        if (finishLineDrawActive) {
+            const box = getImageDisplayRect();
+            const ny = Math.max(0.05, Math.min(0.95, (pt.y - box.y) / Math.max(1, box.h)));
+            currentFinishLineY = ny;
+            finishLineDrawActive = false;
+            document.getElementById("btnSetFinishLine").classList.remove("cl-det-btn--active");
+            roiCanvas.classList.remove("drawing");
+            drawOverlayCanvas();
+            postJson("/detection/settings", { finish_line_y: ny }).catch(function (e) { showError(e.message); });
+            return;
+        }
+        if (roiDrawActive) {
+            roiDragStart = pt;
+            roiDragCurrent = pt;
+            drawOverlayCanvas();
+        }
+    });
+    roiCanvas.addEventListener("mousemove", function (ev) {
+        if (!roiDrawActive || !roiDragStart) return;
+        const rect = roiCanvas.getBoundingClientRect();
+        roiDragCurrent = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+        drawOverlayCanvas();
+    });
+    window.addEventListener("mouseup", function () {
+        if (!roiDrawActive || !roiDragStart || !roiDragCurrent) return;
+        const s = roiDragStart;
+        const e = roiDragCurrent;
+        roiDragStart = null;
+        roiDragCurrent = null;
+        roiDrawActive = false;
+        document.getElementById("btnDrawRoi").classList.remove("cl-det-btn--active");
+        roiCanvas.classList.remove("drawing");
+        drawOverlayCanvas();
+        const box = getImageDisplayRect();
+        const nx1 = Math.max(0, Math.min(1, (Math.min(s.x, e.x) - box.x) / Math.max(1, box.w)));
+        const ny1 = Math.max(0, Math.min(1, (Math.min(s.y, e.y) - box.y) / Math.max(1, box.h)));
+        const nx2 = Math.max(0, Math.min(1, (Math.max(s.x, e.x) - box.x) / Math.max(1, box.w)));
+        const ny2 = Math.max(0, Math.min(1, (Math.max(s.y, e.y) - box.y) / Math.max(1, box.h)));
+        if ((nx2 - nx1) >= 0.05 && (ny2 - ny1) >= 0.05) {
+            postJson("/detection/settings", { roi_zone: [nx1, ny1, nx2, ny2] }).catch(function (err) { showError(err.message); });
+        }
+    });
+
+    // Keyboard-first Commissaire shortcuts
+    document.addEventListener("keydown", function (ev) {
+        if (ev.key === "Escape") {
+            closeCropModal();
+            return;
+        }
+        if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") {
+            ev.preventDefault();
+            reviewAction("/detection/review/undo", {});
+            return;
+        }
+
+        const active = document.activeElement;
+        const tag = active ? active.tagName.toLowerCase() : "";
+        const isFormInput = (tag === "input" || tag === "textarea" || tag === "select") && (!active || active.id !== "overrideBibInput");
+        if (isFormInput || !latestPayload) return;
+
+        const queue = latestPayload.review_queue || [];
+        const focused = getFocusedDetection(queue);
+        if (!focused) return;
+
+        if (active && active.id === "overrideBibInput") return;
+
+        if (ev.key === "Enter") {
+            ev.preventDefault();
+            reviewAction("/detection/review/" + focused.id + "/accept", {});
+        } else if (ev.key === "1" || ev.key === "2" || ev.key === "3") {
+            const idx = Number(ev.key) - 1;
+            const chips = focused.candidate_chips || [];
+            if (idx >= 0 && idx < chips.length) {
+                ev.preventDefault();
+                reviewAction("/detection/review/" + focused.id + "/accept", { bib: chips[idx].bib });
+            }
+        } else if (ev.key.toLowerCase() === "x" || ev.key === "Delete") {
+            ev.preventDefault();
+            reviewAction("/detection/review/" + focused.id + "/dismiss", {});
+        } else if (/^[0-9]$/.test(ev.key)) {
+            const inp = document.getElementById("overrideBibInput");
+            if (inp) {
+                inp.focus();
+            }
+        }
+    });
+
+    onSourceTypeChange();
+    if (typeof EventSource !== "undefined") {
+        const es = new EventSource("/detection/events");
+        es.onmessage = function (ev) {
+            try { applyPayload(JSON.parse(ev.data)); } catch (_e) {}
         };
-        source.onerror = function () {
-            refreshOnce();
-        };
-        refreshOnce();
-    })();
+        es.onerror = function () { refreshOnce(); };
+    } else {
+        window.setInterval(refreshOnce, 1200);
+    }
+    refreshOnce();
+})();
 </script>
 </body>
 </html>

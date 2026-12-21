@@ -1,0 +1,6 @@
+# Optional Apache-2.0 detector backend (RF-DETR).
+# Safety note: Install only after verifying with `uv pip install --dry-run`
+# that it does NOT introduce onnxruntime-gpu alongside onnxruntime,
+# does NOT install paddlepaddle/paddlepaddle-gpu, and does NOT break
+# torch/numpy/transformers compatibility in the current virtual environment.
+rfdetr>=1.0.0

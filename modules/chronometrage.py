@@ -210,19 +210,114 @@ def traiter_arrivee(session, arrivee, dossard):
 
 def enregistrer_arrivee_auto(
     dossard,
-    timestamp
+    timestamp,
+    *,
+    session=None,
 ):
+    """Create and classify an official arrival from the automatic vision pipeline.
+
+    Validates ``dossard`` and ``timestamp``, inserts an ``Arrivee`` row, and
+    delegates classification to ``traiter_arrivee()`` (which enforces rider
+    readiness, uniqueness, elapsed time calculation, commit, and emits
+    ``ranking_updated``).
     """
-    Point d'entrée du futur chronométrage automatique.
+    bib_str = str(dossard).strip() if dossard is not None else ""
+    if not bib_str.isdigit():
+        raise ValueError(f"Dossard invalide : {dossard!r}")
+    bib_int = int(bib_str)
+    if not isinstance(timestamp, datetime):
+        raise ValueError("Timestamp d'arrivée invalide (datetime attendu).")
 
-    Le système automatique devra fournir :
-    - le dossard détecté ;
-    - le timestamp de détection.
+    owns_session = session is None
+    db_session = Session() if owns_session else session
+    try:
+        arrivee = Arrivee(
+            timestamp=timestamp,
+            dossard_coureur=None,
+        )
+        db_session.add(arrivee)
+        db_session.flush()
+        traiter_arrivee(db_session, arrivee, bib_int)
+        db_session.refresh(arrivee)
+        if owns_session:
+            db_session.expunge(arrivee)
+        return arrivee
+    except Exception:
+        db_session.rollback()
+        raise
+    finally:
+        if owns_session:
+            db_session.close()
 
-    La logique sera ensuite reliée à traiter_arrivee().
-    """
 
-    pass
+def enregistrer_arrivee_horodatee_en_attente(
+    timestamp,
+    *,
+    session=None,
+):
+    """Create an unassociated ``Arrivee`` preserving a locked crossing timestamp."""
+    if not isinstance(timestamp, datetime):
+        raise ValueError("Timestamp d'arrivée invalide (datetime attendu).")
+
+    owns_session = session is None
+    db_session = Session() if owns_session else session
+    try:
+        arrivee = Arrivee(
+            timestamp=timestamp,
+            dossard_coureur=None,
+        )
+        db_session.add(arrivee)
+        db_session.commit()
+        db_session.refresh(arrivee)
+        if owns_session:
+            db_session.expunge(arrivee)
+        return arrivee
+    except Exception:
+        db_session.rollback()
+        raise
+    finally:
+        if owns_session:
+            db_session.close()
+
+
+def annuler_arrivee_auto(
+    arrivee_id,
+    *,
+    session=None,
+) -> bool:
+    """Atomically remove an official arrival and restore the rider to ``STATUT_PRET``."""
+    owns_session = session is None
+    db_session = Session() if owns_session else session
+    try:
+        arrivee = (
+            db_session.query(Arrivee)
+            .filter_by(id=int(arrivee_id))
+            .first()
+        )
+        if arrivee is None:
+            return False
+
+        if arrivee.dossard_coureur is not None:
+            coureur = (
+                db_session.query(Coureur)
+                .filter_by(dossard=arrivee.dossard_coureur)
+                .first()
+            )
+            if coureur is not None:
+                coureur.heure_arrivee = None
+                coureur.temps_centisecondes = None
+                coureur.statut = STATUT_PRET
+
+        db_session.delete(arrivee)
+        db_session.commit()
+        get_event_bus().emit("ranking_updated")
+        return True
+    except Exception:
+        db_session.rollback()
+        raise
+    finally:
+        if owns_session:
+            db_session.close()
 
 
 # ------------------------------------------------------------
@@ -413,6 +508,14 @@ def chronometrage():
                 "heure_depart": coureur.heure_depart,
             })
 
+        registry = get_registry()
+        auto_timing_available = registry.has_capability("auto_timing")
+        det_status = (
+            (registry.get_module_status("detection_live") or {})
+            if auto_timing_available
+            else {}
+        )
+
         return render_template(
             "chronometrage.html",
             course_nom=course.nom,
@@ -423,7 +526,10 @@ def chronometrage():
             arrivees_associees=arrivees_associees,
             prochains_partants=prochains_partants,
             coureurs_a_gerer=coureurs_a_gerer,
-            auto_timing_available=get_registry().has_capability("auto_timing"),
+            auto_timing_available=auto_timing_available,
+            auto_timing_active=bool(det_status.get("auto_timing_active", False)),
+            vision_confirmation_mode=det_status.get("confirmation_mode", "hybrid_auto"),
+            vision_pending_review=int(det_status.get("pending_review_count", 0)),
         )
 
     finally:

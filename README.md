@@ -16,9 +16,9 @@ L'ensemble des pages partage une interface unifiée **Ambre / Or & Graphite** ce
 - **Chronométrage** — mode manuel verrouillé dans le cœur : enregistrement des arrivées et arrivées manquées, association aux dossards et gestion des statuts.
 - **Résultats** — rafraîchissement automatique en direct et panneau d'export rétractable (PDF, PNG, Excel, CSV et archive ZIP multi-catégories).
 - **Classement live** — diffusion publique du classement en temps réel via Server-Sent Events (SSE) sur le port `5000`, adaptée au mobile comme à l'écran desktop.
-- **Suivi Détection (`/detection`)** — page opérateur privée (port `5001`) de supervision du pipeline vidéo : flux MJPEG annoté/brut, zone ROI interactive, suivi des cyclistes et lecture des dossards dorsaux avant et pendant la course (sans écriture automatique dans SQLite à cette étape).
+- **Détection & Validation IA (`/detection`)** — cockpit privé (port `5001`) intégrant le pipeline temps réel `vision/` (caméra S24 WebSocket, webcam USB, RTSP/HTTP ou rejeu MP4, détection YOLO26 OpenVINO / RF-DETR Apache-2.0, suivi ByteTrack, OCR RapidOCR / PARSeq, ligne d'arrivée Y réglable) et la file de validation commissaire au clavier (`Entrée`, `1/2/3`, `0-9 + Entrée`, `X/Suppr`, `Ctrl+Z`).
 - **Debug Database (`/debug/database/`)** — inspecteur SQLite en lecture seule réservé au port privé : sélecteur de tables (`courses`, `coureurs`, `arrivees`), mise en évidence des valeurs `NULL`, recherche et filtres par statut ou association.
-- **Détection autonome (`detection/`)** — module autonome 2 étapes (WebSocket caméra S24 / rejeu vidéo + YOLO26 OpenVINO + ByteTrack `person`/`bicycle` + OCR asynchrone RapidOCR/EasyOCR) relié à ChronoLive par un pont local `127.0.0.1:8766`.
+- **Pipeline Vision (`vision/`)** — sous-package découplé à imports paresseux (aucun import ML/CV au démarrage Flask) : prétraitement letterboxing 114 & ROI bas du dos, porte de netteté Laplacien (10–15 Hz), suivi Kalman ByteTrack, vote pondéré multi-frames avec bonus liste de départ (`1.35x`) et rétention des 5 crops les plus nets.
 
 ## Architecture modulaire (Cœur + Modules optionnels)
 
@@ -84,13 +84,22 @@ flowchart TD
 python -m pip install -r requirements.txt
 ```
 
-### 2. Module de détection autonome (optionnel)
+### 2. Module de vision & détection IA (optionnel)
 
 ```powershell
-python -m pip install -r detection/requirements.txt
+# CPU (recommandé Intel OpenVINO + ONNX Runtime CPU)
+python -m pip install -r requirements-vision-cpu.txt
+
+# GPU NVIDIA CUDA 12.4 (environnement virtuel séparé, <= 6 Go VRAM)
+python -m pip install -r requirements-vision-cuda.txt
+
+# Optionnel Apache-2.0 : RF-DETR
+python -m pip install -r requirements-vision-optional.txt
 ```
 
-Les poids YOLO et exports OpenVINO (ex. `yolo26s_openvino_model/`) ne sont pas versionnés dans Git : placez-les localement dans `detection/models/` (détecté automatiquement) ou définissez `CHRONOLIVE_YOLO_MODEL`.
+> Ne jamais installer `paddlepaddle` / `paddlepaddle-gpu`, ni `onnxruntime` et `onnxruntime-gpu` dans le même environnement virtuel.
+
+Les poids YOLO et exports OpenVINO (ex. `yolo26n_openvino_model/`) ne sont pas versionnés dans Git : placez-les localement dans `detection/models/` (détecté automatiquement) ou définissez `CHRONOLIVE_VISION_WEIGHTS_DIR`.
 
 ## Démarrage
 
@@ -107,20 +116,16 @@ python app.py
 - Gestionnaire de modules : `http://127.0.0.1:5001/controle`
 - Classement live public : `http://0.0.0.0:5000/classement_live` (exposable sur internet via `tailscale funnel 5000`)
 
-### Module de détection autonome
+### Pipeline Vision intégré
 
-```powershell
-python detection/detection_coureur.py
-```
-
-Consultez [detection/README.md](detection/README.md) pour la configuration avancée et les variables d'environnement.
+Ouvrez `http://127.0.0.1:5001/detection` pour démarrer la détection (caméra S24, webcam USB, RTSP/HTTP ou rejeu MP4), régler la ligne d'arrivée Y, choisir le mode de confirmation (`Manuel seul`, `Hybride auto`, `Tout auto`) et traiter la file de validation commissaire.
 
 ## Tests
 
 ```powershell
 # Architecture modulaire, UI et cœur Flask
-python -m unittest discover -s tests -v
+python -m unittest discover -s tests -p "test_modular_architecture.py" -v
 
-# Module de détection autonome
-python -m pytest detection/tests -q
+# Pipeline vision hors ligne et intégration ChronoLive (100 % CPU, sans téléchargement)
+python -m pytest tests/test_vision_pipeline_offline.py tests/test_vision_chronolive_integration.py -v
 ```
