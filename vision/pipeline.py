@@ -10,8 +10,15 @@ from typing import Any, Callable, Optional
 import cv2
 import numpy as np
 
+from vision.bib_localizer import HybridBibLocalizer
 from vision.consensus import TrackConsensus
-from vision.preprocess import PreprocessConfig, SharpnessGate, preprocess_bib_crop
+from vision.preprocess import (
+    PreprocessConfig,
+    SharpnessGate,
+    compute_laplacian_sharpness,
+    extract_and_deskew_bib_crop,
+    preprocess_bib_crop,
+)
 from vision.tracking import ByteTrackTracker
 from vision.types import BibReadEvent, BibSide, resolve_video_path
 
@@ -96,6 +103,8 @@ class BibCapturePipeline:
         consensus: Optional[TrackConsensus] = None,
         bib_side: BibSide = "auto",
         detection_filter: Optional[Callable[[list[Any], int, int], list[Any]]] = None,
+        bib_localizer: Optional[Any] = None,
+        skip_unlocalized_ocr: bool = True,
     ) -> None:
         self.detector = detector
         self.ocr_backend = ocr_backend
@@ -107,18 +116,26 @@ class BibCapturePipeline:
         self.consensus = consensus if consensus is not None else TrackConsensus()
         self.bib_side = bib_side
         self.detection_filter = detection_filter
+        self.bib_localizer = (
+            bib_localizer
+            if bib_localizer is not None
+            else HybridBibLocalizer(enable_text_det_fallback=False)
+        )
+        self.skip_unlocalized_ocr = bool(skip_unlocalized_ocr)
         self._track_hits: dict[int, int] = {}
         self._track_gaps: dict[int, int] = {}
         self._track_last_seen: dict[int, int] = {}
 
     def reset(self) -> None:
-        """Reset stateful tracker, sharpness gate, and per-track counters."""
+        """Reset stateful tracker, sharpness gate, localizer memory, and per-track counters."""
         if hasattr(self.tracker, "reset"):
             self.tracker.reset()
         if hasattr(self.sharpness_gate, "reset"):
             self.sharpness_gate.reset()
         if hasattr(self.consensus, "reset"):
             self.consensus.reset()
+        if hasattr(self.bib_localizer, "reset"):
+            self.bib_localizer.reset()
         self._track_hits.clear()
         self._track_gaps.clear()
         self._track_last_seen.clear()
@@ -180,6 +197,8 @@ class BibCapturePipeline:
             if hasattr(self.tracker, "pop_expired_track_ids")
             else []
         )
+        if expired_track_ids and hasattr(self.bib_localizer, "on_tracks_expired"):
+            self.bib_localizer.on_tracks_expired(expired_track_ids)
         track_ms = (time.perf_counter() - t_trk_start) * 1000.0
 
         ocr_ms_list: list[float] = []
@@ -198,47 +217,83 @@ class BibCapturePipeline:
             self._track_last_seen[tid] = frame_idx
             self._track_hits[tid] = self._track_hits.get(tid, 0) + 1
 
-            self._update_track_sighting(track, timestamp_s, frame_h)
-
-            raw_crop = track.bib_bbox.crop_from(frame_bgr)
-            should_run, sharpness, gate_reason = self.sharpness_gate.should_run_ocr(
-                tid, raw_crop, timestamp_s
+            loc = self.bib_localizer.refine_track(
+                frame_bgr,
+                track,
+                frame_idx,
+                timestamp_s,
+                bib_side=self.bib_side,
             )
+            track.bib_bbox = loc.bib_bbox
+            track.search_bbox = loc.search_bbox
+            track.bib_localized = bool(loc.localized)
+            track.bib_quad = loc.quad
+            track.bib_angle_deg = float(loc.angle_deg)
+            track.bib_loc_source = loc.source
+
+            self._update_track_sighting(track, timestamp_s, frame_h)
 
             ocr_text: Optional[str] = None
             ocr_raw_text: Optional[str] = None
             ocr_conf: Optional[float] = None
+            sharpness = 0.0
+            gate_reason = "bib_not_localized"
 
-            if should_run and raw_crop.size > 0:
-                proc_crop = preprocess_bib_crop(raw_crop, self.preprocess_config)
-                t_ocr_start = time.perf_counter()
-                ocr_res = self.ocr_backend.read(proc_crop)
-                ocr_ms = float((time.perf_counter() - t_ocr_start) * 1000.0)
-                ocr_ms_list.append(ocr_ms)
-                ocr_calls += 1
-
-                ocr_text = ocr_res.text
-                ocr_raw_text = ocr_res.raw_text
-                ocr_conf = float(ocr_res.confidence)
-
-                self._add_vote(
-                    track,
-                    ocr_res,
-                    sharpness,
-                    timestamp_s,
-                    raw_crop.copy(),
-                    frame_h,
-                )
-            else:
+            if not loc.localized and self.skip_unlocalized_ocr:
                 sharpness_skips += 1
+                if hasattr(self.consensus, "record_fallback_crop"):
+                    fb_crop = loc.search_bbox.crop_from(frame_bgr)
+                    fb_sharp = compute_laplacian_sharpness(fb_crop) if fb_crop.size > 0 else 0.0
+                    self.consensus.record_fallback_crop(track, fb_crop, fb_sharp, timestamp_s)
+            else:
+                raw_crop = extract_and_deskew_bib_crop(
+                    frame_bgr,
+                    loc.bib_bbox,
+                    quad=loc.quad,
+                    angle_deg=loc.angle_deg,
+                )
+                should_run, sharpness, gate_reason = self.sharpness_gate.should_run_ocr(
+                    tid, raw_crop, timestamp_s
+                )
+
+                if should_run and raw_crop.size > 0:
+                    proc_crop = preprocess_bib_crop(raw_crop, self.preprocess_config)
+                    t_ocr_start = time.perf_counter()
+                    ocr_res = self.ocr_backend.read(proc_crop)
+                    ocr_ms = float((time.perf_counter() - t_ocr_start) * 1000.0)
+                    ocr_ms_list.append(ocr_ms)
+                    ocr_calls += 1
+
+                    ocr_text = ocr_res.text
+                    ocr_raw_text = ocr_res.raw_text
+                    ocr_conf = float(ocr_res.confidence)
+
+                    self._add_vote(
+                        track,
+                        ocr_res,
+                        sharpness,
+                        timestamp_s,
+                        raw_crop.copy(),
+                        frame_h,
+                    )
+                else:
+                    sharpness_skips += 1
 
             track_snapshots.append(
                 {
                     "track_id": tid,
                     "rider_bbox": track.rider_bbox.to_int_xyxy(),
-                    "bib_bbox": track.bib_bbox.to_int_xyxy(),
+                    "bib_bbox": loc.bib_bbox.to_int_xyxy(),
+                    "search_bbox": loc.search_bbox.to_int_xyxy(),
                     "confidence": float(track.confidence),
-                    "bib_localized": bool(track.bib_localized),
+                    "bib_localized": bool(loc.localized),
+                    "bib_loc_source": loc.source,
+                    "bib_angle_deg": round(float(loc.angle_deg), 1),
+                    "bib_quad": (
+                        [[int(round(px)), int(round(py))] for px, py in loc.quad]
+                        if loc.quad is not None and len(loc.quad) == 4
+                        else None
+                    ),
                     "ocr_text": ocr_text,
                     "ocr_raw_text": ocr_raw_text,
                     "ocr_conf": ocr_conf,

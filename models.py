@@ -185,6 +185,7 @@ class VisionSettings(Base):
     auto_min_agreement = Column(Float, nullable=False, default=0.80)
     require_start_list_for_auto = Column(Boolean, nullable=False, default=True)
     duplicate_bib_cooldown_s = Column(Float, nullable=False, default=30.0)
+    enable_text_det_fallback = Column(Boolean, nullable=False, default=True)
     roi_zone_json = Column(Text, nullable=True)
     updated_at = Column(DateTime, nullable=False, default=datetime.now)
 

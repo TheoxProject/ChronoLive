@@ -462,3 +462,184 @@ def test_http_endpoints_review_crops_undo_and_port_isolation(isolated_race_db) -
     assert dis.status_code == 200 and dis.get_json()["detection"]["decision"] == "dismissed"
     undo2 = client.post("/detection/review/undo", json={}, base_url=priv)
     assert undo2.status_code == 200 and undo2.get_json()["detection"]["decision"] == "pending_review"
+
+
+def test_vision_settings_auto_migrates_legacy_db_missing_column(tmp_path: Path) -> None:
+    prev_engine = database.engine
+    prev_init = database.base_initialisee
+    prev_bind = database.Session.kw.get("bind")
+
+    db_path = tmp_path / "legacy_race.db"
+    eng = create_engine(database.construire_url_sqlite(db_path), connect_args={"check_same_thread": False})
+    with eng.begin() as conn:
+        conn.exec_driver_sql(
+            """
+            CREATE TABLE vision_settings (
+                id INTEGER PRIMARY KEY,
+                detector_backend VARCHAR NOT NULL,
+                ocr_backend VARCHAR NOT NULL,
+                bib_side VARCHAR NOT NULL,
+                finish_line_y FLOAT,
+                confirmation_mode VARCHAR NOT NULL,
+                auto_min_votes INTEGER NOT NULL,
+                auto_min_confidence FLOAT NOT NULL,
+                auto_min_agreement FLOAT NOT NULL,
+                require_start_list_for_auto BOOLEAN NOT NULL,
+                duplicate_bib_cooldown_s FLOAT NOT NULL,
+                roi_zone_json TEXT,
+                updated_at DATETIME NOT NULL
+            )
+            """
+        )
+        conn.exec_driver_sql(
+            """
+            INSERT INTO vision_settings VALUES (
+                1, 'yolo26n_openvino', 'rapidocr_openvino', 'auto', NULL,
+                'hybrid_auto', 3, 0.8, 0.8, 1, 30.0, NULL, '2026-12-20 10:00:00'
+            )
+            """
+        )
+    eng.dispose()
+
+    database.initialiser_base(db_path)
+    try:
+        engine = CommissaireReviewEngine(crops_root=tmp_path / "crops")
+        settings = engine.get_settings()
+        assert settings["enable_text_det_fallback"] is True
+        updated = engine.update_settings({"enable_text_det_fallback": False})
+        assert updated["enable_text_det_fallback"] is False
+    finally:
+        if database.engine is not None and database.engine is not prev_engine:
+            database.engine.dispose()
+        database.engine = prev_engine
+        database.base_initialisee = prev_init
+        database.Session.configure(bind=prev_bind)
+
+
+def test_worker_universal_debug_pause_on_live_source() -> None:
+    anchor = datetime(2026, 9, 29, 9, 5, 0)
+    counter = {"frames": 0}
+
+    class StubDet:
+        name = "stub_det"
+        runtime = "stub"
+        license = "MIT"
+
+        def load(self):
+            return BackendStatus("stub_det", "detector", "available", "cpu", "stub", "MIT")
+
+        def warmup(self, shape=(720, 1280, 3), iterations=2):
+            return 1.0
+
+        def detect(self, frame_bgr):
+            return [
+                Detection(
+                    bbox=BBox(130, 180, 190, 240),
+                    confidence=0.95,
+                    class_id=0,
+                    class_name="person",
+                    rider_bbox=BBox(100, 100, 220, 420),
+                    bib_localized=True,
+                    bib_loc_source="cv",
+                    search_bbox=BBox(105, 125, 215, 298),
+                )
+            ]
+
+    class StubOCR:
+        name = "stub_ocr"
+        runtime = "stub"
+        license = "MIT"
+
+        def load(self):
+            return BackendStatus("stub_ocr", "ocr", "available", "cpu", "stub", "MIT")
+
+        def warmup(self, shape=(64, 128, 3), iterations=2):
+            return 1.0
+
+        def read(self, crop_bgr):
+            return OCRResult(text="42", raw_text="42", confidence=0.95, latency_ms=0.1)
+
+    class LiveSource:
+        def __init__(self, q: BoundedDropOldestQueue):
+            self._q = q
+            self._stop = threading.Event()
+            self.is_connected = True
+            self.last_error = ""
+
+        def start(self):
+            def _push():
+                while not self._stop.is_set():
+                    i = counter["frames"]
+                    counter["frames"] += 1
+                    fr = np.full((480, 640, 3), 235, dtype=np.uint8)
+                    fr[190:230, 140:180] = 15
+                    self._q.put_drop_oldest(FrameEnvelope(fr, i, i / 10.0, anchor + timedelta(seconds=i / 10.0)))
+                    pytime.sleep(0.02)
+
+            threading.Thread(target=_push, daemon=True).start()
+
+        def stop(self):
+            self._stop.set()
+            self.is_connected = False
+
+        def playback_snapshot(self):
+            return {"source_type": "camera_ws", "source_label": "ws-live"}
+
+    cfg = VisionWorkerConfig(
+        session_id="s_pause_live",
+        source_type="camera_ws",
+        enable_text_det_fallback=False,
+    )
+    worker = VisionWorker(cfg, detector=StubDet(), ocr_backend=StubOCR())
+    worker._injected_source = LiveSource(worker.frame_queue)
+    worker.start()
+
+    try:
+        deadline = pytime.monotonic() + 3.0
+        while worker.snapshot()["frames_processed"] < 2 and pytime.monotonic() < deadline:
+            pytime.sleep(0.02)
+        assert worker.snapshot()["frames_processed"] >= 2
+
+        # Pause works on a non-video live source!
+        res_p = worker.control_playback("toggle_pause")
+        assert res_p["ok"] is True and res_p["stream_paused"] is True
+        # Wait briefly for any single in-flight frame to finish, then confirm stream stays frozen.
+        pytime.sleep(0.08)
+        snap_p1 = worker.snapshot()
+        assert snap_p1["stream_paused"] is True
+        processed_at_pause = snap_p1["frames_processed"]
+        seq_at_pause = worker._latest_frame_seq
+
+        pytime.sleep(0.20)
+        assert worker.snapshot()["frames_processed"] == processed_at_pause
+
+        # Toggling show_bib_roi while paused immediately re-renders the frozen annotated frame.
+        worker.update_live_config(show_bib_roi=True)
+        assert worker._latest_frame_seq > seq_at_pause
+
+        # Resume continues processing live frames.
+        res_r = worker.control_playback("toggle_pause")
+        assert res_r["ok"] is True and res_r["stream_paused"] is False
+        deadline2 = pytime.monotonic() + 2.0
+        while worker.snapshot()["frames_processed"] <= processed_at_pause and pytime.monotonic() < deadline2:
+            pytime.sleep(0.02)
+        assert worker.snapshot()["frames_processed"] > processed_at_pause
+        assert worker.snapshot()["bib_loc_stats"]["cv"] >= 1
+    finally:
+        worker.stop()
+
+
+def test_settings_enable_text_det_fallback_http(isolated_race_db) -> None:
+    _tmp, _db, _crops = isolated_race_db
+    flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
+    client = flask_app.test_client()
+    priv = f"http://127.0.0.1:{PORT_PRIVE}"
+
+    resp = client.post("/detection/settings", json={"enable_text_det_fallback": False}, base_url=priv)
+    assert resp.status_code == 200
+    assert resp.get_json()["settings"]["enable_text_det_fallback"] is False
+
+    data = client.get("/detection/data", base_url=priv).get_json()
+    assert data["settings"]["enable_text_det_fallback"] is False
+    assert "stream_paused" in data["worker"]
+    assert "bib_loc_stats" in data["worker"]

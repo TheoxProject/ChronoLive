@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     import numpy as np
 
 BibSide = Literal["auto", "left", "center", "right"]
+BibLocSource = Literal["none", "cv", "mem", "det"]
 
 _MAX_VRAM_BYTES = 6 * 1024 * 1024 * 1024  # 6 GiB safety cap
 
@@ -96,6 +97,11 @@ class Detection:
     class_name: str
     rider_bbox: Optional[BBox] = None
     bib_localized: bool = False
+    search_bbox: Optional[BBox] = None
+    bib_quad: Optional[tuple[tuple[float, float], ...]] = None
+    bib_angle_deg: float = 0.0
+    bib_loc_source: BibLocSource = "none"
+    bib_loc_score: float = 0.0
     metadata: dict[str, Any] = field(default_factory=dict)
 
 
@@ -113,6 +119,11 @@ class TrackState:
     time_since_update: int
     bib_localized: bool = False
     bottom_history: list[tuple[int, float, float]] = field(default_factory=list)
+    search_bbox: Optional[BBox] = None
+    bib_quad: Optional[tuple[tuple[float, float], ...]] = None
+    bib_angle_deg: float = 0.0
+    bib_loc_source: BibLocSource = "none"
+    velocity_xy: tuple[float, float] = (0.0, 0.0)
 
 
 @dataclass

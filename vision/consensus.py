@@ -60,6 +60,7 @@ class _TrackRecord:
     crossing_ts_s: Optional[float] = None
     votes: list[VoteSample] = field(default_factory=list)
     top_crops: list[dict[str, Any]] = field(default_factory=list)
+    fallback_crop: Optional[dict[str, Any]] = None
 
 
 class TrackConsensus:
@@ -272,12 +273,43 @@ class TrackConsensus:
 
         return sample
 
+    def record_fallback_crop(
+        self,
+        track: TrackState,
+        crop_bgr: Optional["np.ndarray"],
+        sharpness: float,
+        timestamp_s: float,
+    ) -> None:
+        """Store at most one sharpest unlocalized torso fallback crop for review."""
+        if crop_bgr is None or crop_bgr.size == 0:
+            return
+        self.update_track_sighting(track, timestamp_s)
+        rec = self._records[track.track_id]
+        sharp = max(0.0, float(sharpness))
+        if rec.fallback_crop is None or sharp > float(rec.fallback_crop.get("sharpness", -1.0)):
+            rec.fallback_crop = {
+                "sharpness": sharp,
+                "frame_idx": int(track.frame_idx),
+                "timestamp_s": float(timestamp_s),
+                "crop_bgr": crop_bgr.copy(),
+                "raw_text": "",
+                "text": "",
+                "confidence": 0.0,
+                "det_confidence": float(track.confidence),
+                "weight": 0.0,
+                "is_fallback": True,
+            }
+
     def get_top_crops(self, track_id: int, k: int = 5) -> list[dict[str, Any]]:
-        """Return up to ``k`` sharpest saved crop records for ``track_id``."""
+        """Return up to ``k`` sharpest localized crops, or 1 torso fallback if none exist."""
         rec = self._records.get(track_id)
         if rec is None or k <= 0:
             return []
-        return list(rec.top_crops[:k])
+        if rec.top_crops:
+            return list(rec.top_crops[:k])
+        if rec.fallback_crop is not None:
+            return [rec.fallback_crop]
+        return []
 
     def get_votes(self, track_id: int) -> list[VoteSample]:
         """Return all accepted vote samples recorded for ``track_id``."""

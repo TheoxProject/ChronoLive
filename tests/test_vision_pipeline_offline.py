@@ -186,6 +186,7 @@ LIGHT_VISION_MODULES = (
     "vision",
     "vision.types",
     "vision.availability",
+    "vision.bib_localizer",
     "vision.preprocess",
     "vision.tracking",
     "vision.consensus",
@@ -349,10 +350,10 @@ def test_auto_roi_localizes_offcenter_bib_without_clipping(bib_rect: tuple[int, 
 @pytest.mark.parametrize(
     "side,fracs",
     [
-        ("auto", (0.10, 0.28, 0.90, 0.74)),
-        ("left", (0.04, 0.30, 0.58, 0.74)),
-        ("center", (0.22, 0.30, 0.78, 0.74)),
-        ("right", (0.42, 0.30, 0.96, 0.74)),
+        ("auto", (0.04, 0.08, 0.96, 0.62)),
+        ("left", (0.02, 0.08, 0.58, 0.62)),
+        ("center", (0.20, 0.08, 0.80, 0.62)),
+        ("right", (0.42, 0.08, 0.98, 0.62)),
     ],
 )
 def test_roi_fallback_without_bib(side: str, fracs: tuple[float, float, float, float]) -> None:
@@ -661,3 +662,204 @@ def test_pipeline_process_frame_and_run_video_offline(tmp_path: Path) -> None:
     assert res.events[0].bib_number == "58"
     assert res.events[0].votes_count == res.ocr_calls_total
     assert 1 <= len(res.top_crops[res.events[0].track_id]) <= 5
+
+
+# --------------------------------------------------------------------------------------
+# 9. Crouched torso, tilted deskew, white jersey, memory, det fallback & gating
+# --------------------------------------------------------------------------------------
+
+
+def test_high_torso_crouched_cyclist_bib_localized() -> None:
+    from vision.preprocess import localize_bib_in_torso
+
+    # Bib sits at y = 0.14..0.30 of rider box (previously sliced at y = 0.28).
+    rider = (500, 100, 700, 500)
+    bib = (555, 156, 645, 220)
+    frame = make_rider_frame((720, 1280), rider, bib, digits="42")
+    res = localize_bib_in_torso(frame, BBox(*map(float, rider)), bib_side="auto")
+    assert res.localized is True
+    assert res.source == "cv"
+    assert bbox_contains(res.bib_bbox, bib, tol=4.0)
+
+
+@pytest.mark.parametrize("tilt_deg", [-25.0, 25.0])
+def test_tilted_bib_localized_and_deskewed(tilt_deg: float) -> None:
+    from vision.preprocess import extract_and_deskew_bib_crop, localize_bib_in_torso
+
+    frame = np.full((500, 700, 3), 65, dtype=np.uint8)
+    rider = (200, 60, 480, 440)
+    cv2.rectangle(frame, (rider[0], rider[1]), (rider[2], rider[3]), (160, 45, 20), -1)
+
+    # Render an upright white bib patch with crisp digits, then rotate by -tilt_deg
+    # (OpenCV +angle is CCW, so -25 rotates CW so top edge slopes down-right by +25°).
+    cx, cy = 340, 200
+    bib_w, bib_h = 100, 72
+    bib_layer = np.zeros_like(frame)
+    bib_mask = np.zeros((500, 700), dtype=np.uint8)
+    x1, y1 = cx - bib_w // 2, cy - bib_h // 2
+    x2, y2 = x1 + bib_w, y1 + bib_h
+    cv2.rectangle(bib_layer, (x1, y1), (x2, y2), (245, 245, 245), -1)
+    cv2.putText(bib_layer, "42", (x1 + 16, y2 - 18), cv2.FONT_HERSHEY_SIMPLEX, 1.5, (15, 15, 15), 4)
+    cv2.rectangle(bib_mask, (x1, y1), (x2, y2), 255, -1)
+
+    M = cv2.getRotationMatrix2D((cx, cy), -tilt_deg, 1.0)
+    rot_layer = cv2.warpAffine(bib_layer, M, (700, 500), flags=cv2.INTER_LINEAR)
+    rot_mask = cv2.warpAffine(bib_mask, M, (700, 500), flags=cv2.INTER_NEAREST)
+    frame[rot_mask > 127] = rot_layer[rot_mask > 127]
+
+    res = localize_bib_in_torso(frame, BBox(*map(float, rider)), bib_side="auto")
+    assert res.localized is True
+    assert res.source == "cv"
+    assert res.angle_deg == pytest.approx(tilt_deg, abs=6.0)
+
+    deskewed = extract_and_deskew_bib_crop(frame, res.bib_bbox, quad=res.quad, angle_deg=res.angle_deg)
+    assert deskewed.size > 0
+    # After deskewing, the white bib region should align nearly horizontally (angle close to 0°).
+    gray_d = cv2.cvtColor(deskewed, cv2.COLOR_BGR2GRAY)
+    white_mask = (gray_d > 180).astype(np.uint8) * 255
+    cnts, _ = cv2.findContours(white_mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    assert cnts
+    biggest = max(cnts, key=cv2.contourArea)
+    from vision.preprocess import _normalize_oriented_rect
+
+    _, _, _, _, post_angle, _ = _normalize_oriented_rect(cv2.minAreaRect(biggest))
+    assert abs(post_angle) <= 7.0
+
+
+def test_white_jersey_ink_cluster_fallback() -> None:
+    from vision.preprocess import localize_bib_in_torso
+
+    # Bright white jersey matches bib white, so Cue A merges them -> Cue B ink cluster catches digits.
+    rider = (400, 80, 620, 480)
+    bib = (465, 165, 555, 225)
+    frame = make_rider_frame(
+        (600, 1000),
+        rider,
+        bib,
+        digits="89",
+        jersey_bgr=(240, 240, 240),
+        background=50,
+    )
+    res = localize_bib_in_torso(frame, BBox(*map(float, rider)), bib_side="auto")
+    assert res.localized is True
+    assert res.source == "cv"
+    # On a solid white jersey there is no visible outer border, so Cue B tightly wraps the digits + margin.
+    cx, cy = res.bib_bbox.center
+    assert bib[0] <= cx <= bib[2] and bib[1] <= cy <= bib[3]
+    assert res.bib_bbox.width >= 50.0 and res.bib_bbox.height >= 28.0
+    assert res.bib_bbox.width <= (bib[2] - bib[0]) * 1.4 and res.bib_bbox.height <= (bib[3] - bib[1]) * 1.4
+
+
+def test_track_bib_memory_ema_and_expiration() -> None:
+    from vision.bib_localizer import TrackBibMemory
+
+    mem = TrackBibMemory(ema_alpha=0.5, max_stale_frames=3)
+    rider = BBox(100, 100, 300, 500)
+    bib = BBox(160, 180, 240, 240)
+    search = BBox(108, 132, 292, 348)
+    mem.update(7, rider, bib, angle_deg=12.0, score=0.9, frame_idx=10)
+
+    # Fresh missed frame returns source="mem" shifted with rider.
+    rider_shifted = BBox(120, 100, 320, 500)
+    pred = mem.predict(7, rider_shifted, frame_idx=12, img_w=1000, img_h=700, search_bbox=search)
+    assert pred is not None and pred.source == "mem" and pred.localized is True
+    assert pred.bib_bbox.x1 == pytest.approx(180.0, abs=1.0)
+    assert pred.angle_deg == pytest.approx(12.0, abs=0.5)
+
+    # Stale after max_stale_frames=3 -> returns None.
+    assert mem.predict(7, rider_shifted, frame_idx=14, img_w=1000, img_h=700, search_bbox=search) is None
+
+
+def test_hybrid_localizer_invokes_text_det_only_on_miss_and_handles_disabled() -> None:
+    from vision.bib_localizer import HybridBibLocalizer
+    from vision.preprocess import BibLocalizationResult
+
+    calls = {"det": 0}
+
+    class FakeTextDet:
+        unavailable_reason = None
+
+        def localize(self, frame_bgr, search_bbox, rider_bbox, track_id, timestamp_s):
+            calls["det"] += 1
+            return BibLocalizationResult(
+                bib_bbox=BBox(150, 170, 230, 230),
+                search_bbox=search_bbox,
+                localized=True,
+                source="det",
+                score=0.85,
+                angle_deg=10.0,
+            )
+
+        def drop(self, track_id):
+            pass
+
+        def reset(self):
+            pass
+
+        def close(self):
+            pass
+
+    frame = np.full((600, 800, 3), 60, dtype=np.uint8)
+    loc = HybridBibLocalizer(enable_text_det_fallback=True, text_det_localizer=FakeTextDet())
+
+    # When CV already localized, fallback detector MUST NOT be called.
+    t_hit = make_track(1, frame_idx=0, bib_localized=True)
+    t_hit.bib_loc_source = "cv"
+    r1 = loc.refine_track(frame, t_hit, 0, 0.0)
+    assert r1.source == "cv" and calls["det"] == 0
+
+    # When CV misses on a brand-new track with no memory, fallback detector IS called.
+    t_miss = make_track(2, frame_idx=1, bib_localized=False)
+    r2 = loc.refine_track(frame, t_miss, 1, 0.1)
+    assert r2.source == "det" and r2.localized is True and calls["det"] == 1
+
+    # When fallback is disabled, unlocalized track returns source="none".
+    loc.set_enable_text_det_fallback(False)
+    t_miss2 = make_track(3, frame_idx=2, bib_localized=False)
+    r3 = loc.refine_track(frame, t_miss2, 2, 0.2)
+    assert r3.source == "none" and r3.localized is False and calls["det"] == 1
+    assert loc.stats()["cv"] == 1 and loc.stats()["det"] == 1 and loc.stats()["miss"] == 1
+
+
+def test_pipeline_skips_unlocalized_ocr_and_isolates_fallback_crop() -> None:
+    from vision.consensus import TrackConsensus
+    from vision.pipeline import BibCapturePipeline
+
+    ocr_calls = {"n": 0}
+
+    class UnlocDet:
+        name = "unloc_det"
+
+        def detect(self, frame_bgr):
+            return [
+                Detection(
+                    bbox=BBox(120, 140, 260, 280),
+                    confidence=0.9,
+                    class_id=0,
+                    class_name="person",
+                    rider_bbox=BBox(100, 100, 280, 460),
+                    bib_localized=False,
+                    bib_loc_source="none",
+                )
+            ]
+
+    class CountingOCR:
+        name = "count_ocr"
+
+        def read(self, crop_bgr):
+            ocr_calls["n"] += 1
+            return OCRResult(text="99", raw_text="99", confidence=0.9, latency_ms=0.1)
+
+    cons = TrackConsensus()
+    pipe = BibCapturePipeline(UnlocDet(), CountingOCR(), consensus=cons, skip_unlocalized_ocr=True)
+    frame = np.full((600, 800, 3), 80, dtype=np.uint8)
+    rec = pipe.process_frame(frame, 0, 0.0)
+    assert ocr_calls["n"] == 0
+    assert rec["tracks"][0]["gate_reason"] == "bib_not_localized"
+    # Track with 0 localized crops retains 1 torso fallback crop for commissaire review.
+    fb_crops = cons.get_top_crops(1, k=5)
+    assert len(fb_crops) == 1 and fb_crops[0].get("is_fallback") is True
+    # Once a real localized vote crop is added, fallback crop is NOT mixed into top-5 thumbnails.
+    cons.add_vote(make_track(1, 1, bib_localized=True), ocr("42", 0.9), 150.0, 0.04, crop_bgr=np.full((40, 60, 3), 240, dtype=np.uint8))
+    real_crops = cons.get_top_crops(1, k=5)
+    assert len(real_crops) == 1 and not real_crops[0].get("is_fallback")

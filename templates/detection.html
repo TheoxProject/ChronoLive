@@ -155,6 +155,10 @@
                     <input type="checkbox" id="chkRequireStartList"{% if settings.require_start_list_for_auto %} checked{% endif %}>
                     Exiger dossard inscrit pour validation auto
                 </label>
+                <label class="cl-det-check-pill cl-vis-check-tall">
+                    <input type="checkbox" id="chkTextDetFallback"{% if settings.enable_text_det_fallback %} checked{% endif %}>
+                    Détecteur texte ONNX en secours (si localisation CV échoue)
+                </label>
                 <div class="cl-vis-drawer-actions">
                     <button type="button" class="cl-det-btn cl-det-btn--primary" id="btnSaveThresholds">Appliquer à chaud</button>
                 </div>
@@ -210,6 +214,7 @@
                         <label class="cl-det-check-pill">
                             <input type="checkbox" id="chkShowBibRoi"> Zone dos
                         </label>
+                        <button type="button" class="cl-det-btn" id="btnPauseStream" title="Figer le flux d'entrée pour déboguer (toutes sources)" disabled>Pause flux</button>
                         <button type="button" class="cl-det-btn" id="btnSetFinishLine">Ligne Y</button>
                         <button type="button" class="cl-det-btn" id="btnClearFinishLine">Effacer ligne</button>
                         <button type="button" class="cl-det-btn" id="btnDrawRoi">ROI</button>
@@ -505,7 +510,8 @@
                 auto_min_confidence: Number(document.getElementById("inpMinConf").value),
                 auto_min_agreement: Number(document.getElementById("inpMinAgree").value),
                 duplicate_bib_cooldown_s: Number(document.getElementById("inpCooldown").value),
-                require_start_list_for_auto: document.getElementById("chkRequireStartList").checked
+                require_start_list_for_auto: document.getElementById("chkRequireStartList").checked,
+                enable_text_det_fallback: document.getElementById("chkTextDetFallback").checked
             });
             refreshOnce();
         } catch (err) {
@@ -976,8 +982,26 @@
 
         const pb = w.playback || {};
         const isVideo = pb.source_type === "video";
+        const streamPaused = Boolean(w.stream_paused || pb.paused);
         document.getElementById("playbackControls").hidden = !(isVideo && isOnline);
-        document.getElementById("btnPauseResume").textContent = pb.paused ? "Reprendre" : "Pause";
+        document.getElementById("btnPauseResume").textContent = streamPaused ? "Reprendre" : "Pause";
+
+        const btnPauseStream = document.getElementById("btnPauseStream");
+        btnPauseStream.disabled = !isOnline;
+        btnPauseStream.classList.toggle("is-active", isOnline && streamPaused);
+        btnPauseStream.textContent = streamPaused ? "Reprendre flux" : "Pause flux";
+
+        const streamSub = document.getElementById("streamSubtitle");
+        if (isOnline && streamPaused) {
+            streamSub.textContent = "Flux en pause (debug) — cliquez sur Reprendre flux pour continuer";
+        } else {
+            streamSub.textContent = "Glissez la ligne d'arrivée (ambre) pour verrouiller le temps exact de franchissement";
+        }
+
+        const chkDetFb = document.getElementById("chkTextDetFallback");
+        if (chkDetFb && document.activeElement !== chkDetFb && typeof s.enable_text_det_fallback === "boolean") {
+            chkDetFb.checked = s.enable_text_det_fallback;
+        }
 
         if (data.roster_count > 0) {
             document.getElementById("rosterHintTag").textContent = data.roster_count + " dossards inscrits";
@@ -1030,9 +1054,14 @@
     document.getElementById("chkShowBibRoi").addEventListener("change", function (ev) {
         postJson("/detection/settings", { show_bib_roi: ev.target.checked }).catch(function (e) { showError(e.message); });
     });
+    document.getElementById("chkTextDetFallback").addEventListener("change", function (ev) {
+        postJson("/detection/settings", { enable_text_det_fallback: ev.target.checked }).catch(function (e) { showError(e.message); });
+    });
+    document.getElementById("btnPauseStream").addEventListener("click", function () {
+        sendPlayback("toggle_pause");
+    });
     document.getElementById("btnPauseResume").addEventListener("click", function () {
-        const paused = Boolean(latestPayload && latestPayload.worker && latestPayload.worker.playback && latestPayload.worker.playback.paused);
-        sendPlayback(paused ? "resume" : "pause");
+        sendPlayback("toggle_pause");
     });
     document.getElementById("btnReplay").addEventListener("click", function () { sendPlayback("restart"); });
     document.getElementById("btnUndo").addEventListener("click", function () { reviewAction("/detection/review/undo", {}); });

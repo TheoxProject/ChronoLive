@@ -218,6 +218,7 @@ class CommissaireReviewEngine:
             "auto_min_agreement": 0.80,
             "require_start_list_for_auto": True,
             "duplicate_bib_cooldown_s": 30.0,
+            "enable_text_det_fallback": True,
             "roi_zone": None,
         }
         self._mem_detections: dict[tuple[str, int], _MemoryDetection] = {}
@@ -255,6 +256,20 @@ class CommissaireReviewEngine:
             return False
         VisionSettings.__table__.create(bind=db_module.engine, checkfirst=True)
         VisionDetection.__table__.create(bind=db_module.engine, checkfirst=True)
+        # Auto-migrate older race DBs lacking newer VisionSettings columns.
+        try:
+            with db_module.engine.begin() as conn:
+                cols = {
+                    str(row[1])
+                    for row in conn.exec_driver_sql("PRAGMA table_info(vision_settings)").fetchall()
+                }
+                if "enable_text_det_fallback" not in cols:
+                    conn.exec_driver_sql(
+                        "ALTER TABLE vision_settings "
+                        "ADD COLUMN enable_text_det_fallback BOOLEAN NOT NULL DEFAULT 1"
+                    )
+        except Exception:
+            pass
         return True
 
     def _settings_to_dict(self, row: VisionSettings) -> dict[str, Any]:
@@ -277,6 +292,7 @@ class CommissaireReviewEngine:
             "auto_min_agreement": float(row.auto_min_agreement),
             "require_start_list_for_auto": bool(row.require_start_list_for_auto),
             "duplicate_bib_cooldown_s": float(row.duplicate_bib_cooldown_s),
+            "enable_text_det_fallback": bool(getattr(row, "enable_text_det_fallback", True)),
             "roi_zone": roi_zone,
         }
 
@@ -302,6 +318,7 @@ class CommissaireReviewEngine:
                         auto_min_agreement=0.80,
                         require_start_list_for_auto=True,
                         duplicate_bib_cooldown_s=30.0,
+                        enable_text_det_fallback=True,
                         roi_zone_json=None,
                         updated_at=datetime.now(),
                     )
@@ -358,6 +375,8 @@ class CommissaireReviewEngine:
             validated["auto_min_agreement"] = agr
         if "require_start_list_for_auto" in updates:
             validated["require_start_list_for_auto"] = bool(updates["require_start_list_for_auto"])
+        if "enable_text_det_fallback" in updates:
+            validated["enable_text_det_fallback"] = bool(updates["enable_text_det_fallback"])
         if "duplicate_bib_cooldown_s" in updates and updates["duplicate_bib_cooldown_s"] is not None:
             cooldown = float(updates["duplicate_bib_cooldown_s"])
             if cooldown < 0.0:

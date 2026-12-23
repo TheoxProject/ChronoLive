@@ -162,6 +162,7 @@ class VisionService:
             pace_video=bool(pace_video),
             anchor_wall_dt=resolved_anchor,
             show_bib_roi=bool(show_bib_roi),
+            enable_text_det_fallback=bool(settings.get("enable_text_det_fallback", True)),
             camera_host=CAMERA_HOST,
             camera_port=CAMERA_PORT,
         )
@@ -222,6 +223,7 @@ class VisionService:
             finish_line_y=settings.get("finish_line_y"),
             roi_zone=roi_tuple,
             start_list=start_list,
+            enable_text_det_fallback=bool(settings.get("enable_text_det_fallback", True)),
         )
         self._notify_sse()
 
@@ -237,6 +239,8 @@ class VisionService:
                 "running": False,
                 "session_id": None,
                 "camera_connected": False,
+                "stream_paused": False,
+                "bib_loc_stats": {},
                 "active_tracks": [],
                 "playback": {},
                 "last_error": "",

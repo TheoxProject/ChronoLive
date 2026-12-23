@@ -52,6 +52,7 @@ class VisionWorkerConfig:
     pace_video: bool = True
     anchor_wall_dt: Optional[datetime] = None
     show_bib_roi: bool = False
+    enable_text_det_fallback: bool = True
     camera_host: str = "0.0.0.0"
     camera_port: int = 8765
 
@@ -89,6 +90,7 @@ class VisionWorker:
         self._lock = threading.RLock()
         self._frame_cond = threading.Condition()
         self._stop_event = threading.Event()
+        self._stream_paused = threading.Event()
         self._thread: Optional[threading.Thread] = None
 
         self.frame_queue = BoundedDropOldestQueue(maxsize=config.queue_maxsize)
@@ -119,6 +121,7 @@ class VisionWorker:
 
         self._latest_raw_bgr: Any = None
         self._latest_annotated_bgr: Any = None
+        self._latest_tracks: list[dict[str, Any]] = []
         self._latest_frame_seq: int = 0
         self._anchor_wall_dt: datetime = config.anchor_wall_dt or datetime.now()
 
@@ -174,24 +177,85 @@ class VisionWorker:
         with self._frame_cond:
             self._frame_cond.notify_all()
 
-    def control_playback(self, action: str) -> dict[str, Any]:
-        """Forward pause/resume/restart commands when using a video replay source."""
+    def set_stream_paused(self, paused: bool) -> dict[str, Any]:
+        """Pause or resume the live input image stream on any source type (debug helper)."""
+        target = bool(paused)
+        if target:
+            self._stream_paused.set()
+        else:
+            self._stream_paused.clear()
+
         src = self._frame_source
-        if src is None or not hasattr(src, action):
+        if src is not None:
+            if target and hasattr(src, "pause"):
+                try:
+                    src.pause()
+                except Exception:
+                    pass
+            elif not target and hasattr(src, "resume"):
+                try:
+                    src.resume()
+                except Exception:
+                    pass
+
+        # Re-render the frozen frame immediately so the PAUSE badge reflects current state.
+        with self._frame_cond:
+            if self._latest_raw_bgr is not None:
+                self._latest_annotated_bgr = self._render_annotated_frame(
+                    self._latest_raw_bgr,
+                    self._latest_tracks,
+                )
+                self._latest_frame_seq += 1
+                self._frame_cond.notify_all()
+
+        if self._on_state_change is not None:
+            try:
+                self._on_state_change()
+            except Exception:
+                pass
+
+        pb = (
+            src.playback_snapshot()
+            if src is not None and hasattr(src, "playback_snapshot")
+            else {}
+        )
+        return {
+            "ok": True,
+            "stream_paused": self._stream_paused.is_set(),
+            "playback": pb,
+        }
+
+    def control_playback(self, action: str) -> dict[str, Any]:
+        """Control pause/resume/toggle_pause on any source, and restart on video replay."""
+        act = str(action or "").strip().lower()
+        if act == "toggle_pause":
+            return self.set_stream_paused(not self._stream_paused.is_set())
+        if act == "pause":
+            return self.set_stream_paused(True)
+        if act == "resume":
+            return self.set_stream_paused(False)
+        if act != "restart":
+            return {"ok": False, "error": f"Action de lecture inconnue : {action}"}
+
+        src = self._frame_source
+        if src is None or not hasattr(src, "restart"):
             return {
                 "ok": False,
-                "error": "Le contrôle de lecture n'est disponible qu'en mode fichier vidéo.",
+                "error": "L'action Rejouer n'est disponible qu'en mode fichier vidéo.",
             }
-        if action not in {"pause", "resume", "restart"}:
-            return {"ok": False, "error": f"Action de lecture inconnue : {action}"}
-        getattr(src, action)()
-        if action == "restart":
-            with self._lock:
-                self._emitted_sigs.clear()
-                self._finalized_ids.clear()
-                if self._pipeline is not None:
-                    self._pipeline.reset()
-        return {"ok": True, "playback": src.playback_snapshot()}
+        self._stream_paused.clear()
+        src.restart()
+        with self._lock:
+            self._emitted_sigs.clear()
+            self._finalized_ids.clear()
+            if self._pipeline is not None:
+                self._pipeline.reset()
+        if self._on_state_change is not None:
+            try:
+                self._on_state_change()
+            except Exception:
+                pass
+        return {"ok": True, "stream_paused": False, "playback": src.playback_snapshot()}
 
     def update_live_config(
         self,
@@ -201,8 +265,10 @@ class VisionWorker:
         roi_zone: Any = ...,
         start_list: Any = ...,
         show_bib_roi: Optional[bool] = None,
+        enable_text_det_fallback: Optional[bool] = None,
     ) -> None:
         """Hot-update runtime vision parameters without restarting the camera."""
+        rerender = False
         with self._lock:
             if bib_side is not None and bib_side in {"auto", "left", "center", "right"}:
                 self.config.bib_side = bib_side
@@ -216,14 +282,34 @@ class VisionWorker:
                 )
                 if self._pipeline is not None and hasattr(self._pipeline.consensus, "set_finish_line_y"):
                     self._pipeline.consensus.set_finish_line_y(self.config.finish_line_y)
+                rerender = True
             if roi_zone is not ...:
                 self.config.roi_zone = tuple(roi_zone) if roi_zone is not None else None  # type: ignore[assignment]
+                rerender = True
             if start_list is not ...:
                 self.config.start_list = set(start_list) if start_list is not None else None
                 if self._pipeline is not None and hasattr(self._pipeline.consensus, "set_start_list"):
                     self._pipeline.consensus.set_start_list(self.config.start_list)
             if show_bib_roi is not None:
                 self.config.show_bib_roi = bool(show_bib_roi)
+                rerender = True
+            if enable_text_det_fallback is not None:
+                self.config.enable_text_det_fallback = bool(enable_text_det_fallback)
+                if self._pipeline is not None and hasattr(self._pipeline, "bib_localizer"):
+                    if hasattr(self._pipeline.bib_localizer, "set_enable_text_det_fallback"):
+                        self._pipeline.bib_localizer.set_enable_text_det_fallback(
+                            bool(enable_text_det_fallback)
+                        )
+
+        if rerender:
+            with self._frame_cond:
+                if self._latest_raw_bgr is not None:
+                    self._latest_annotated_bgr = self._render_annotated_frame(
+                        self._latest_raw_bgr,
+                        self._latest_tracks,
+                    )
+                    self._latest_frame_seq += 1
+                    self._frame_cond.notify_all()
 
     def _filter_detections_by_roi(self, detections: list[Any], frame_w: int, frame_h: int) -> list[Any]:
         with self._lock:
@@ -378,9 +464,29 @@ class VisionWorker:
         except Exception:
             pass
 
+    @staticmethod
+    def _draw_dashed_rect(
+        cv2_mod: Any,
+        canvas: Any,
+        pt1: tuple[int, int],
+        pt2: tuple[int, int],
+        color: tuple[int, int, int],
+        thickness: int = 1,
+        dash: int = 6,
+    ) -> None:
+        x1, y1 = int(pt1[0]), int(pt1[1])
+        x2, y2 = int(pt2[0]), int(pt2[1])
+        for x in range(x1, x2, dash * 2):
+            cv2_mod.line(canvas, (x, y1), (min(x + dash, x2), y1), color, thickness)
+            cv2_mod.line(canvas, (x, y2), (min(x + dash, x2), y2), color, thickness)
+        for y in range(y1, y2, dash * 2):
+            cv2_mod.line(canvas, (x1, y), (x1, min(y + dash, y2)), color, thickness)
+            cv2_mod.line(canvas, (x2, y), (x2, min(y + dash, y2)), color, thickness)
+
     def _render_annotated_frame(self, frame_bgr: Any, tracks: list[dict[str, Any]]) -> Any:
         try:
             import cv2  # noqa: PLC0415
+            import numpy as np  # noqa: PLC0415
         except ImportError:
             return frame_bgr
 
@@ -425,8 +531,57 @@ class VisionWorker:
 
             cv2.rectangle(canvas, (x1, y1), (x2, y2), color, 2)
             if show_bib_roi:
+                search_box = tr.get("search_bbox")
+                if search_box is not None and len(search_box) == 4:
+                    self._draw_dashed_rect(
+                        cv2,
+                        canvas,
+                        (search_box[0], search_box[1]),
+                        (search_box[2], search_box[3]),
+                        (180, 175, 160),
+                        thickness=1,
+                        dash=6,
+                    )
                 bx1, by1, bx2, by2 = tr["bib_bbox"]
-                cv2.rectangle(canvas, (bx1, by1), (bx2, by2), (0, 215, 255), 2)
+                if tr.get("bib_localized"):
+                    src = str(tr.get("bib_loc_source") or "cv").upper()
+                    src_colors = {
+                        "CV": (235, 210, 0),   # cyan BGR
+                        "MEM": (80, 215, 130), # mint/emerald BGR
+                        "DET": (255, 165, 60), # bright blue-cyan BGR
+                    }
+                    loc_color = src_colors.get(src, (235, 210, 0))
+                    quad = tr.get("bib_quad")
+                    if quad is not None and len(quad) == 4:
+                        pts = np.asarray(quad, dtype=np.int32).reshape((-1, 1, 2))
+                        cv2.polylines(canvas, [pts], isClosed=True, color=loc_color, thickness=2)
+                    else:
+                        cv2.rectangle(canvas, (bx1, by1), (bx2, by2), loc_color, 2)
+                    (stw, sth), _ = cv2.getTextSize(src, cv2.FONT_HERSHEY_SIMPLEX, 0.38, 1)
+                    tag_y = max(sth + 4, by1)
+                    cv2.rectangle(canvas, (bx1, tag_y - sth - 4), (bx1 + stw + 6, tag_y), loc_color, -1)
+                    cv2.putText(
+                        canvas,
+                        src,
+                        (bx1 + 3, tag_y - 2),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.38,
+                        (15, 20, 25),
+                        1,
+                        cv2.LINE_AA,
+                    )
+                else:
+                    cv2.rectangle(canvas, (bx1, by1), (bx2, by2), (140, 140, 140), 1)
+                    cv2.putText(
+                        canvas,
+                        "...",
+                        (bx1 + 3, max(12, by1 + 12)),
+                        cv2.FONT_HERSHEY_SIMPLEX,
+                        0.42,
+                        (180, 180, 180),
+                        1,
+                        cv2.LINE_AA,
+                    )
 
             label = f"#{tid}"
             if ev is not None and ev.bib_number:
@@ -449,6 +604,22 @@ class VisionWorker:
                 cv2.LINE_AA,
             )
 
+        if self._stream_paused.is_set():
+            badge = "PAUSE (DEBUG)"
+            (btw, bth), _ = cv2.getTextSize(badge, cv2.FONT_HERSHEY_SIMPLEX, 0.62, 2)
+            bx1 = max(8, w - btw - 26)
+            cv2.rectangle(canvas, (bx1, 10), (w - 10, bth + 24), (11, 158, 245), -1)
+            cv2.putText(
+                canvas,
+                badge,
+                (bx1 + 8, bth + 17),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                0.62,
+                (15, 20, 25),
+                2,
+                cv2.LINE_AA,
+            )
+
         return canvas
 
     def _run(self) -> None:
@@ -461,11 +632,22 @@ class VisionWorker:
 
             self._run_warmup()
 
+            from vision.bib_localizer import HybridBibLocalizer  # noqa: PLC0415
             from vision.consensus import TrackConsensus  # noqa: PLC0415
             from vision.pipeline import BibCapturePipeline  # noqa: PLC0415
             from vision.preprocess import PreprocessConfig, SharpnessGate  # noqa: PLC0415
             from vision.tracking import ByteTrackTracker  # noqa: PLC0415
 
+            det_engine_type = (
+                "openvino"
+                if "openvino" in str(self.config.detector_backend or "").lower()
+                or "openvino" in str(self.config.ocr_backend or "").lower()
+                else "onnxruntime"
+            )
+            bib_localizer = HybridBibLocalizer(
+                enable_text_det_fallback=self.config.enable_text_det_fallback,
+                engine_type=det_engine_type,
+            )
             consensus = TrackConsensus(
                 start_list=self.config.start_list,
                 finish_line_y=self.config.finish_line_y,
@@ -479,6 +661,7 @@ class VisionWorker:
                 consensus=consensus,
                 bib_side=self.config.bib_side,
                 detection_filter=self._filter_detections_by_roi,
+                bib_localizer=bib_localizer,
             )
 
             self._frame_source = self._build_frame_source()
@@ -489,6 +672,14 @@ class VisionWorker:
             self._set_state("running")
 
             while not self._stop_event.is_set():
+                if self._stream_paused.is_set():
+                    # For live sources, discard incoming frames while paused so resume jumps to live edge.
+                    if not hasattr(self._frame_source, "pause"):
+                        _ = self.frame_queue.get(timeout=0.05)
+                    else:
+                        time.sleep(0.05)
+                    continue
+
                 env = self.frame_queue.get(timeout=0.2)
                 if env is None:
                     if self.frame_queue.is_eof and self.frame_queue.qsize == 0:
@@ -542,6 +733,7 @@ class VisionWorker:
                 with self._frame_cond:
                     self._latest_raw_bgr = env.frame_bgr
                     self._latest_annotated_bgr = annotated
+                    self._latest_tracks = list(rec["tracks"])
                     self._latest_frame_seq += 1
                     self._frame_cond.notify_all()
 
@@ -551,6 +743,11 @@ class VisionWorker:
             if self._pipeline is not None:
                 for tid in self._pipeline.consensus.get_all_track_ids():
                     self._emit_track_event(int(tid), is_final=True)
+                if hasattr(self._pipeline, "bib_localizer") and hasattr(self._pipeline.bib_localizer, "close"):
+                    try:
+                        self._pipeline.bib_localizer.close()
+                    except Exception:
+                        pass
             if self._frame_source is not None:
                 try:
                     self._frame_source.stop()
@@ -635,6 +832,14 @@ class VisionWorker:
                 "finish_line_y": self.config.finish_line_y,
                 "roi_zone": list(self.config.roi_zone) if self.config.roi_zone is not None else None,
                 "show_bib_roi": self.config.show_bib_roi,
+                "stream_paused": self._stream_paused.is_set(),
+                "bib_loc_stats": (
+                    self._pipeline.bib_localizer.stats()
+                    if self._pipeline is not None
+                    and hasattr(self._pipeline, "bib_localizer")
+                    and hasattr(self._pipeline.bib_localizer, "stats")
+                    else {}
+                ),
                 "camera_connected": cam_connected,
                 "last_error": self._last_error or src_err,
                 "warmup_ms": round(self._warmup_ms, 1),

@@ -156,6 +156,10 @@ class _InternalTrack:
     time_since_update: int
     bib_localized: bool
     bottom_history: list[tuple[int, float, float]] = field(default_factory=list)
+    search_bbox: Optional[BBox] = None
+    bib_quad: Optional[tuple[tuple[float, float], ...]] = None
+    bib_angle_deg: float = 0.0
+    bib_loc_source: str = "none"
 
     def predicted_bbox(self) -> BBox:
         return _state_to_bbox(self.mean)
@@ -172,6 +176,11 @@ class _InternalTrack:
             time_since_update=self.time_since_update,
             bib_localized=self.bib_localized,
             bottom_history=list(self.bottom_history),
+            search_bbox=self.search_bbox,
+            bib_quad=self.bib_quad,
+            bib_angle_deg=self.bib_angle_deg,
+            bib_loc_source=self.bib_loc_source,  # type: ignore[arg-type]
+            velocity_xy=(float(self.mean[4]), float(self.mean[5])),
         )
 
 
@@ -256,6 +265,10 @@ class ByteTrackTracker:
         track.hits += 1
         track.time_since_update = 0
         track.bib_localized = bool(det.bib_localized)
+        track.search_bbox = det.search_bbox
+        track.bib_quad = det.bib_quad
+        track.bib_angle_deg = float(det.bib_angle_deg)
+        track.bib_loc_source = str(det.bib_loc_source or "none")
         track.bottom_history.append((int(frame_idx), float(timestamp_s), float(rider_box.bottom_center[1])))
 
     def _spawn_track(self, det: Detection, frame_idx: int, timestamp_s: float) -> _InternalTrack:
@@ -276,6 +289,10 @@ class ByteTrackTracker:
             time_since_update=0,
             bib_localized=bool(det.bib_localized),
             bottom_history=[(int(frame_idx), float(timestamp_s), float(rider_box.bottom_center[1]))],
+            search_bbox=det.search_bbox,
+            bib_quad=det.bib_quad,
+            bib_angle_deg=float(det.bib_angle_deg),
+            bib_loc_source=str(det.bib_loc_source or "none"),
         )
 
     def update(

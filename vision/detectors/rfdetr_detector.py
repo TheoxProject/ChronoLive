@@ -8,7 +8,8 @@ from typing import Any, Optional
 import cv2
 import numpy as np
 
-from vision.detectors.base import BibDetectorBackend, extract_lower_back_bib_roi
+from vision.detectors.base import BibDetectorBackend
+from vision.preprocess import localize_bib_in_torso
 from vision.types import BBox, BackendStatus, BibSide, Detection, select_torch_device
 
 _VARIANT_TO_CLASS: dict[str, str] = {
@@ -190,19 +191,24 @@ class RFDETRBibDetector(BibDetectorBackend):
             best_bike_iou = max((_bbox_iou(rider_box, b) for b, _ in bicycles), default=0.0)
             has_bike = best_bike_iou >= 0.05
             adj_conf = min(1.0, conf + 0.05) if has_bike else conf
-            bib_box, bib_localized = extract_lower_back_bib_roi(
+            loc = localize_bib_in_torso(
                 frame_bgr,
                 rider_box,
                 bib_side=self.bib_side,
             )
             detections.append(
                 Detection(
-                    bbox=bib_box,
+                    bbox=loc.bib_bbox,
                     confidence=float(adj_conf),
                     class_id=0,
                     class_name="person",
                     rider_bbox=rider_box,
-                    bib_localized=bib_localized,
+                    bib_localized=loc.localized,
+                    search_bbox=loc.search_bbox,
+                    bib_quad=loc.quad,
+                    bib_angle_deg=loc.angle_deg,
+                    bib_loc_source=loc.source,
+                    bib_loc_score=loc.score,
                     metadata={
                         "raw_confidence": float(conf),
                         "has_bicycle": has_bike,
