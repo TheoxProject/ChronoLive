@@ -42,7 +42,9 @@ class VisionWorkerConfig:
     source_value: str = ""
     detector_backend: str = "yolo26n_openvino"
     ocr_backend: str = "rapidocr_openvino"
-    device: ComputeDevice = "auto"
+    device: Optional[ComputeDevice] = None
+    detector_device: Optional[ComputeDevice] = None
+    ocr_device: Optional[ComputeDevice] = None
     bib_side: BibSide = "auto"
     finish_line_y: Optional[float] = None
     roi_zone: Optional[tuple[float, float, float, float]] = None
@@ -60,6 +62,18 @@ class VisionWorkerConfig:
     def __post_init__(self) -> None:
         if not self.session_id:
             self.session_id = f"sess_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+        base_dev = normalize_compute_device(self.device) if self.device is not None else "auto"
+        self.detector_device = (
+            normalize_compute_device(self.detector_device)
+            if self.detector_device is not None
+            else base_dev
+        )
+        self.ocr_device = (
+            normalize_compute_device(self.ocr_device)
+            if self.ocr_device is not None
+            else base_dev
+        )
+        self.device = self.detector_device
 
 
 class VisionWorker:
@@ -353,7 +367,7 @@ class VisionWorker:
             det = create_detector(
                 self.config.detector_backend,
                 bib_side=self.config.bib_side,
-                device=normalize_compute_device(self.config.device),
+                device=normalize_compute_device(self.config.detector_device),
             )
             st = det.load()
             self._detector_status = st
@@ -383,7 +397,7 @@ class VisionWorker:
 
             ocr = create_ocr_backend(
                 self.config.ocr_backend,
-                device=normalize_compute_device(self.config.device),
+                device=normalize_compute_device(self.config.ocr_device),
             )
             st = ocr.load()
             self._ocr_status = st
@@ -655,7 +669,7 @@ class VisionWorker:
             bib_localizer = HybridBibLocalizer(
                 enable_text_det_fallback=self.config.enable_text_det_fallback,
                 engine_type=det_engine_type,
-                device=normalize_compute_device(self.config.device),
+                device=normalize_compute_device(self.config.ocr_device),
             )
             consensus = TrackConsensus(
                 start_list=self.config.start_list,
@@ -830,6 +844,25 @@ class VisionWorker:
                     "cold_start_ms": round(st.cold_start_ms, 1) if st.cold_start_ms is not None else None,
                 }
 
+            active_det_dev = (
+                self._detector_status.device
+                if self._detector_status is not None and self._detector_status.device
+                else ""
+            )
+            active_ocr_dev = (
+                self._ocr_status.device
+                if self._ocr_status is not None and self._ocr_status.device
+                else ""
+            )
+            if active_det_dev and active_ocr_dev and active_det_dev != active_ocr_dev:
+                active_device_label = f"DET:{active_det_dev.upper()} / OCR:{active_ocr_dev.upper()}"
+            elif active_det_dev:
+                active_device_label = active_det_dev
+            elif active_ocr_dev:
+                active_device_label = active_ocr_dev
+            else:
+                active_device_label = "—"
+
             return {
                 "state": self._state,
                 "running": self._state in {"starting", "running"},
@@ -838,15 +871,11 @@ class VisionWorker:
                 "detector_backend": self.config.detector_backend,
                 "ocr_backend": self.config.ocr_backend,
                 "device": self.config.device,
-                "active_device": (
-                    self._detector_status.device
-                    if self._detector_status is not None and self._detector_status.device
-                    else (
-                        self._ocr_status.device
-                        if self._ocr_status is not None and self._ocr_status.device
-                        else "—"
-                    )
-                ),
+                "detector_device": self.config.detector_device,
+                "ocr_device": self.config.ocr_device,
+                "active_detector_device": active_det_dev or "—",
+                "active_ocr_device": active_ocr_dev or "—",
+                "active_device": active_device_label,
                 "bib_side": self.config.bib_side,
                 "finish_line_y": self.config.finish_line_y,
                 "roi_zone": list(self.config.roi_zone) if self.config.roi_zone is not None else None,

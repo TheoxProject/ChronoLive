@@ -506,8 +506,12 @@ def test_vision_settings_auto_migrates_legacy_db_missing_column(tmp_path: Path) 
         engine = CommissaireReviewEngine(crops_root=tmp_path / "crops")
         settings = engine.get_settings()
         assert settings["enable_text_det_fallback"] is True
-        updated = engine.update_settings({"enable_text_det_fallback": False})
+        assert settings["detector_device"] == "auto"
+        assert settings["ocr_device"] == "auto"
+        updated = engine.update_settings({"enable_text_det_fallback": False, "detector_device": "gpu", "ocr_device": "cpu"})
         assert updated["enable_text_det_fallback"] is False
+        assert updated["detector_device"] == "gpu"
+        assert updated["ocr_device"] == "cpu"
     finally:
         if database.engine is not None and database.engine is not prev_engine:
             database.engine.dispose()
@@ -644,13 +648,39 @@ def test_settings_enable_text_det_fallback_http(isolated_race_db) -> None:
     assert "stream_paused" in data["worker"]
     assert "bib_loc_stats" in data["worker"]
 
-    # Device setting roundtrip (auto / gpu / cpu / cuda alias)
+    # Device setting roundtrip (legacy shorthand + independent detector_device / ocr_device)
     r_gpu = client.post("/detection/settings", json={"device": "gpu"}, base_url=priv)
-    assert r_gpu.status_code == 200 and r_gpu.get_json()["settings"]["device"] == "gpu"
-    r_cuda = client.post("/detection/settings", json={"device": "cuda"}, base_url=priv)
-    assert r_cuda.status_code == 200 and r_cuda.get_json()["settings"]["device"] == "gpu"
-    r_bad = client.post("/detection/settings", json={"device": "tpu"}, base_url=priv)
+    assert r_gpu.status_code == 200
+    s_gpu = r_gpu.get_json()["settings"]
+    assert s_gpu["device"] == "gpu" and s_gpu["detector_device"] == "gpu" and s_gpu["ocr_device"] == "gpu"
+
+    r_split = client.post(
+        "/detection/settings",
+        json={"detector_device": "gpu", "ocr_device": "cpu"},
+        base_url=priv,
+    )
+    assert r_split.status_code == 200
+    s_split = r_split.get_json()["settings"]
+    assert s_split["detector_device"] == "gpu" and s_split["ocr_device"] == "cpu"
+
+    r_cuda = client.post("/detection/settings", json={"ocr_device": "cuda"}, base_url=priv)
+    assert r_cuda.status_code == 200 and r_cuda.get_json()["settings"]["ocr_device"] == "gpu"
+
+    r_bad = client.post("/detection/settings", json={"detector_device": "tpu"}, base_url=priv)
     assert r_bad.status_code == 400
+
     d2 = client.get("/detection/data", base_url=priv).get_json()
-    assert d2["settings"]["device"] == "gpu"
+    assert d2["settings"]["detector_device"] == "gpu"
+    assert d2["settings"]["ocr_device"] == "gpu"
+    assert "active_detector_device" in d2["worker"] and "active_ocr_device" in d2["worker"]
     assert len(d2["vision_env"]["compute_devices"]) == 3
+
+
+def test_worker_config_splits_detector_and_ocr_device() -> None:
+    cfg = VisionWorkerConfig(detector_device="gpu", ocr_device="cpu")
+    assert cfg.detector_device == "gpu"
+    assert cfg.ocr_device == "cpu"
+
+    cfg_legacy = VisionWorkerConfig(device="gpu")
+    assert cfg_legacy.detector_device == "gpu"
+    assert cfg_legacy.ocr_device == "gpu"

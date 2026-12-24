@@ -211,6 +211,8 @@ class CommissaireReviewEngine:
             "detector_backend": default_det,
             "ocr_backend": default_ocr,
             "device": get_default_device(),
+            "detector_device": get_default_device(),
+            "ocr_device": get_default_device(),
             "bib_side": "auto",
             "finish_line_y": None,
             "confirmation_mode": "hybrid_auto",
@@ -274,6 +276,24 @@ class CommissaireReviewEngine:
                         "ALTER TABLE vision_settings "
                         "ADD COLUMN device VARCHAR NOT NULL DEFAULT 'auto'"
                     )
+                if "detector_device" not in cols:
+                    conn.exec_driver_sql(
+                        "ALTER TABLE vision_settings "
+                        "ADD COLUMN detector_device VARCHAR NOT NULL DEFAULT 'auto'"
+                    )
+                    conn.exec_driver_sql(
+                        "UPDATE vision_settings SET detector_device = device "
+                        "WHERE device IS NOT NULL AND device != 'auto'"
+                    )
+                if "ocr_device" not in cols:
+                    conn.exec_driver_sql(
+                        "ALTER TABLE vision_settings "
+                        "ADD COLUMN ocr_device VARCHAR NOT NULL DEFAULT 'auto'"
+                    )
+                    conn.exec_driver_sql(
+                        "UPDATE vision_settings SET ocr_device = device "
+                        "WHERE device IS NOT NULL AND device != 'auto'"
+                    )
         except Exception:
             pass
         return True
@@ -287,10 +307,15 @@ class CommissaireReviewEngine:
                     roi_zone = [float(v) for v in parsed]
             except (ValueError, TypeError):
                 roi_zone = None
+        base_dev = normalize_compute_device(getattr(row, "device", "auto"))
+        det_dev = normalize_compute_device(getattr(row, "detector_device", None) or base_dev)
+        ocr_dev = normalize_compute_device(getattr(row, "ocr_device", None) or base_dev)
         return {
             "detector_backend": row.detector_backend,
             "ocr_backend": row.ocr_backend,
-            "device": normalize_compute_device(getattr(row, "device", "auto")),
+            "device": det_dev,
+            "detector_device": det_dev,
+            "ocr_device": ocr_dev,
             "bib_side": row.bib_side,
             "finish_line_y": float(row.finish_line_y) if row.finish_line_y is not None else None,
             "confirmation_mode": row.confirmation_mode,
@@ -313,11 +338,14 @@ class CommissaireReviewEngine:
                 row = session.query(VisionSettings).filter_by(id=1).first()
                 if row is None:
                     default_det, default_ocr = get_default_backends()
+                    default_dev = get_default_device()
                     row = VisionSettings(
                         id=1,
                         detector_backend=default_det,
                         ocr_backend=default_ocr,
-                        device=get_default_device(),
+                        device=default_dev,
+                        detector_device=default_dev,
+                        ocr_device=default_dev,
                         bib_side="auto",
                         finish_line_y=None,
                         confirmation_mode="hybrid_auto",
@@ -347,7 +375,18 @@ class CommissaireReviewEngine:
         if "ocr_backend" in updates and updates["ocr_backend"]:
             validated["ocr_backend"] = str(updates["ocr_backend"]).strip()
         if "device" in updates and updates["device"] is not None:
-            validated["device"] = normalize_compute_device(str(updates["device"]))
+            dev = normalize_compute_device(str(updates["device"]))
+            validated["device"] = dev
+            if "detector_device" not in updates:
+                validated["detector_device"] = dev
+            if "ocr_device" not in updates:
+                validated["ocr_device"] = dev
+        if "detector_device" in updates and updates["detector_device"] is not None:
+            det_dev = normalize_compute_device(str(updates["detector_device"]))
+            validated["detector_device"] = det_dev
+            validated["device"] = det_dev
+        if "ocr_device" in updates and updates["ocr_device"] is not None:
+            validated["ocr_device"] = normalize_compute_device(str(updates["ocr_device"]))
         if "bib_side" in updates and updates["bib_side"] is not None:
             side = str(updates["bib_side"]).strip().lower()
             if side not in VALID_BIB_SIDES:

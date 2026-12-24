@@ -107,6 +107,11 @@
                         </option>
                     {% endfor %}
                 </select>
+                <select id="detectorDeviceSelect" class="cl-det-select" aria-label="Périphérique de calcul Détecteur" title="Périphérique de calcul du détecteur">
+                    <option value="auto"{% if settings.detector_device == 'auto' %} selected{% endif %}>Auto</option>
+                    <option value="gpu"{% if settings.detector_device == 'gpu' %} selected{% endif %}>GPU</option>
+                    <option value="cpu"{% if settings.detector_device == 'cpu' %} selected{% endif %}>CPU</option>
+                </select>
 
                 <span class="cl-det-field-label">OCR</span>
                 <select id="ocrSelect" class="cl-det-select" aria-label="Backend OCR">
@@ -116,6 +121,11 @@
                         </option>
                     {% endfor %}
                 </select>
+                <select id="ocrDeviceSelect" class="cl-det-select" aria-label="Périphérique de calcul OCR" title="Périphérique de calcul de l'OCR">
+                    <option value="auto"{% if settings.ocr_device == 'auto' %} selected{% endif %}>Auto</option>
+                    <option value="gpu"{% if settings.ocr_device == 'gpu' %} selected{% endif %}>GPU</option>
+                    <option value="cpu"{% if settings.ocr_device == 'cpu' %} selected{% endif %}>CPU</option>
+                </select>
 
                 <span class="cl-det-field-label">Côté dos</span>
                 <select id="bibSideSelect" class="cl-det-select" aria-label="Position du dossard au dos">
@@ -123,13 +133,6 @@
                     <option value="left"{% if settings.bib_side == 'left' %} selected{% endif %}>Gauche</option>
                     <option value="center"{% if settings.bib_side == 'center' %} selected{% endif %}>Centre</option>
                     <option value="right"{% if settings.bib_side == 'right' %} selected{% endif %}>Droite</option>
-                </select>
-
-                <span class="cl-det-field-label">Calcul</span>
-                <select id="deviceSelect" class="cl-det-select" aria-label="Périphérique de calcul (CPU / GPU)">
-                    {% for dev in vision_env.compute_devices %}
-                        <option value="{{ dev.name }}"{% if dev.name == settings.device %} selected{% endif %}>{{ dev.label }}</option>
-                    {% endfor %}
                 </select>
             </div>
 
@@ -462,8 +465,9 @@
                 source_type: document.getElementById("sourceTypeSelect").value,
                 source_value: document.getElementById("sourceValueInput").value,
                 detector_backend: document.getElementById("detectorSelect").value,
+                detector_device: document.getElementById("detectorDeviceSelect").value,
                 ocr_backend: document.getElementById("ocrSelect").value,
-                device: document.getElementById("deviceSelect").value,
+                ocr_device: document.getElementById("ocrDeviceSelect").value,
                 bib_side: document.getElementById("bibSideSelect").value,
                 loop_video: document.getElementById("chkLoopVideo").checked,
                 replay_start_time: document.getElementById("replayStartInput").value,
@@ -499,8 +503,9 @@
         showError("");
         const patch = {
             detector_backend: document.getElementById("detectorSelect").value,
+            detector_device: document.getElementById("detectorDeviceSelect").value,
             ocr_backend: document.getElementById("ocrSelect").value,
-            device: document.getElementById("deviceSelect").value,
+            ocr_device: document.getElementById("ocrDeviceSelect").value,
             bib_side: document.getElementById("bibSideSelect").value
         };
         try {
@@ -1011,9 +1016,13 @@
         if (chkDetFb && document.activeElement !== chkDetFb && typeof s.enable_text_det_fallback === "boolean") {
             chkDetFb.checked = s.enable_text_det_fallback;
         }
-        const deviceSel = document.getElementById("deviceSelect");
-        if (deviceSel && document.activeElement !== deviceSel && s.device) {
-            deviceSel.value = s.device;
+        const detDevSel = document.getElementById("detectorDeviceSelect");
+        if (detDevSel && document.activeElement !== detDevSel && s.detector_device) {
+            detDevSel.value = s.detector_device;
+        }
+        const ocrDevSel = document.getElementById("ocrDeviceSelect");
+        if (ocrDevSel && document.activeElement !== ocrDevSel && s.ocr_device) {
+            ocrDevSel.value = s.ocr_device;
         }
 
         if (data.roster_count > 0) {
@@ -1055,8 +1064,9 @@
     document.getElementById("btnStopWorker").addEventListener("click", stopWorker);
     document.getElementById("sourceTypeSelect").addEventListener("change", onSourceTypeChange);
     document.getElementById("detectorSelect").addEventListener("change", onLiveBackendSettingChange);
+    document.getElementById("detectorDeviceSelect").addEventListener("change", onLiveBackendSettingChange);
     document.getElementById("ocrSelect").addEventListener("change", onLiveBackendSettingChange);
-    document.getElementById("deviceSelect").addEventListener("change", onLiveBackendSettingChange);
+    document.getElementById("ocrDeviceSelect").addEventListener("change", onLiveBackendSettingChange);
     document.getElementById("bibSideSelect").addEventListener("change", onLiveBackendSettingChange);
     document.getElementById("btnSaveThresholds").addEventListener("click", saveThresholds);
     document.getElementById("btnToggleAdvanced").addEventListener("click", function () {
