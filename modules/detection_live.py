@@ -100,6 +100,7 @@ class VisionService:
         source_value: str = "",
         detector_backend: Optional[str] = None,
         ocr_backend: Optional[str] = None,
+        device: Optional[str] = None,
         bib_side: Optional[str] = None,
         loop_video: bool = False,
         pace_video: bool = True,
@@ -131,12 +132,14 @@ class VisionService:
             sval = sval or "0"
 
         settings = self.review.get_settings()
-        if detector_backend or ocr_backend or bib_side:
+        if detector_backend or ocr_backend or device or bib_side:
             patch: dict[str, Any] = {}
             if detector_backend:
                 patch["detector_backend"] = detector_backend
             if ocr_backend:
                 patch["ocr_backend"] = ocr_backend
+            if device:
+                patch["device"] = device
             if bib_side:
                 patch["bib_side"] = bib_side
             settings = self.review.update_settings(patch)
@@ -154,6 +157,7 @@ class VisionService:
             source_value=sval,
             detector_backend=str(settings["detector_backend"]),
             ocr_backend=str(settings["ocr_backend"]),
+            device=settings.get("device", "auto"),  # type: ignore[arg-type]
             bib_side=settings["bib_side"],  # type: ignore[arg-type]
             finish_line_y=settings.get("finish_line_y"),
             roi_zone=roi_tuple,  # type: ignore[arg-type]
@@ -239,6 +243,8 @@ class VisionService:
                 "running": False,
                 "session_id": None,
                 "camera_connected": False,
+                "device": "auto",
+                "active_device": "—",
                 "stream_paused": False,
                 "bib_loc_stats": {},
                 "active_tracks": [],
@@ -431,6 +437,7 @@ def detection_worker_start():
             source_value=str(body.get("source_value") or body.get("video_path") or body.get("webcam_index") or ""),
             detector_backend=body.get("detector_backend"),
             ocr_backend=body.get("ocr_backend"),
+            device=body.get("device"),
             bib_side=body.get("bib_side"),
             loop_video=bool(body.get("loop_video", False)),
             pace_video=bool(body.get("pace_video", True)),
@@ -455,6 +462,7 @@ def detection_worker_restart():
             "source_value",
             "detector_backend",
             "ocr_backend",
+            "device",
             "bib_side",
             "loop_video",
             "replay_start_time",

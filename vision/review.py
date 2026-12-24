@@ -19,8 +19,8 @@ from typing import Any, Callable, Optional
 from config import COURSES_DIR, STATUT_ARRIVE, STATUT_PRET
 import database as db_module
 from models import Arrivee, Coureur, VisionDetection, VisionSettings
-from vision.availability import get_default_backends
-from vision.types import BibReadEvent
+from vision.availability import get_default_backends, get_default_device
+from vision.types import BibReadEvent, normalize_compute_device
 
 CONFIRMATION_MODES: tuple[str, ...] = ("manual_only", "hybrid_auto", "auto_all")
 VALID_BIB_SIDES: tuple[str, ...] = ("auto", "left", "center", "right")
@@ -210,6 +210,7 @@ class CommissaireReviewEngine:
         self._mem_settings: dict[str, Any] = {
             "detector_backend": default_det,
             "ocr_backend": default_ocr,
+            "device": get_default_device(),
             "bib_side": "auto",
             "finish_line_y": None,
             "confirmation_mode": "hybrid_auto",
@@ -268,6 +269,11 @@ class CommissaireReviewEngine:
                         "ALTER TABLE vision_settings "
                         "ADD COLUMN enable_text_det_fallback BOOLEAN NOT NULL DEFAULT 1"
                     )
+                if "device" not in cols:
+                    conn.exec_driver_sql(
+                        "ALTER TABLE vision_settings "
+                        "ADD COLUMN device VARCHAR NOT NULL DEFAULT 'auto'"
+                    )
         except Exception:
             pass
         return True
@@ -284,6 +290,7 @@ class CommissaireReviewEngine:
         return {
             "detector_backend": row.detector_backend,
             "ocr_backend": row.ocr_backend,
+            "device": normalize_compute_device(getattr(row, "device", "auto")),
             "bib_side": row.bib_side,
             "finish_line_y": float(row.finish_line_y) if row.finish_line_y is not None else None,
             "confirmation_mode": row.confirmation_mode,
@@ -310,6 +317,7 @@ class CommissaireReviewEngine:
                         id=1,
                         detector_backend=default_det,
                         ocr_backend=default_ocr,
+                        device=get_default_device(),
                         bib_side="auto",
                         finish_line_y=None,
                         confirmation_mode="hybrid_auto",
@@ -338,6 +346,8 @@ class CommissaireReviewEngine:
             validated["detector_backend"] = str(updates["detector_backend"]).strip()
         if "ocr_backend" in updates and updates["ocr_backend"]:
             validated["ocr_backend"] = str(updates["ocr_backend"]).strip()
+        if "device" in updates and updates["device"] is not None:
+            validated["device"] = normalize_compute_device(str(updates["device"]))
         if "bib_side" in updates and updates["bib_side"] is not None:
             side = str(updates["bib_side"]).strip().lower()
             if side not in VALID_BIB_SIDES:

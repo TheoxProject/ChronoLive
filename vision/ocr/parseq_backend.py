@@ -17,7 +17,13 @@ from vision.ocr.base import (
     module_installed,
     reset_cuda_peak_vram,
 )
-from vision.types import BackendStatus, OCRResult, select_torch_device
+from vision.types import (
+    BackendStatus,
+    ComputeDevice,
+    OCRResult,
+    normalize_compute_device,
+    select_torch_device,
+)
 
 _SUPPORTED_VARIANTS = ("parseq_tiny", "parseq")
 
@@ -79,7 +85,12 @@ class PARSeqBackend(BibOCRBackend):
     runtime = "pytorch"
     license = "Apache-2.0"
 
-    def __init__(self, variant: str = "parseq_tiny", max_digits: int = 4) -> None:
+    def __init__(
+        self,
+        variant: str = "parseq_tiny",
+        max_digits: int = 4,
+        device: ComputeDevice = "auto",
+    ) -> None:
         if variant not in _SUPPORTED_VARIANTS:
             raise ValueError(
                 f"Unsupported PARSeq variant '{variant}'. Expected one of {_SUPPORTED_VARIANTS}."
@@ -87,6 +98,7 @@ class PARSeqBackend(BibOCRBackend):
         self.variant = variant
         self.name = variant
         self.max_digits = max_digits
+        self.requested_device: ComputeDevice = normalize_compute_device(device)
         self._model: Any = None
         self._core_model: Any = None
         self._transform: Any = None
@@ -129,7 +141,7 @@ class PARSeqBackend(BibOCRBackend):
             import torch  # noqa: PLC0415
             from torchvision import transforms  # noqa: PLC0415
 
-            device = select_torch_device()
+            device = select_torch_device(self.requested_device)
             self._device = device
             reset_cuda_peak_vram(device)
 

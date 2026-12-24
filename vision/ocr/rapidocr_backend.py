@@ -14,7 +14,7 @@ from vision.ocr.base import (
     get_process_rss_mb,
     module_installed,
 )
-from vision.types import BackendStatus, OCRResult
+from vision.types import BackendStatus, ComputeDevice, OCRResult, normalize_compute_device
 
 _SUPPORTED_ENGINES = ("onnxruntime", "openvino")
 
@@ -39,7 +39,12 @@ class RapidOCRBackend(BibOCRBackend):
 
     license = "Apache-2.0"
 
-    def __init__(self, engine_type: str = "onnxruntime", max_digits: int = 4) -> None:
+    def __init__(
+        self,
+        engine_type: str = "onnxruntime",
+        max_digits: int = 4,
+        device: ComputeDevice = "auto",
+    ) -> None:
         normalized = engine_type.strip().lower()
         if normalized not in _SUPPORTED_ENGINES:
             raise ValueError(
@@ -49,6 +54,8 @@ class RapidOCRBackend(BibOCRBackend):
         self.name = "rapidocr_onnx" if normalized == "onnxruntime" else "rapidocr_openvino"
         self.runtime = normalized
         self.max_digits = max_digits
+        self.requested_device: ComputeDevice = normalize_compute_device(device)
+        self._device: str = "cpu"
         self._engine: Any = None
         self._api_flavor: str = ""
         self._model_info: dict[str, Any] = {}
@@ -125,6 +132,27 @@ class RapidOCRBackend(BibOCRBackend):
             except Exception:
                 pkg_ver = "unknown"
 
+        ort_gpu_params: dict[str, Any] = {}
+        resolved_device = "cpu"
+        if self.engine_type == "onnxruntime":
+            if self.requested_device == "cpu":
+                ort_gpu_params["EngineConfig.onnxruntime.use_cuda"] = False
+            else:
+                try:
+                    import onnxruntime as ort  # noqa: PLC0415
+
+                    providers = list(ort.get_available_providers())
+                except Exception:
+                    providers = []
+                if "CUDAExecutionProvider" in providers:
+                    ort_gpu_params["EngineConfig.onnxruntime.use_cuda"] = True
+                    resolved_device = "cuda"
+                elif self.requested_device == "gpu" and "DmlExecutionProvider" in providers:
+                    ort_gpu_params["EngineConfig.onnxruntime.use_dml"] = True
+                    resolved_device = "dml"
+                else:
+                    ort_gpu_params["EngineConfig.onnxruntime.use_cuda"] = False
+
         last_err: Optional[Exception] = None
         for ver_val, ver_name, mt_val, mt_name, lang_val, lang_name in attempt_specs:
             params: dict[str, Any] = {
@@ -132,6 +160,7 @@ class RapidOCRBackend(BibOCRBackend):
                 "Global.use_cls": False,
                 "Global.use_rec": True,
                 "Rec.engine_type": eng_val,
+                **ort_gpu_params,
             }
             if ver_val is not None:
                 params["Rec.ocr_version"] = ver_val
@@ -142,6 +171,7 @@ class RapidOCRBackend(BibOCRBackend):
 
             try:
                 engine = RapidOCR(params=params)
+                self._device = resolved_device
                 info = {
                     "api": "rapidocr",
                     "rapidocr_version": pkg_ver,
@@ -157,6 +187,7 @@ class RapidOCRBackend(BibOCRBackend):
                     params_no_lang = {k: v for k, v in params.items() if k != "Rec.lang_type"}
                     try:
                         engine = RapidOCR(params=params_no_lang)
+                        self._device = resolved_device
                         info = {
                             "api": "rapidocr",
                             "rapidocr_version": pkg_ver,
@@ -228,7 +259,7 @@ class RapidOCRBackend(BibOCRBackend):
                 name=self.name,
                 kind="ocr",
                 status="available",
-                device="cpu",
+                device=self._device,
                 runtime=self.runtime,
                 license=self.license,
                 reason=(

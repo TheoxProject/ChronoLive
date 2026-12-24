@@ -15,6 +15,22 @@ if TYPE_CHECKING:
 
 BibSide = Literal["auto", "left", "center", "right"]
 BibLocSource = Literal["none", "cv", "mem", "det"]
+ComputeDevice = Literal["auto", "cpu", "gpu"]
+VALID_COMPUTE_DEVICES: tuple[ComputeDevice, ...] = ("auto", "cpu", "gpu")
+
+
+def normalize_compute_device(device: Optional[str]) -> ComputeDevice:
+    """Normalize user-supplied compute device names to ``'auto' | 'cpu' | 'gpu'``."""
+    raw = str(device or "").strip().lower()
+    if raw in ("", "auto"):
+        return "auto"
+    if raw in ("cpu",):
+        return "cpu"
+    if raw in ("gpu", "cuda"):
+        return "gpu"
+    raise ValueError(
+        f"Unsupported compute device {device!r}; expected one of {VALID_COMPUTE_DEVICES}."
+    )
 
 _MAX_VRAM_BYTES = 6 * 1024 * 1024 * 1024  # 6 GiB safety cap
 
@@ -212,8 +228,11 @@ def resolve_video_path(path: str | Path) -> Path:
     return candidate
 
 
-def select_torch_device() -> str:
+def select_torch_device(preferred: ComputeDevice = "auto") -> str:
     """Lazily select 'cuda' (with <= 6 GiB VRAM cap when applicable) or 'cpu'."""
+    if normalize_compute_device(preferred) == "cpu":
+        return "cpu"
+
     try:
         import torch  # noqa: PLC0415
     except Exception:

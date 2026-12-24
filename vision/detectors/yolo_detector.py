@@ -13,7 +13,15 @@ import numpy as np
 
 from vision.detectors.base import BibDetectorBackend
 from vision.preprocess import letterbox_image, localize_bib_in_torso, unletterbox_bbox
-from vision.types import BBox, BackendStatus, BibSide, Detection, select_torch_device
+from vision.types import (
+    BBox,
+    BackendStatus,
+    BibSide,
+    ComputeDevice,
+    Detection,
+    normalize_compute_device,
+    select_torch_device,
+)
 
 _REPO_ROOT = Path(__file__).resolve().parents[2]
 
@@ -91,6 +99,7 @@ class YOLOBibDetector(BibDetectorBackend):
         imgsz: int = 640,
         conf_thresh: float = 0.15,
         weights_dir: Optional[str | Path] = None,
+        device: ComputeDevice = "auto",
     ) -> None:
         if variant not in _VARIANT_TO_WEIGHT:
             raise ValueError(
@@ -101,6 +110,7 @@ class YOLOBibDetector(BibDetectorBackend):
         self.bib_side: BibSide = bib_side
         self.imgsz = int(imgsz)
         self.conf_thresh = float(conf_thresh)
+        self.requested_device: ComputeDevice = normalize_compute_device(device)
         self.weights_dir = (
             Path(weights_dir) if weights_dir is not None else _resolve_default_weights_dir()
         )
@@ -210,6 +220,7 @@ class YOLOBibDetector(BibDetectorBackend):
         ram_before = _get_process_rss_mb()
         t0 = time.perf_counter()
         vram_peak_mb: Optional[float] = None
+        status_reason: Optional[str] = None
 
         try:
             if self._is_openvino:
@@ -217,9 +228,39 @@ class YOLOBibDetector(BibDetectorBackend):
 
                 xml_path = self._ensure_openvino_ir()
                 core = ov.Core()
+                cache_dir = self.weights_dir / ".ov_cache"
+                try:
+                    cache_dir.mkdir(parents=True, exist_ok=True)
+                    core.set_property({"CACHE_DIR": str(cache_dir)})
+                except Exception:
+                    pass
+
                 ov_model = core.read_model(str(xml_path))
-                self._device = "cpu"
-                self._ov_compiled = core.compile_model(ov_model, "CPU")
+                avail = [str(d).upper() for d in getattr(core, "available_devices", ["CPU"])]
+                has_gpu = any(d == "GPU" or d.startswith("GPU.") for d in avail)
+
+                if self.requested_device == "cpu":
+                    target_ov = "CPU"
+                elif self.requested_device == "gpu":
+                    if has_gpu:
+                        target_ov = "GPU"
+                    else:
+                        target_ov = "CPU"
+                        status_reason = "GPU OpenVINO indisponible ; repli sur CPU."
+                else:
+                    target_ov = "AUTO" if has_gpu else "CPU"
+
+                try:
+                    self._ov_compiled = core.compile_model(ov_model, target_ov)
+                    self._device = target_ov.lower()
+                except Exception as ov_exc:
+                    if target_ov != "CPU":
+                        self._ov_compiled = core.compile_model(ov_model, "CPU")
+                        self._device = "cpu"
+                        status_reason = f"Repli CPU ({target_ov} a échoué : {ov_exc})"
+                    else:
+                        raise
+
                 self._ov_output = self._ov_compiled.output(0)
                 self._ov_mode = True
                 self._loaded = True
@@ -227,7 +268,7 @@ class YOLOBibDetector(BibDetectorBackend):
                 import torch  # noqa: PLC0415
                 from ultralytics import YOLO  # noqa: PLC0415
 
-                self._device = select_torch_device()
+                self._device = select_torch_device(self.requested_device)
                 if self._device == "cuda":
                     try:
                         torch.cuda.reset_peak_memory_stats()
@@ -273,6 +314,7 @@ class YOLOBibDetector(BibDetectorBackend):
                 cold_start_ms=float(cold_start_ms),
                 ram_delta_mb=ram_delta,
                 vram_peak_mb=vram_peak_mb,
+                reason=status_reason,
             )
         except Exception as exc:
             self._loaded = False

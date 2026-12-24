@@ -643,3 +643,14 @@ def test_settings_enable_text_det_fallback_http(isolated_race_db) -> None:
     assert data["settings"]["enable_text_det_fallback"] is False
     assert "stream_paused" in data["worker"]
     assert "bib_loc_stats" in data["worker"]
+
+    # Device setting roundtrip (auto / gpu / cpu / cuda alias)
+    r_gpu = client.post("/detection/settings", json={"device": "gpu"}, base_url=priv)
+    assert r_gpu.status_code == 200 and r_gpu.get_json()["settings"]["device"] == "gpu"
+    r_cuda = client.post("/detection/settings", json={"device": "cuda"}, base_url=priv)
+    assert r_cuda.status_code == 200 and r_cuda.get_json()["settings"]["device"] == "gpu"
+    r_bad = client.post("/detection/settings", json={"device": "tpu"}, base_url=priv)
+    assert r_bad.status_code == 400
+    d2 = client.get("/detection/data", base_url=priv).get_json()
+    assert d2["settings"]["device"] == "gpu"
+    assert len(d2["vision_env"]["compute_devices"]) == 3

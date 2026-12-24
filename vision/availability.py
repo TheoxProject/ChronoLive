@@ -16,21 +16,21 @@ _REPO_ROOT = Path(__file__).resolve().parents[1]
 _DETECTOR_META: tuple[dict[str, str], ...] = (
     {
         "name": "yolo26n_openvino",
-        "label": "YOLO26n · OpenVINO CPU (recommandé, 14.6 FPS)",
+        "label": "YOLO26n · OpenVINO (CPU / GPU, recommandé)",
         "runtime": "openvino",
         "license": "AGPL-3.0",
         "stem": "yolo26n",
     },
     {
         "name": "yolo26s_openvino",
-        "label": "YOLO26s · OpenVINO CPU",
+        "label": "YOLO26s · OpenVINO (CPU / GPU)",
         "runtime": "openvino",
         "license": "AGPL-3.0",
         "stem": "yolo26s",
     },
     {
         "name": "yolo11n_openvino",
-        "label": "YOLO11n · OpenVINO CPU",
+        "label": "YOLO11n · OpenVINO (CPU / GPU)",
         "runtime": "openvino",
         "license": "AGPL-3.0",
         "stem": "yolo11n",
@@ -154,12 +154,26 @@ def discover_local_weights(weights_dir: Path | None = None) -> list[dict[str, st
     return found
 
 
-def has_cuda_hint() -> bool:
-    """Return True when the user/host explicitly configures CUDA vision execution."""
+_COMPUTE_DEVICE_OPTIONS: tuple[dict[str, str], ...] = (
+    {"name": "auto", "label": "Auto (GPU si dispo)"},
+    {"name": "gpu", "label": "GPU (OpenVINO / CUDA)"},
+    {"name": "cpu", "label": "CPU uniquement"},
+)
+
+
+def get_default_device() -> str:
+    """Resolve default compute device from ``CHRONOLIVE_VISION_DEVICE`` (default ``'auto'``)."""
     raw = os.getenv("CHRONOLIVE_VISION_DEVICE", "").strip().lower()
     if raw in {"cuda", "gpu"}:
-        return True
-    return False
+        return "gpu"
+    if raw == "cpu":
+        return "cpu"
+    return "auto"
+
+
+def has_cuda_hint() -> bool:
+    """Return True when the user/host explicitly configures CUDA vision execution."""
+    return get_default_device() == "gpu"
 
 
 def get_default_backends() -> tuple[str, str]:
@@ -297,6 +311,8 @@ def probe_vision_environment() -> dict[str, Any]:
         "local_weights": discover_local_weights(weights_dir),
         "default_detector": default_detector,
         "default_ocr": default_ocr,
+        "default_device": get_default_device(),
+        "compute_devices": [dict(item) for item in _COMPUTE_DEVICE_OPTIONS],
         "detectors": detectors,
         "ocr_engines": ocr_engines,
     }

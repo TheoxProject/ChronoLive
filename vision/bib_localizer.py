@@ -10,7 +10,7 @@ from dataclasses import dataclass
 import math
 from typing import Any, Optional
 
-from vision.types import BBox, BibSide, TrackState
+from vision.types import BBox, BibSide, ComputeDevice, TrackState, normalize_compute_device
 
 
 def _bbox_iou(a: BBox, b: BBox) -> float:
@@ -160,9 +160,15 @@ class RapidOCRTextBoxLocalizer:
     cannot be initialized (e.g., offline environment without cached weights).
     """
 
-    def __init__(self, engine_type: str = "openvino", max_hz_per_track: float = 4.0) -> None:
+    def __init__(
+        self,
+        engine_type: str = "openvino",
+        max_hz_per_track: float = 4.0,
+        device: ComputeDevice = "auto",
+    ) -> None:
         self.engine_type = engine_type.strip().lower()
         self.max_hz_per_track = float(max_hz_per_track)
+        self.requested_device: ComputeDevice = normalize_compute_device(device)
         self._engine: Any = None
         self._init_attempted = False
         self._unavailable_reason: Optional[str] = None
@@ -222,6 +228,22 @@ class RapidOCRTextBoxLocalizer:
                     "Global.use_rec": False,
                     "Det.engine_type": eng_val,
                 }
+                if eng_name == "ONNXRUNTIME":
+                    if self.requested_device == "cpu":
+                        params["EngineConfig.onnxruntime.use_cuda"] = False
+                    else:
+                        try:
+                            import onnxruntime as ort  # noqa: PLC0415
+
+                            providers = list(ort.get_available_providers())
+                        except Exception:
+                            providers = []
+                        if "CUDAExecutionProvider" in providers:
+                            params["EngineConfig.onnxruntime.use_cuda"] = True
+                        elif self.requested_device == "gpu" and "DmlExecutionProvider" in providers:
+                            params["EngineConfig.onnxruntime.use_dml"] = True
+                        else:
+                            params["EngineConfig.onnxruntime.use_cuda"] = False
                 if ver_val is not None:
                     params["Det.ocr_version"] = ver_val
                 if mt_val is not None:
@@ -378,14 +400,16 @@ class HybridBibLocalizer:
         enable_text_det_fallback: bool = False,
         text_det_localizer: Any = None,
         engine_type: str = "openvino",
+        device: ComputeDevice = "auto",
         max_mem_stale_frames: int = 6,
     ) -> None:
         self.enable_text_det_fallback = bool(enable_text_det_fallback)
+        self.requested_device: ComputeDevice = normalize_compute_device(device)
         self.memory = TrackBibMemory(max_stale_frames=max_mem_stale_frames)
         self._text_det = (
             text_det_localizer
             if text_det_localizer is not None
-            else RapidOCRTextBoxLocalizer(engine_type=engine_type)
+            else RapidOCRTextBoxLocalizer(engine_type=engine_type, device=self.requested_device)
         )
         self._stats: dict[str, int] = {"cv": 0, "mem": 0, "det": 0, "miss": 0}
 

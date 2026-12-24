@@ -10,7 +10,15 @@ import numpy as np
 
 from vision.detectors.base import BibDetectorBackend
 from vision.preprocess import localize_bib_in_torso
-from vision.types import BBox, BackendStatus, BibSide, Detection, select_torch_device
+from vision.types import (
+    BBox,
+    BackendStatus,
+    BibSide,
+    ComputeDevice,
+    Detection,
+    normalize_compute_device,
+    select_torch_device,
+)
 
 _VARIANT_TO_CLASS: dict[str, str] = {
     "rfdetr_nano": "RFDETRNano",
@@ -45,6 +53,7 @@ class RFDETRBibDetector(BibDetectorBackend):
         variant: str = "rfdetr_nano",
         bib_side: BibSide = "auto",
         conf_thresh: float = 0.25,
+        device: ComputeDevice = "auto",
     ) -> None:
         if variant not in _VARIANT_TO_CLASS:
             raise ValueError(
@@ -54,6 +63,7 @@ class RFDETRBibDetector(BibDetectorBackend):
         self.name = variant
         self.bib_side: BibSide = bib_side
         self.conf_thresh = float(conf_thresh)
+        self.requested_device: ComputeDevice = normalize_compute_device(device)
         self.runtime = "rfdetr-pytorch"
         self.license = "Apache-2.0"
 
@@ -93,7 +103,7 @@ class RFDETRBibDetector(BibDetectorBackend):
         try:
             import rfdetr  # noqa: PLC0415
 
-            self._device = select_torch_device()
+            self._device = select_torch_device(self.requested_device)
             cls_obj = getattr(rfdetr, _VARIANT_TO_CLASS[self.variant])
             try:
                 self._model = cls_obj(device=self._device)

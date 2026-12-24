@@ -177,6 +177,7 @@ class VisionSettings(Base):
     id = Column(Integer, primary_key=True, default=1)
     detector_backend = Column(String, nullable=False, default="yolo26n_openvino")
     ocr_backend = Column(String, nullable=False, default="rapidocr_openvino")
+    device = Column(String, nullable=False, default="auto")
     bib_side = Column(String, nullable=False, default="auto")
     finish_line_y = Column(Float, nullable=True)
     confirmation_mode = Column(String, nullable=False, default="hybrid_auto")

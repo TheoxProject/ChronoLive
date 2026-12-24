@@ -863,3 +863,133 @@ def test_pipeline_skips_unlocalized_ocr_and_isolates_fallback_crop() -> None:
     cons.add_vote(make_track(1, 1, bib_localized=True), ocr("42", 0.9), 150.0, 0.04, crop_bgr=np.full((40, 60, 3), 240, dtype=np.uint8))
     real_crops = cons.get_top_crops(1, k=5)
     assert len(real_crops) == 1 and not real_crops[0].get("is_fallback")
+
+
+# --------------------------------------------------------------------------------------
+# 10. Compute device parameter (auto / gpu / cpu) & OpenVINO cache
+# --------------------------------------------------------------------------------------
+
+
+def test_normalize_compute_device_and_torch_cpu_override(monkeypatch: pytest.MonkeyPatch) -> None:
+    from vision.types import normalize_compute_device, select_torch_device
+
+    assert normalize_compute_device(None) == "auto"
+    assert normalize_compute_device("") == "auto"
+    assert normalize_compute_device("AUTO") == "auto"
+    assert normalize_compute_device("cuda") == "gpu"
+    assert normalize_compute_device("GPU") == "gpu"
+    assert normalize_compute_device("cpu") == "cpu"
+    with pytest.raises(ValueError):
+        normalize_compute_device("tpu")
+
+    # Even if CUDA is available, explicit cpu MUST return "cpu".
+    fake_torch = _fake_module(
+        "torch",
+        cuda=_fake_module(
+            "cuda",
+            is_available=lambda: True,
+            get_device_properties=lambda _idx: types.SimpleNamespace(total_memory=4 * 1024**3),
+            set_per_process_memory_fraction=lambda _f, device=0: None,
+        ),
+    )
+    monkeypatch.setitem(sys.modules, "torch", fake_torch)
+    assert select_torch_device("cpu") == "cpu"
+    assert select_torch_device("gpu") == "cuda"
+    assert select_torch_device("auto") == "cuda"
+
+
+def test_yolo_openvino_device_mapping_and_cache(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import vision.detectors.yolo_detector as yd
+
+    ov_dir = tmp_path / "yolo26n_openvino_model"
+    ov_dir.mkdir()
+    (ov_dir / "yolo26n.xml").write_text("<net/>", encoding="utf-8")
+
+    state: dict[str, Any] = {"avail": ["CPU", "GPU"], "compiled_with": [], "props": []}
+
+    class FakeCore:
+        @property
+        def available_devices(self):
+            return state["avail"]
+
+        def set_property(self, props):
+            state["props"].append(dict(props))
+
+        def read_model(self, _path):
+            return object()
+
+        def compile_model(self, _model, device_name):
+            state["compiled_with"].append(device_name)
+            return types.SimpleNamespace(output=lambda _i: "out0")
+
+    monkeypatch.setitem(sys.modules, "openvino", _fake_module("openvino", Core=FakeCore))
+
+    # gpu -> GPU + CACHE_DIR set
+    det_gpu = yd.YOLOBibDetector("yolo26n_openvino", weights_dir=tmp_path, device="gpu")
+    st_gpu = det_gpu.load()
+    assert st_gpu.status == "available" and st_gpu.device == "gpu"
+    assert state["compiled_with"][-1] == "GPU"
+    assert any("CACHE_DIR" in p and ".ov_cache" in p["CACHE_DIR"] for p in state["props"])
+
+    # auto with GPU present -> AUTO
+    det_auto = yd.YOLOBibDetector("yolo26n_openvino", weights_dir=tmp_path, device="auto")
+    st_auto = det_auto.load()
+    assert st_auto.status == "available" and st_auto.device == "auto"
+    assert state["compiled_with"][-1] == "AUTO"
+
+    # cpu -> CPU even when GPU is present
+    det_cpu = yd.YOLOBibDetector("yolo26n_openvino", weights_dir=tmp_path, device="cpu")
+    st_cpu = det_cpu.load()
+    assert st_cpu.status == "available" and st_cpu.device == "cpu"
+    assert state["compiled_with"][-1] == "CPU"
+
+    # gpu when GPU absent -> graceful fallback to CPU with reason
+    state["avail"] = ["CPU"]
+    det_fb = yd.YOLOBibDetector("yolo26n_openvino", weights_dir=tmp_path, device="gpu")
+    st_fb = det_fb.load()
+    assert st_fb.status == "available" and st_fb.device == "cpu"
+    assert st_fb.reason is not None and "CPU" in st_fb.reason
+
+
+def test_rapidocr_onnx_gpu_parameter(monkeypatch: pytest.MonkeyPatch) -> None:
+    import enum
+    import vision.ocr.rapidocr_backend as rb
+
+    class EngineType(enum.Enum):
+        ONNXRUNTIME = "onnxruntime"
+        OPENVINO = "openvino"
+
+    class OCRVersion(enum.Enum):
+        PPOCRV6 = "PP-OCRv6"
+
+    class ModelType(enum.Enum):
+        TINY = "tiny"
+
+    inits: list[dict[str, Any]] = []
+
+    class FakeRapidOCR:
+        def __init__(self, params=None, **_kw):
+            inits.append(dict(params or {}))
+
+    monkeypatch.setitem(
+        sys.modules,
+        "rapidocr",
+        _fake_module("rapidocr", RapidOCR=FakeRapidOCR, EngineType=EngineType, OCRVersion=OCRVersion, ModelType=ModelType, __version__="3.x"),
+    )
+    monkeypatch.setitem(
+        sys.modules,
+        "onnxruntime",
+        _fake_module("onnxruntime", get_available_providers=lambda: ["CUDAExecutionProvider", "CPUExecutionProvider"]),
+    )
+    monkeypatch.setattr(rb.RapidOCRBackend, "is_available", lambda self: (True, None))
+
+    be_gpu = rb.RapidOCRBackend(engine_type="onnxruntime", device="gpu")
+    st_gpu = be_gpu.load()
+    assert st_gpu.status == "available" and st_gpu.device == "cuda"
+    assert inits[-1]["EngineConfig.onnxruntime.use_cuda"] is True
+    assert inits[-1]["Global.use_det"] is False and inits[-1]["Global.use_rec"] is True
+
+    be_cpu = rb.RapidOCRBackend(engine_type="onnxruntime", device="cpu")
+    st_cpu = be_cpu.load()
+    assert st_cpu.status == "available" and st_cpu.device == "cpu"
+    assert inits[-1]["EngineConfig.onnxruntime.use_cuda"] is False

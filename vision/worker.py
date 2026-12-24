@@ -11,7 +11,7 @@ from typing import Any, Callable, Optional
 import uuid
 
 from vision.sources import AndroidWebSocketSource, BoundedDropOldestQueue, OpenCVFrameSource
-from vision.types import BackendStatus, BibReadEvent, BibSide
+from vision.types import BackendStatus, BibReadEvent, BibSide, ComputeDevice, normalize_compute_device
 
 TrackEventCallback = Callable[..., None]
 
@@ -42,6 +42,7 @@ class VisionWorkerConfig:
     source_value: str = ""
     detector_backend: str = "yolo26n_openvino"
     ocr_backend: str = "rapidocr_openvino"
+    device: ComputeDevice = "auto"
     bib_side: BibSide = "auto"
     finish_line_y: Optional[float] = None
     roi_zone: Optional[tuple[float, float, float, float]] = None
@@ -349,7 +350,11 @@ class VisionWorker:
         else:
             from vision.detectors import create_detector  # noqa: PLC0415
 
-            det = create_detector(self.config.detector_backend, bib_side=self.config.bib_side)
+            det = create_detector(
+                self.config.detector_backend,
+                bib_side=self.config.bib_side,
+                device=normalize_compute_device(self.config.device),
+            )
             st = det.load()
             self._detector_status = st
             if st.status != "available":
@@ -376,7 +381,10 @@ class VisionWorker:
         else:
             from vision.ocr import create_ocr_backend  # noqa: PLC0415
 
-            ocr = create_ocr_backend(self.config.ocr_backend)
+            ocr = create_ocr_backend(
+                self.config.ocr_backend,
+                device=normalize_compute_device(self.config.device),
+            )
             st = ocr.load()
             self._ocr_status = st
             if st.status != "available":
@@ -647,6 +655,7 @@ class VisionWorker:
             bib_localizer = HybridBibLocalizer(
                 enable_text_det_fallback=self.config.enable_text_det_fallback,
                 engine_type=det_engine_type,
+                device=normalize_compute_device(self.config.device),
             )
             consensus = TrackConsensus(
                 start_list=self.config.start_list,
@@ -828,6 +837,16 @@ class VisionWorker:
                 "source_type": self.config.source_type,
                 "detector_backend": self.config.detector_backend,
                 "ocr_backend": self.config.ocr_backend,
+                "device": self.config.device,
+                "active_device": (
+                    self._detector_status.device
+                    if self._detector_status is not None and self._detector_status.device
+                    else (
+                        self._ocr_status.device
+                        if self._ocr_status is not None and self._ocr_status.device
+                        else "—"
+                    )
+                ),
                 "bib_side": self.config.bib_side,
                 "finish_line_y": self.config.finish_line_y,
                 "roi_zone": list(self.config.roi_zone) if self.config.roi_zone is not None else None,

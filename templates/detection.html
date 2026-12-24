@@ -124,6 +124,13 @@
                     <option value="center"{% if settings.bib_side == 'center' %} selected{% endif %}>Centre</option>
                     <option value="right"{% if settings.bib_side == 'right' %} selected{% endif %}>Droite</option>
                 </select>
+
+                <span class="cl-det-field-label">Calcul</span>
+                <select id="deviceSelect" class="cl-det-select" aria-label="Périphérique de calcul (CPU / GPU)">
+                    {% for dev in vision_env.compute_devices %}
+                        <option value="{{ dev.name }}"{% if dev.name == settings.device %} selected{% endif %}>{{ dev.label }}</option>
+                    {% endfor %}
+                </select>
             </div>
 
             <div class="cl-det-control-group">
@@ -456,6 +463,7 @@
                 source_value: document.getElementById("sourceValueInput").value,
                 detector_backend: document.getElementById("detectorSelect").value,
                 ocr_backend: document.getElementById("ocrSelect").value,
+                device: document.getElementById("deviceSelect").value,
                 bib_side: document.getElementById("bibSideSelect").value,
                 loop_video: document.getElementById("chkLoopVideo").checked,
                 replay_start_time: document.getElementById("replayStartInput").value,
@@ -492,6 +500,7 @@
         const patch = {
             detector_backend: document.getElementById("detectorSelect").value,
             ocr_backend: document.getElementById("ocrSelect").value,
+            device: document.getElementById("deviceSelect").value,
             bib_side: document.getElementById("bibSideSelect").value
         };
         try {
@@ -1002,6 +1011,10 @@
         if (chkDetFb && document.activeElement !== chkDetFb && typeof s.enable_text_det_fallback === "boolean") {
             chkDetFb.checked = s.enable_text_det_fallback;
         }
+        const deviceSel = document.getElementById("deviceSelect");
+        if (deviceSel && document.activeElement !== deviceSel && s.device) {
+            deviceSel.value = s.device;
+        }
 
         if (data.roster_count > 0) {
             document.getElementById("rosterHintTag").textContent = data.roster_count + " dossards inscrits";
@@ -1012,7 +1025,10 @@
         renderAudit(data.audit_history || []);
 
         // Telemetry strip
-        document.getElementById("metSource").textContent = (w.state || "idle") + " · " + (w.resolution || "—");
+        const devLabel = (w.active_device && w.active_device !== "—")
+            ? (" · " + String(w.active_device).toUpperCase())
+            : "";
+        document.getElementById("metSource").textContent = (w.state || "idle") + devLabel + " · " + (w.resolution || "—");
         document.getElementById("metFps").textContent =
             Number(w.capture_fps || 0).toFixed(1) + " / " + Number(w.inference_fps || 0).toFixed(1) + " FPS";
         document.getElementById("metDet").textContent =
@@ -1040,6 +1056,7 @@
     document.getElementById("sourceTypeSelect").addEventListener("change", onSourceTypeChange);
     document.getElementById("detectorSelect").addEventListener("change", onLiveBackendSettingChange);
     document.getElementById("ocrSelect").addEventListener("change", onLiveBackendSettingChange);
+    document.getElementById("deviceSelect").addEventListener("change", onLiveBackendSettingChange);
     document.getElementById("bibSideSelect").addEventListener("change", onLiveBackendSettingChange);
     document.getElementById("btnSaveThresholds").addEventListener("click", saveThresholds);
     document.getElementById("btnToggleAdvanced").addEventListener("click", function () {

@@ -189,6 +189,7 @@ cython_debug/
 *.pt
 *.onnx
 *_openvino_model/
+.ov_cache/
 detection/models/
 vision/models/
 weights/
