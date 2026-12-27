@@ -21,6 +21,20 @@ if TYPE_CHECKING:
 
 _SPLIT_RE = re.compile(r"[,;\s]+")
 
+# Symmetric visual confusion weights for cycling bib digits under blur/tilt/folds.
+DIGIT_CONFUSION_PRIORS: dict[str, tuple[tuple[str, float], ...]] = {
+    "0": (("8", 0.35), ("6", 0.35), ("9", 0.20)),
+    "1": (("7", 0.35), ("4", 0.20)),
+    "2": (("7", 0.20), ("3", 0.15)),
+    "3": (("8", 0.35), ("9", 0.20), ("2", 0.15)),
+    "4": (("1", 0.20), ("9", 0.20)),
+    "5": (("6", 0.35), ("8", 0.20)),
+    "6": (("5", 0.35), ("8", 0.35), ("0", 0.35)),
+    "7": (("1", 0.35), ("2", 0.20)),
+    "8": (("3", 0.35), ("6", 0.35), ("0", 0.35), ("5", 0.20), ("9", 0.20)),
+    "9": (("8", 0.20), ("3", 0.20), ("4", 0.20), ("0", 0.20)),
+}
+
 
 def load_start_list(source: str | Path) -> set[str]:
     """Load valid bib numbers from a CSV/TXT file or a comma/whitespace-separated string.
@@ -442,6 +456,7 @@ class TrackConsensus:
         crop_bgr: Optional["np.ndarray"] = None,
         frame_height: Optional[int] = None,
         frame_width: Optional[int] = None,
+        weight_scale: float = 1.0,
     ) -> Optional[VoteSample]:
         """Record an OCR observation for ``track`` if it yields 1..``max_digits`` digits."""
         self.update_track_sighting(
@@ -458,7 +473,15 @@ class TrackConsensus:
         ocr_conf = max(0.0, float(ocr_result.confidence))
         sharpness_norm = sharp / (sharp + 80.0)
         loc_bonus = 1.15 if track.bib_localized else 1.0
-        weight = sharpness_norm * det_conf * ocr_conf * loc_bonus
+        scale = max(0.05, float(weight_scale))
+        weight = sharpness_norm * det_conf * ocr_conf * loc_bonus * scale
+
+        raw_cc = getattr(ocr_result, "char_confidences", None)
+        if raw_cc is not None and len(raw_cc) == len(cleaned):
+            char_confs = tuple(float(max(0.05, min(1.0, float(c)))) for c in raw_cc)
+        else:
+            clamped_c = float(max(0.05, min(1.0, ocr_conf)))
+            char_confs = tuple([clamped_c] * len(cleaned))
 
         crop_shape: tuple[int, int] = (
             (int(crop_bgr.shape[0]), int(crop_bgr.shape[1]))
@@ -476,6 +499,7 @@ class TrackConsensus:
             bib_localized=bool(track.bib_localized),
             weight=weight,
             crop_shape=crop_shape,
+            char_confidences=char_confs,
         )
         rec.votes.append(sample)
 
@@ -541,6 +565,64 @@ class TrackConsensus:
         """Return all accepted vote samples recorded for ``track_id``."""
         rec = self._records.get(self.resolve_track_id(track_id))
         return list(rec.votes) if rec is not None else []
+
+    def _fuse_character_positions(
+        self,
+        votes: list[VoteSample],
+    ) -> Optional[tuple[str, float, float]]:
+        """Fuse per-position digit probabilities + confusion priors across disagreeing votes.
+
+        Returns ``(fused_bib, fused_position_agreement, dom_total_weight)`` or ``None``.
+        """
+        if len(votes) < 2:
+            return None
+
+        len_weights: dict[int, float] = {}
+        for v in votes:
+            lv = len(v.text)
+            if 1 <= lv <= self.max_digits:
+                len_weights[lv] = len_weights.get(lv, 0.0) + max(v.weight, 1e-6)
+        if not len_weights:
+            return None
+
+        dom_len = max(len_weights.items(), key=lambda kv: kv[1])[0]
+        dom_votes = [v for v in votes if len(v.text) == dom_len]
+        if len(dom_votes) < 2:
+            return None
+
+        pos_scores: list[list[float]] = [[0.0] * 10 for _ in range(dom_len)]
+        dom_total_w = 0.0
+        for v in dom_votes:
+            w = max(v.weight, 1e-6)
+            dom_total_w += w
+            cc = v.char_confidences if (v.char_confidences and len(v.char_confidences) == dom_len) else None
+            for pos, ch in enumerate(v.text):
+                d_idx = ord(ch) - ord("0")
+                if not (0 <= d_idx <= 9):
+                    continue
+                c_p = float(cc[pos]) if cc is not None else float(max(0.05, min(1.0, v.ocr_confidence)))
+                pos_scores[pos][d_idx] += w * c_p
+                residual = w * max(0.0, 1.0 - c_p)
+                if residual > 0.0:
+                    for alt_ch, prior_w in DIGIT_CONFUSION_PRIORS.get(ch, ()):
+                        pos_scores[pos][ord(alt_ch) - ord("0")] += residual * prior_w
+
+        fused_chars: list[str] = []
+        pos_agreements: list[float] = []
+        for pos in range(dom_len):
+            row = pos_scores[pos]
+            row_sum = sum(row)
+            if row_sum <= 0.0:
+                return None
+            best_d = max(range(10), key=lambda d: row[d])
+            fused_chars.append(str(best_d))
+            pos_agreements.append(row[best_d] / row_sum)
+
+        fused_bib = self._normalize_digits("".join(fused_chars))
+        if not fused_bib:
+            return None
+        mean_pos_agr = sum(pos_agreements) / float(len(pos_agreements))
+        return fused_bib, float(mean_pos_agr), float(dom_total_w)
 
     def get_event(self, track_id: int) -> BibReadEvent:
         """Compute the consensus ``BibReadEvent`` for a tracked rider."""
@@ -610,23 +692,45 @@ class TrackConsensus:
             else:
                 boosted_weights[bib] = w
 
+        # Character-level position fusion resolves multi-way partial-blur ties (e.g., 13 / 78 / 18 -> 18).
+        total_raw_w = sum(raw_weights.values())
+        char_fusion_winner: Optional[tuple[str, float]] = None
+        if len(raw_weights) >= 2 and total_raw_w > 0.0:
+            fused = self._fuse_character_positions(rec.votes)
+            if fused is not None:
+                fused_bib, fused_agr, dom_total_w = fused
+                existing_share = raw_weights.get(fused_bib, 0.0) / total_raw_w
+                in_roster = self.start_list is not None and fused_bib in self.start_list
+                if fused_agr >= 0.55 and (existing_share < 0.50 or in_roster):
+                    bonus = 0.85 * dom_total_w * fused_agr
+                    if in_roster:
+                        bonus *= self.start_list_boost
+                    boosted_weights[fused_bib] = boosted_weights.get(fused_bib, 0.0) + bonus
+                    counts.setdefault(fused_bib, 0)
+                    char_fusion_winner = (fused_bib, fused_agr)
+
         ranked = sorted(
             boosted_weights.items(),
-            key=lambda kv: (kv[1], counts[kv[0]], kv[0]),
+            key=lambda kv: (kv[1], counts.get(kv[0], 0), kv[0]),
             reverse=True,
         )
         winner_bib, winner_boosted = ranked[0]
         total_boosted = sum(boosted_weights.values())
         votes_count = len(rec.votes)
 
-        agreement_ratio = counts[winner_bib] / votes_count
+        agreement_ratio = counts.get(winner_bib, 0) / votes_count
         weighted_agreement = (winner_boosted / total_boosted) if total_boosted > 0.0 else 0.0
 
         # Weighted mean OCR confidence of the winning bib combined with weighted agreement
         winner_raw_w = sum(max(v.weight, 1e-12) for v in rec.votes if v.text == winner_bib)
-        winner_mean_ocr_conf = (
-            conf_weighted_sum[winner_bib] / winner_raw_w if winner_raw_w > 0.0 else 0.0
-        )
+        if winner_raw_w > 0.0:
+            winner_mean_ocr_conf = conf_weighted_sum[winner_bib] / winner_raw_w
+        elif char_fusion_winner is not None and char_fusion_winner[0] == winner_bib:
+            # Synthesized purely from per-position consensus across partial reads.
+            winner_mean_ocr_conf = float(min(0.95, char_fusion_winner[1]))
+            weighted_agreement = max(weighted_agreement, float(char_fusion_winner[1]))
+        else:
+            winner_mean_ocr_conf = 0.0
         confidence = float(max(0.0, min(1.0, weighted_agreement * winner_mean_ocr_conf)))
 
         if self.start_list is None:

@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     import numpy as np
 
 BibSide = Literal["auto", "left", "center", "right"]
-BibLocSource = Literal["none", "cv", "mem", "det"]
+BibLocSource = Literal["none", "cv", "mem", "det", "plate"]
 CrossingDirection = Literal["any", "positive", "negative"]
 VALID_CROSSING_DIRECTIONS: tuple[CrossingDirection, ...] = ("any", "positive", "negative")
 ComputeDevice = Literal["auto", "cpu", "gpu"]
@@ -174,6 +174,7 @@ class VoteSample:
     bib_localized: bool
     weight: float
     crop_shape: tuple[int, int]
+    char_confidences: Optional[tuple[float, ...]] = None
 
 
 @dataclass

@@ -191,6 +191,7 @@ class VisionSettings(Base):
     require_start_list_for_auto = Column(Boolean, nullable=False, default=True)
     duplicate_bib_cooldown_s = Column(Float, nullable=False, default=30.0)
     enable_text_det_fallback = Column(Boolean, nullable=False, default=True)
+    enable_dataset_logging = Column(Boolean, nullable=False, default=False)
     roi_zone_json = Column(Text, nullable=True)
     updated_at = Column(DateTime, nullable=False, default=datetime.now)
 

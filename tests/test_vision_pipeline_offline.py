@@ -187,6 +187,7 @@ LIGHT_VISION_MODULES = (
     "vision.types",
     "vision.appearance",
     "vision.availability",
+    "vision.dataset_logger",
     "vision.bib_localizer",
     "vision.preprocess",
     "vision.tracking",

@@ -19,10 +19,11 @@ from vision.preprocess import (
     SharpnessGate,
     compute_laplacian_sharpness,
     extract_and_deskew_bib_crop,
+    generate_refinement_variants,
     preprocess_bib_crop,
 )
 from vision.tracking import ByteTrackTracker, ExpiredTrackInfo
-from vision.types import BBox, BibReadEvent, BibSide, resolve_video_path
+from vision.types import BBox, BibReadEvent, BibSide, TrackState, resolve_video_path
 
 
 def _percentile(values: list[float], q: float) -> float:
@@ -91,6 +92,8 @@ class PipelineRunResult:
     id_stability_score: float = 0.0
     warmup_ms: float = 0.0
     stitched_tracks_count: int = 0
+    pass2_refinements_count: int = 0
+    pass2_resolved_count: int = 0
 
 
 @dataclass
@@ -296,6 +299,8 @@ class BibCapturePipeline:
         skip_unlocalized_ocr: bool = True,
         enable_tracklet_stitching: bool = True,
         stitch_window_s: float = 3.0,
+        enable_pass2_refinement: bool = True,
+        secondary_ocr_backend: Optional[Any] = None,
     ) -> None:
         self.detector = detector
         self.ocr_backend = ocr_backend
@@ -314,6 +319,8 @@ class BibCapturePipeline:
         )
         self.skip_unlocalized_ocr = bool(skip_unlocalized_ocr)
         self.enable_tracklet_stitching = bool(enable_tracklet_stitching)
+        self.enable_pass2_refinement = bool(enable_pass2_refinement)
+        self.secondary_ocr_backend = secondary_ocr_backend
         self.stitcher = (
             TrackletStitcher(
                 stitch_window_s=stitch_window_s,
@@ -325,6 +332,9 @@ class BibCapturePipeline:
         self._track_hits: dict[int, int] = {}
         self._track_gaps: dict[int, int] = {}
         self._track_last_seen: dict[int, int] = {}
+        self._pass2_refined_ids: set[int] = set()
+        self.pass2_refinements_count: int = 0
+        self.pass2_resolved_count: int = 0
 
     @property
     def stitched_tracks_count(self) -> int:
@@ -345,6 +355,9 @@ class BibCapturePipeline:
         self._track_hits.clear()
         self._track_gaps.clear()
         self._track_last_seen.clear()
+        self._pass2_refined_ids.clear()
+        self.pass2_refinements_count = 0
+        self.pass2_resolved_count = 0
 
     def _update_track_sighting(
         self,
@@ -600,6 +613,10 @@ class BibCapturePipeline:
         if reactivated_ids:
             expired_track_ids = [eid for eid in expired_track_ids if eid not in reactivated_ids]
 
+        # Run Pass-2 deferred refinement on ambiguous expiring tracks before emitting final events.
+        for eid in expired_track_ids:
+            self.refine_ambiguous_track(eid)
+
         e2e_ms = (time.perf_counter() - t_e2e_start) * 1000.0
         return {
             "frame_idx": int(frame_idx),
@@ -617,8 +634,93 @@ class BibCapturePipeline:
             "stitched_merges": stitched_merges,
         }
 
+    def refine_ambiguous_track(self, track_id: int) -> bool:
+        """Pass-2 deferred multi-variant OCR re-read on ambiguous finalizing tracks."""
+        if not self.enable_pass2_refinement or self.ocr_backend is None:
+            return False
+        cid = (
+            self.consensus.resolve_track_id(track_id)
+            if hasattr(self.consensus, "resolve_track_id")
+            else int(track_id)
+        )
+        if cid in self._pass2_refined_ids or not self.consensus.has_track(cid):
+            return False
+
+        ev_before = self.consensus.get_event(cid)
+        # Skip cleanly confirmed tracks with strong agreement (zero overhead).
+        if ev_before.status == "confirmed" and ev_before.weighted_agreement >= 0.75:
+            return False
+
+        crops = [
+            c
+            for c in self.consensus.get_top_crops(cid, k=2)
+            if not c.get("is_fallback") and c.get("crop_bgr") is not None and getattr(c.get("crop_bgr"), "size", 0) > 0
+        ]
+        if not crops:
+            return False
+
+        self._pass2_refined_ids.add(cid)
+        self.pass2_refinements_count += 1
+
+        backends = [self.ocr_backend]
+        if self.secondary_ocr_backend is not None:
+            backends.append(self.secondary_ocr_backend)
+
+        for entry in crops:
+            raw_crop = entry["crop_bgr"]
+            sharpness = float(entry.get("sharpness", 60.0))
+            fidx = int(entry.get("frame_idx", ev_before.best_frame_idx))
+            ts_s = float(entry.get("timestamp_s", ev_before.last_seen_ts_s))
+            det_conf = float(entry.get("det_confidence", 0.85))
+            dummy_track = TrackState(
+                track_id=cid,
+                rider_bbox=BBox(0.0, 0.0, 100.0, 200.0),
+                bib_bbox=BBox(0.0, 0.0, 50.0, 30.0),
+                confidence=det_conf,
+                frame_idx=fidx,
+                hits=1,
+                age=1,
+                time_since_update=0,
+                bib_localized=True,
+            )
+            variants = generate_refinement_variants(raw_crop, self.preprocess_config)
+            for variant in variants:
+                for backend in backends:
+                    try:
+                        res = backend.read(variant)
+                    except Exception:
+                        continue
+                    if res is not None and res.text:
+                        try:
+                            self.consensus.add_vote(
+                                dummy_track,
+                                res,
+                                sharpness,
+                                ts_s,
+                                crop_bgr=None,
+                                weight_scale=0.65,
+                            )
+                        except TypeError:
+                            self.consensus.add_vote(
+                                dummy_track,
+                                res,
+                                sharpness,
+                                ts_s,
+                                crop_bgr=None,
+                            )
+
+        ev_after = self.consensus.get_event(cid)
+        improved = (ev_before.status != "confirmed" and ev_after.status == "confirmed") or (
+            not ev_before.bib_number and bool(ev_after.bib_number)
+        )
+        if improved:
+            self.pass2_resolved_count += 1
+        return improved
+
     def finalize(self) -> list[BibReadEvent]:
-        """Finalize consensus voting across all seen tracks."""
+        """Finalize consensus voting across all seen tracks (running Pass-2 on ambiguous ones)."""
+        for tid in list(self.consensus.get_all_track_ids()):
+            self.refine_ambiguous_track(tid)
         return self.consensus.finalize_all()
 
     def _compute_id_stability_score(self, events: list[BibReadEvent]) -> float:
@@ -772,4 +874,6 @@ class BibCapturePipeline:
             id_stability_score=id_stability_score,
             warmup_ms=warmup_ms,
             stitched_tracks_count=self.stitched_tracks_count,
+            pass2_refinements_count=self.pass2_refinements_count,
+            pass2_resolved_count=self.pass2_resolved_count,
         )

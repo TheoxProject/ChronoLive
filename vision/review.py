@@ -20,6 +20,7 @@ from config import COURSES_DIR, STATUT_ARRIVE, STATUT_PRET
 import database as db_module
 from models import Arrivee, Coureur, VisionDetection, VisionSettings
 from vision.availability import get_default_backends, get_default_device
+from vision.dataset_logger import ActiveLearningDatasetLogger
 from vision.types import BibReadEvent, VALID_CROSSING_DIRECTIONS, normalize_compute_device
 
 CONFIRMATION_MODES: tuple[str, ...] = ("manual_only", "hybrid_auto", "auto_all")
@@ -200,10 +201,14 @@ class CommissaireReviewEngine:
         *,
         on_change: Optional[Callable[[], None]] = None,
         crops_root: Optional[Path] = None,
+        dataset_root: Optional[Path] = None,
+        frame_lookup: Optional[Callable[[int], Optional[bytes]]] = None,
     ) -> None:
         self._lock = threading.RLock()
         self._on_change = on_change
         self._crops_root = Path(crops_root) if crops_root is not None else (COURSES_DIR / "vision_crops")
+        self.dataset_logger = ActiveLearningDatasetLogger(dataset_root=dataset_root)
+        self._frame_lookup = frame_lookup
         self._revision = 0
 
         default_det, default_ocr = get_default_backends()
@@ -224,6 +229,7 @@ class CommissaireReviewEngine:
             "require_start_list_for_auto": True,
             "duplicate_bib_cooldown_s": 30.0,
             "enable_text_det_fallback": True,
+            "enable_dataset_logging": False,
             "roi_zone": None,
         }
         self._mem_detections: dict[tuple[str, int], _MemoryDetection] = {}
@@ -305,6 +311,11 @@ class CommissaireReviewEngine:
                         "ALTER TABLE vision_settings "
                         "ADD COLUMN crossing_direction VARCHAR NOT NULL DEFAULT 'any'"
                     )
+                if "enable_dataset_logging" not in cols:
+                    conn.exec_driver_sql(
+                        "ALTER TABLE vision_settings "
+                        "ADD COLUMN enable_dataset_logging BOOLEAN NOT NULL DEFAULT 0"
+                    )
         except Exception:
             pass
         return True
@@ -357,6 +368,7 @@ class CommissaireReviewEngine:
             "require_start_list_for_auto": bool(row.require_start_list_for_auto),
             "duplicate_bib_cooldown_s": float(row.duplicate_bib_cooldown_s),
             "enable_text_det_fallback": bool(getattr(row, "enable_text_det_fallback", True)),
+            "enable_dataset_logging": bool(getattr(row, "enable_dataset_logging", False)),
             "roi_zone": roi_zone,
         }
 
@@ -485,6 +497,8 @@ class CommissaireReviewEngine:
             validated["require_start_list_for_auto"] = bool(updates["require_start_list_for_auto"])
         if "enable_text_det_fallback" in updates:
             validated["enable_text_det_fallback"] = bool(updates["enable_text_det_fallback"])
+        if "enable_dataset_logging" in updates:
+            validated["enable_dataset_logging"] = bool(updates["enable_dataset_logging"])
         if "duplicate_bib_cooldown_s" in updates and updates["duplicate_bib_cooldown_s"] is not None:
             cooldown = float(updates["duplicate_bib_cooldown_s"])
             if cooldown < 0.0:
@@ -1231,6 +1245,18 @@ class CommissaireReviewEngine:
                 session.commit()
                 self._record_accepted_bib(bib_str, row.id, row.locked_timestamp)
                 self._undo_stack.append(row.id)
+                log_meta = {
+                    "session_id": row.session_id,
+                    "track_id": row.track_id,
+                    "raw_bib": row.raw_detected_bib,
+                    "final_bib": bib_str,
+                    "decision": row.decision,
+                    "confidence": float(row.confidence or 0.0),
+                    "votes_count": int(row.votes_count or 0),
+                    "crossing_frame": row.crossing_frame,
+                    "best_frame_idx": row.best_frame_idx,
+                    "locked_timestamp": row.locked_timestamp,
+                }
                 roster = self.load_race_roster()
                 result = self._serialize_db_row(row, roster)
             except Exception:
@@ -1238,6 +1264,39 @@ class CommissaireReviewEngine:
                 raise
             finally:
                 session.close()
+
+        # Opt-in active-learning dataset capture (best-effort; never interrupts race timing).
+        try:
+            if self.get_settings().get("enable_dataset_logging"):
+                crop_jpegs: list[bytes] = []
+                for idx in range(5):
+                    jpg = self.get_crop_jpeg(log_meta["session_id"], int(log_meta["track_id"]), idx)
+                    if jpg:
+                        crop_jpegs.append(jpg)
+                frame_jpg: Optional[bytes] = None
+                target_fidx = (
+                    log_meta["crossing_frame"]
+                    if log_meta["crossing_frame"] is not None
+                    else log_meta["best_frame_idx"]
+                )
+                if self._frame_lookup is not None and target_fidx is not None:
+                    frame_jpg = self._frame_lookup(int(target_fidx))
+                self.dataset_logger.log_validated_sample(
+                    race_stem=self._active_race_stem(),
+                    session_id=str(log_meta["session_id"]),
+                    track_id=int(log_meta["track_id"]),
+                    raw_bib=log_meta["raw_bib"],
+                    final_bib=str(log_meta["final_bib"]),
+                    decision=str(log_meta["decision"]),
+                    confidence=float(log_meta["confidence"]),
+                    votes_count=int(log_meta["votes_count"]),
+                    crossing_frame=log_meta["crossing_frame"],
+                    locked_timestamp=log_meta["locked_timestamp"],
+                    crop_jpegs=crop_jpegs,
+                    frame_jpeg=frame_jpg,
+                )
+        except Exception:
+            pass
 
         self._bump()
         return result

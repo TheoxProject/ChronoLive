@@ -196,6 +196,7 @@ weights/
 
 # ChronoLive — captures visuelles de course (non versionnées)
 courses/vision_crops/
+courses/vision_dataset/
 
 # ChronoLive — fichiers locaux / diagnostics
 kernel.errors.txt

@@ -411,7 +411,7 @@ class HybridBibLocalizer:
             if text_det_localizer is not None
             else RapidOCRTextBoxLocalizer(engine_type=engine_type, device=self.requested_device)
         )
-        self._stats: dict[str, int] = {"cv": 0, "mem": 0, "det": 0, "miss": 0}
+        self._stats: dict[str, int] = {"cv": 0, "mem": 0, "det": 0, "plate": 0, "miss": 0}
 
     def set_enable_text_det_fallback(self, enabled: bool) -> None:
         self.enable_text_det_fallback = bool(enabled)
@@ -428,6 +428,7 @@ class HybridBibLocalizer:
             BibLocalizationResult,
             compute_torso_search_roi,
             localize_bib_in_torso,
+            localize_frame_plate,
         )
 
         img_h, img_w = frame_bgr.shape[:2]
@@ -476,6 +477,14 @@ class HybridBibLocalizer:
                 self._stats["det"] += 1
                 return det_res
 
+        # Stage 4: Bike frame-plate ROI fallback when torso bib is hidden & bicycle box exists.
+        bike_box = getattr(track, "bicycle_bbox", None)
+        if bike_box is not None:
+            plate_res = localize_frame_plate(frame_bgr, bike_box, track.rider_bbox)
+            if plate_res.localized:
+                self._stats["plate"] = self._stats.get("plate", 0) + 1
+                return plate_res
+
         self._stats["miss"] += 1
         return BibLocalizationResult(
             bib_bbox=search_bbox,
@@ -494,13 +503,15 @@ class HybridBibLocalizer:
         cv_n = self._stats.get("cv", 0)
         mem_n = self._stats.get("mem", 0)
         det_n = self._stats.get("det", 0)
+        plate_n = self._stats.get("plate", 0)
         miss_n = self._stats.get("miss", 0)
-        total = cv_n + mem_n + det_n + miss_n
-        hits = cv_n + mem_n + det_n
+        total = cv_n + mem_n + det_n + plate_n + miss_n
+        hits = cv_n + mem_n + det_n + plate_n
         return {
             "cv": cv_n,
             "mem": mem_n,
             "det": det_n,
+            "plate": plate_n,
             "miss": miss_n,
             "total": total,
             "hit_rate": round(float(hits) / float(total), 4) if total > 0 else 0.0,
@@ -516,7 +527,7 @@ class HybridBibLocalizer:
         self.memory.reset()
         if self._text_det is not None and hasattr(self._text_det, "reset"):
             self._text_det.reset()
-        self._stats = {"cv": 0, "mem": 0, "det": 0, "miss": 0}
+        self._stats = {"cv": 0, "mem": 0, "det": 0, "plate": 0, "miss": 0}
 
     def close(self) -> None:
         self.memory.reset()

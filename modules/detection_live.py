@@ -79,7 +79,16 @@ class VisionService:
         self._event_cond = threading.Condition()
         self._worker: Any = None
         self._last_start_params: dict[str, Any] = {}
-        self.review = CommissaireReviewEngine(on_change=self._notify_sse)
+        self.review = CommissaireReviewEngine(
+            on_change=self._notify_sse,
+            frame_lookup=self._lookup_ring_frame,
+        )
+
+    def _lookup_ring_frame(self, frame_idx: int) -> Optional[bytes]:
+        worker = self.get_worker()
+        if worker is None or not hasattr(worker, "get_ring_frame_jpeg"):
+            return None
+        return worker.get_ring_frame_jpeg(int(frame_idx))
 
     def _notify_sse(self) -> None:
         with self._event_cond:

@@ -548,6 +548,12 @@ class VisionWorker:
         if not consensus.has_track(track_id):
             return
 
+        if is_final and hasattr(self._pipeline, "refine_ambiguous_track"):
+            try:
+                self._pipeline.refine_ambiguous_track(track_id)
+            except Exception:
+                pass
+
         ev: BibReadEvent = consensus.get_event(track_id)
         if not is_final:
             should_emit = (ev.status == "confirmed") or (ev.crossing_ts_s is not None)
@@ -1067,6 +1073,16 @@ class VisionWorker:
                 "sharpness_skips": self._sharpness_skips,
                 "stitched_tracks": (
                     int(getattr(self._pipeline, "stitched_tracks_count", 0))
+                    if self._pipeline is not None
+                    else 0
+                ),
+                "pass2_refinements": (
+                    int(getattr(self._pipeline, "pass2_refinements_count", 0))
+                    if self._pipeline is not None
+                    else 0
+                ),
+                "pass2_resolved": (
+                    int(getattr(self._pipeline, "pass2_resolved_count", 0))
                     if self._pipeline is not None
                     else 0
                 ),

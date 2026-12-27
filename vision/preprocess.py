@@ -741,3 +741,157 @@ def preprocess_bib_crop(
         )
 
     return img
+
+
+def compute_frame_plate_search_roi(
+    bicycle_bbox: BBox,
+    rider_bbox: Optional[BBox],
+    img_w: int,
+    img_h: int,
+) -> BBox:
+    """Compute the under-saddle / top-tube search ROI for FFC/UCI bike frame plates."""
+    clamped_bike = bicycle_bbox.clamp(img_w, img_h)
+    bw = clamped_bike.width
+    bh = clamped_bike.height
+    x1 = clamped_bike.x1 + 0.15 * bw
+    x2 = clamped_bike.x1 + 0.85 * bw
+    y1 = clamped_bike.y1
+    y2 = clamped_bike.y1 + 0.55 * bh
+    if rider_bbox is not None:
+        # Extend slightly upward toward the saddle post if rider box overlaps above bike top.
+        y1 = min(y1, max(0.0, rider_bbox.y1 + 0.55 * rider_bbox.height))
+    return BBox(x1=x1, y1=y1, x2=x2, y2=y2).clamp(img_w, img_h)
+
+
+def localize_frame_plate(
+    frame_bgr: np.ndarray,
+    bicycle_bbox: BBox,
+    rider_bbox: Optional[BBox] = None,
+) -> BibLocalizationResult:
+    """Locate an under-saddle/top-tube race frame plate inside ``bicycle_bbox``."""
+    img_h, img_w = frame_bgr.shape[:2]
+    search_bbox = compute_frame_plate_search_roi(bicycle_bbox, rider_bbox, img_w, img_h)
+    roi_crop = search_bbox.crop_from(frame_bgr)
+    if roi_crop.size == 0 or roi_crop.shape[0] < 10 or roi_crop.shape[1] < 10:
+        return BibLocalizationResult(
+            bib_bbox=search_bbox,
+            search_bbox=search_bbox,
+            localized=False,
+            source="none",
+        )
+
+    if roi_crop.ndim == 2:
+        roi_bgr = cv2.cvtColor(roi_crop, cv2.COLOR_GRAY2BGR)
+    elif roi_crop.shape[2] == 4:
+        roi_bgr = cv2.cvtColor(roi_crop, cv2.COLOR_BGRA2BGR)
+    else:
+        roi_bgr = roi_crop
+
+    hsv = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2HSV)
+    gray = cv2.cvtColor(roi_bgr, cv2.COLOR_BGR2GRAY)
+    s_ch = hsv[:, :, 1]
+    v_ch = hsv[:, :, 2]
+
+    roi_h, roi_w = roi_bgr.shape[:2]
+    roi_area = float(roi_h * roi_w)
+    ox1 = float(int(np.floor(search_bbox.x1)))
+    oy1 = float(int(np.floor(search_bbox.y1)))
+    ref_box = rider_bbox.clamp(img_w, img_h) if rider_bbox is not None else bicycle_bbox.clamp(img_w, img_h)
+
+    best_score = -1.0
+    best_pts: Optional[np.ndarray] = None
+    best_angle = 0.0
+    low_sat = s_ch <= 105
+    for v_thr in (120, 155):
+        binary = (low_sat & (v_ch >= v_thr)).astype(np.uint8) * 255
+        binary = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, _KERNEL_CLOSE)
+        binary = cv2.morphologyEx(binary, cv2.MORPH_OPEN, _KERNEL_OPEN)
+        score, cand = _score_oriented_white_quads(
+            binary,
+            gray,
+            roi_area,
+            roi_h,
+            roi_w,
+            ref_box,
+            ox1,
+            oy1,
+            "auto",
+            0.0,
+        )
+        if cand is not None and score > best_score:
+            best_score = score
+            best_pts, best_angle, _ = cand
+
+    if best_pts is None:
+        return BibLocalizationResult(
+            bib_bbox=search_bbox,
+            search_bbox=search_bbox,
+            localized=False,
+            source="none",
+        )
+
+    padded_roi_quad = _expand_oriented_quad(best_pts, 0.12, 0.12, best_angle)
+    frame_quad = tuple(
+        (max(0.0, min(float(img_w), ox1 + px)), max(0.0, min(float(img_h), oy1 + py)))
+        for px, py in padded_roi_quad
+    )
+    xs = [p[0] for p in frame_quad]
+    ys = [p[1] for p in frame_quad]
+    tight_bbox = BBox(x1=min(xs), y1=min(ys), x2=max(xs), y2=max(ys)).clamp(img_w, img_h)
+    if tight_bbox.width < 8.0 or tight_bbox.height < 8.0:
+        return BibLocalizationResult(
+            bib_bbox=search_bbox,
+            search_bbox=search_bbox,
+            localized=False,
+            source="none",
+        )
+
+    return BibLocalizationResult(
+        bib_bbox=tight_bbox,
+        search_bbox=search_bbox,
+        localized=True,
+        source="plate",
+        score=float(max(0.0, min(1.0, best_score))),
+        angle_deg=float(best_angle),
+        quad=frame_quad,
+    )
+
+
+def generate_refinement_variants(
+    raw_crop_bgr: np.ndarray,
+    base_config: Optional[PreprocessConfig] = None,
+) -> list[np.ndarray]:
+    """Generate targeted Pass-2 OCR crop variants (high-contrast wide + mild +/-8 deg deskew)."""
+    if raw_crop_bgr is None or raw_crop_bgr.size == 0:
+        return []
+    cfg = base_config if base_config is not None else PreprocessConfig()
+    variants: list[np.ndarray] = []
+
+    # Variant 1: stronger CLAHE + wider target aspect for dense 3-4 digit bibs.
+    high_contrast_cfg = PreprocessConfig(
+        enable_letterbox=cfg.enable_letterbox,
+        target_size=(max(160, cfg.target_size[0]), max(64, cfg.target_size[1])),
+        border_value=cfg.border_value,
+        enable_clahe=True,
+        clahe_clip=max(3.5, cfg.clahe_clip),
+        enable_sharpen=True,
+        upscale_min_height=max(40, cfg.upscale_min_height),
+    )
+    variants.append(preprocess_bib_crop(raw_crop_bgr, high_contrast_cfg))
+
+    # Variants 2 & 3: +/- 8 degree rotation sweep for slightly tilted lower-back/hip bibs.
+    h, w = raw_crop_bgr.shape[:2]
+    if h >= 8 and w >= 8:
+        center = (w * 0.5, h * 0.5)
+        for angle in (-8.0, 8.0):
+            rot_mat = cv2.getRotationMatrix2D(center, angle, 1.0)
+            rotated = cv2.warpAffine(
+                raw_crop_bgr,
+                rot_mat,
+                (w, h),
+                flags=cv2.INTER_CUBIC,
+                borderMode=cv2.BORDER_REPLICATE,
+            )
+            variants.append(preprocess_bib_crop(rotated, cfg))
+
+    return variants

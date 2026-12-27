@@ -169,6 +169,10 @@
                     <input type="checkbox" id="chkTextDetFallback"{% if settings.enable_text_det_fallback %} checked{% endif %}>
                     Détecteur texte ONNX en secours (si localisation CV échoue)
                 </label>
+                <label class="cl-det-check-pill cl-vis-check-tall">
+                    <input type="checkbox" id="chkDatasetLogging"{% if settings.enable_dataset_logging %} checked{% endif %}>
+                    Journaliser les validations pour l'entraînement IA (dataset local)
+                </label>
                 <div class="cl-vis-drawer-actions">
                     <button type="button" class="cl-det-btn cl-det-btn--primary" id="btnSaveThresholds">Appliquer à chaud</button>
                 </div>
@@ -1226,6 +1230,10 @@
         if (chkDetFb && document.activeElement !== chkDetFb && typeof s.enable_text_det_fallback === "boolean") {
             chkDetFb.checked = s.enable_text_det_fallback;
         }
+        const chkDataset = document.getElementById("chkDatasetLogging");
+        if (chkDataset && document.activeElement !== chkDataset && typeof s.enable_dataset_logging === "boolean") {
+            chkDataset.checked = s.enable_dataset_logging;
+        }
         const detDevSel = document.getElementById("detectorDeviceSelect");
         if (detDevSel && document.activeElement !== detDevSel && s.detector_device) {
             detDevSel.value = s.detector_device;
@@ -1298,6 +1306,9 @@
     });
     document.getElementById("chkTextDetFallback").addEventListener("change", function (ev) {
         postJson("/detection/settings", { enable_text_det_fallback: ev.target.checked }).catch(function (e) { showError(e.message); });
+    });
+    document.getElementById("chkDatasetLogging").addEventListener("change", function (ev) {
+        postJson("/detection/settings", { enable_dataset_logging: ev.target.checked }).catch(function (e) { showError(e.message); });
     });
     document.getElementById("btnPauseStream").addEventListener("click", function () {
         sendPlayback("toggle_pause");
