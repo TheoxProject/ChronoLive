@@ -140,6 +140,8 @@ class TrackState:
     bib_angle_deg: float = 0.0
     bib_loc_source: BibLocSource = "none"
     velocity_xy: tuple[float, float] = (0.0, 0.0)
+    canonical_track_id: Optional[int] = None
+    appearance_updated: bool = False
 
 
 @dataclass

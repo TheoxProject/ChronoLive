@@ -715,6 +715,12 @@ class VisionWorker:
 
                 rec = self._pipeline.process_frame(env.frame_bgr, env.frame_idx, env.timestamp_s)
 
+                # If tracklet stitching merged a newly spawned track into an earlier canonical ID,
+                # allow that canonical ID to re-emit its enriched votes/crops (human decisions remain locked).
+                for _src_tid, dst_tid in rec.get("stitched_merges", []):
+                    self._finalized_ids.discard(int(dst_tid))
+                    self._emitted_sigs.pop(int(dst_tid), None)
+
                 now_mono = time.monotonic()
                 h, w = env.frame_bgr.shape[:2]
                 active_cards: list[dict[str, Any]] = []
@@ -906,6 +912,11 @@ class VisionWorker:
                 "frames_processed": self._frames_processed,
                 "ocr_calls": self._ocr_calls,
                 "sharpness_skips": self._sharpness_skips,
+                "stitched_tracks": (
+                    int(getattr(self._pipeline, "stitched_tracks_count", 0))
+                    if self._pipeline is not None
+                    else 0
+                ),
                 "queue_depth": self.frame_queue.qsize,
                 "queue_maxsize": self.frame_queue.maxsize,
                 "frames_dropped": self.frame_queue.dropped_count,

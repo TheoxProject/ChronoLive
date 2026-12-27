@@ -86,10 +86,77 @@ class TrackConsensus:
         self.max_digits = int(max_digits)
         self.top_k_crops = int(top_k_crops)
         self._records: dict[int, _TrackRecord] = {}
+        self._aliases: dict[int, int] = {}
 
     def reset(self) -> None:
-        """Clear all tracked sightings, votes, and saved crops (e.g. after warmup)."""
+        """Clear all tracked sightings, votes, aliases, and saved crops."""
         self._records.clear()
+        self._aliases.clear()
+
+    def resolve_track_id(self, track_id: int) -> int:
+        """Follow any tracklet-stitch alias chain to the canonical track ID."""
+        tid = int(track_id)
+        visited: set[int] = set()
+        while tid in self._aliases and tid not in visited:
+            visited.add(tid)
+            tid = self._aliases[tid]
+        return tid
+
+    def merge_tracks(self, src_tid: int, dst_tid: int) -> int:
+        """Merge ``src_tid`` into canonical ``dst_tid``, combining votes, crops, and crossings."""
+        src = self.resolve_track_id(src_tid)
+        dst = self.resolve_track_id(dst_tid)
+        if src == dst:
+            return dst
+
+        src_rec = self._records.pop(src, None)
+        dst_rec = self._records.get(dst)
+
+        if src_rec is not None and dst_rec is not None:
+            if src_rec.first_seen_frame < dst_rec.first_seen_frame:
+                dst_rec.first_seen_frame = src_rec.first_seen_frame
+                dst_rec.first_seen_ts_s = min(dst_rec.first_seen_ts_s, src_rec.first_seen_ts_s)
+            if src_rec.last_seen_frame > dst_rec.last_seen_frame:
+                dst_rec.last_seen_frame = src_rec.last_seen_frame
+                dst_rec.last_seen_ts_s = max(dst_rec.last_seen_ts_s, src_rec.last_seen_ts_s)
+            if src_rec.last_sighting_frame is not None and (
+                dst_rec.last_sighting_frame is None
+                or src_rec.last_sighting_frame > dst_rec.last_sighting_frame
+            ):
+                dst_rec.last_bottom_y = src_rec.last_bottom_y
+                dst_rec.last_sighting_frame = src_rec.last_sighting_frame
+                dst_rec.last_sighting_ts_s = src_rec.last_sighting_ts_s
+
+            # Preserve earliest valid finish-line crossing across stitched segments.
+            if src_rec.crossing_ts_s is not None:
+                if dst_rec.crossing_ts_s is None or src_rec.crossing_ts_s < dst_rec.crossing_ts_s:
+                    dst_rec.crossing_frame = src_rec.crossing_frame
+                    dst_rec.crossing_ts_s = src_rec.crossing_ts_s
+
+            if src_rec.votes:
+                dst_rec.votes.extend(src_rec.votes)
+                dst_rec.votes.sort(key=lambda v: (v.frame_idx, v.timestamp_s))
+
+            if src_rec.top_crops:
+                dst_rec.top_crops.extend(src_rec.top_crops)
+                dst_rec.top_crops.sort(key=lambda item: float(item.get("sharpness", 0.0)), reverse=True)
+                if len(dst_rec.top_crops) > self.top_k_crops:
+                    dst_rec.top_crops = dst_rec.top_crops[: self.top_k_crops]
+
+            if src_rec.fallback_crop is not None:
+                if dst_rec.fallback_crop is None or float(
+                    src_rec.fallback_crop.get("sharpness", -1.0)
+                ) > float(dst_rec.fallback_crop.get("sharpness", -1.0)):
+                    dst_rec.fallback_crop = src_rec.fallback_crop
+        elif src_rec is not None and dst_rec is None:
+            src_rec.track_id = dst
+            self._records[dst] = src_rec
+
+        self._aliases[src] = dst
+        for k, v in list(self._aliases.items()):
+            if v == src:
+                self._aliases[k] = dst
+        return dst
 
     def set_start_list(self, start_list: Optional[set[str]]) -> None:
         """Hot-update the active start list without resetting in-flight tracks."""
@@ -100,22 +167,23 @@ class TrackConsensus:
         self.finish_line_y = float(finish_line_y) if finish_line_y is not None else None
 
     def has_track(self, track_id: int) -> bool:
-        return track_id in self._records
+        return self.resolve_track_id(track_id) in self._records
 
     def get_all_track_ids(self) -> list[int]:
         return list(self._records.keys())
 
     def _get_or_create_record(self, track: TrackState, timestamp_s: float) -> _TrackRecord:
-        rec = self._records.get(track.track_id)
+        tid = self.resolve_track_id(track.track_id)
+        rec = self._records.get(tid)
         if rec is None:
             rec = _TrackRecord(
-                track_id=track.track_id,
+                track_id=tid,
                 first_seen_frame=track.frame_idx,
                 last_seen_frame=track.frame_idx,
                 first_seen_ts_s=float(timestamp_s),
                 last_seen_ts_s=float(timestamp_s),
             )
-            self._records[track.track_id] = rec
+            self._records[tid] = rec
         else:
             if track.frame_idx < rec.first_seen_frame:
                 rec.first_seen_frame = track.frame_idx
@@ -221,7 +289,7 @@ class TrackConsensus:
     ) -> Optional[VoteSample]:
         """Record an OCR observation for ``track`` if it yields 1..``max_digits`` digits."""
         self.update_track_sighting(track, timestamp_s, frame_height=frame_height)
-        rec = self._records[track.track_id]
+        rec = self._records[self.resolve_track_id(track.track_id)]
 
         cleaned = self._normalize_digits(ocr_result.text)
         if not cleaned:
@@ -284,7 +352,7 @@ class TrackConsensus:
         if crop_bgr is None or crop_bgr.size == 0:
             return
         self.update_track_sighting(track, timestamp_s)
-        rec = self._records[track.track_id]
+        rec = self._records[self.resolve_track_id(track.track_id)]
         sharp = max(0.0, float(sharpness))
         if rec.fallback_crop is None or sharp > float(rec.fallback_crop.get("sharpness", -1.0)):
             rec.fallback_crop = {
@@ -302,7 +370,7 @@ class TrackConsensus:
 
     def get_top_crops(self, track_id: int, k: int = 5) -> list[dict[str, Any]]:
         """Return up to ``k`` sharpest localized crops, or 1 torso fallback if none exist."""
-        rec = self._records.get(track_id)
+        rec = self._records.get(self.resolve_track_id(track_id))
         if rec is None or k <= 0:
             return []
         if rec.top_crops:
@@ -313,15 +381,16 @@ class TrackConsensus:
 
     def get_votes(self, track_id: int) -> list[VoteSample]:
         """Return all accepted vote samples recorded for ``track_id``."""
-        rec = self._records.get(track_id)
+        rec = self._records.get(self.resolve_track_id(track_id))
         return list(rec.votes) if rec is not None else []
 
     def get_event(self, track_id: int) -> BibReadEvent:
         """Compute the consensus ``BibReadEvent`` for a tracked rider."""
-        rec = self._records.get(track_id)
+        canonical_tid = self.resolve_track_id(track_id)
+        rec = self._records.get(canonical_tid)
         if rec is None:
             return BibReadEvent(
-                track_id=track_id,
+                track_id=canonical_tid,
                 bib_number=None,
                 confidence=0.0,
                 votes_count=0,

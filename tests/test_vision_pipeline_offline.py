@@ -185,6 +185,7 @@ HEAVY_MODULES = (
 LIGHT_VISION_MODULES = (
     "vision",
     "vision.types",
+    "vision.appearance",
     "vision.availability",
     "vision.bib_localizer",
     "vision.preprocess",
