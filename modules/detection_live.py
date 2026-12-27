@@ -156,6 +156,12 @@ class VisionService:
         start_list = set(roster.keys()) if roster else None
         roi_raw = settings.get("roi_zone")
         roi_tuple = tuple(roi_raw) if isinstance(roi_raw, list) and len(roi_raw) == 4 else None
+        fl_raw = settings.get("finish_line")
+        fl_tuple = (
+            ((float(fl_raw[0][0]), float(fl_raw[0][1])), (float(fl_raw[1][0]), float(fl_raw[1][1])))
+            if isinstance(fl_raw, list) and len(fl_raw) == 2
+            else None
+        )
 
         self.stop_worker()
 
@@ -168,6 +174,8 @@ class VisionService:
             ocr_device=settings.get("ocr_device", settings.get("device", "auto")),  # type: ignore[arg-type]
             bib_side=settings["bib_side"],  # type: ignore[arg-type]
             finish_line_y=settings.get("finish_line_y"),
+            finish_line=fl_tuple,
+            crossing_direction=settings.get("crossing_direction", "any"),  # type: ignore[arg-type]
             roi_zone=roi_tuple,  # type: ignore[arg-type]
             start_list=start_list,
             loop_video=bool(loop_video),
@@ -232,9 +240,17 @@ class VisionService:
         start_list = set(roster.keys()) if roster else None
         roi_raw = settings.get("roi_zone")
         roi_tuple = tuple(roi_raw) if isinstance(roi_raw, list) and len(roi_raw) == 4 else None
+        fl_raw = settings.get("finish_line")
+        fl_tuple = (
+            ((float(fl_raw[0][0]), float(fl_raw[0][1])), (float(fl_raw[1][0]), float(fl_raw[1][1])))
+            if isinstance(fl_raw, list) and len(fl_raw) == 2
+            else None
+        )
         worker.update_live_config(
             bib_side=settings.get("bib_side"),
             finish_line_y=settings.get("finish_line_y"),
+            finish_line=fl_tuple,
+            crossing_direction=settings.get("crossing_direction", "any"),
             roi_zone=roi_tuple,
             start_list=start_list,
             enable_text_det_fallback=bool(settings.get("enable_text_det_fallback", True)),
@@ -651,6 +667,26 @@ def detection_review_revert(detection_id: int):
     except KeyError:
         return jsonify({"ok": False, "error": "Détection introuvable."}), 404
     except ValueError as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 400
+
+
+@detection_live_bp.route("/detection/review/<int:detection_id>/relock_timestamp", methods=["POST"])
+def detection_review_relock_timestamp(detection_id: int):
+    """Atomically re-lock a detection's crossing timestamp from the 60 FPS scrubber."""
+    body = request.get_json(silent=True) or {}
+    ts_iso = body.get("timestamp_iso")
+    frame_idx = body.get("frame_idx")
+    try:
+        parsed_fidx = int(frame_idx) if frame_idx is not None else None
+        record = _service.review.relock_timestamp(
+            detection_id,
+            ts_iso,
+            frame_idx=parsed_fidx,
+        )
+        return jsonify({"ok": True, "detection": record})
+    except KeyError:
+        return jsonify({"ok": False, "error": "Détection introuvable."}), 404
+    except (TypeError, ValueError) as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
 
 

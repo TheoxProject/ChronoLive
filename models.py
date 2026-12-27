@@ -182,6 +182,8 @@ class VisionSettings(Base):
     ocr_device = Column(String, nullable=False, default="auto")
     bib_side = Column(String, nullable=False, default="auto")
     finish_line_y = Column(Float, nullable=True)
+    finish_line_json = Column(Text, nullable=True)
+    crossing_direction = Column(String, nullable=False, default="any")
     confirmation_mode = Column(String, nullable=False, default="hybrid_auto")
     auto_min_votes = Column(Integer, nullable=False, default=3)
     auto_min_confidence = Column(Float, nullable=False, default=0.80)

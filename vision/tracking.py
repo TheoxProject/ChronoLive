@@ -198,6 +198,29 @@ class _KalmanBoxFilter:
         return new_mean, new_cov
 
 
+def compute_crossing_anchor(
+    rider_bbox: BBox,
+    bicycle_bbox: Optional[BBox] = None,
+    velocity_xy: tuple[float, float] = (0.0, 0.0),
+) -> tuple[float, float]:
+    """Select the bike front leading-edge anchor when associated, else ``rider_bbox.bottom_center``."""
+    if bicycle_bbox is not None and bicycle_bbox.width >= 4.0 and bicycle_bbox.height >= 4.0:
+        vx, vy = float(velocity_xy[0]), float(velocity_xy[1])
+        if vx > 1.5:
+            ax = float(bicycle_bbox.x2)
+        elif vx < -1.5:
+            ax = float(bicycle_bbox.x1)
+        else:
+            ax = float(bicycle_bbox.center[0])
+        ay = (
+            float(bicycle_bbox.y2)
+            if vy >= -1.5
+            else float(bicycle_bbox.y1 + 0.80 * bicycle_bbox.height)
+        )
+        return (ax, ay)
+    return rider_bbox.bottom_center
+
+
 @dataclass
 class ExpiredTrackInfo:
     """Snapshot of an aged-out track retained briefly for kinematic/bib tracklet stitching."""
@@ -230,6 +253,8 @@ class _InternalTrack:
     last_obs_frame: int
     last_obs_ts_s: float
     bottom_history: list[tuple[int, float, float]] = field(default_factory=list)
+    anchor_history: list[tuple[int, float, float, float]] = field(default_factory=list)
+    bicycle_bbox: Optional[BBox] = None
     obs_history: deque[tuple[float, float, float]] = field(default_factory=lambda: deque(maxlen=6))
     search_bbox: Optional[BBox] = None
     bib_quad: Optional[tuple[tuple[float, float], ...]] = None
@@ -269,6 +294,8 @@ class _InternalTrack:
             time_since_update=self.time_since_update,
             bib_localized=self.bib_localized,
             bottom_history=list(self.bottom_history),
+            anchor_history=list(self.anchor_history),
+            bicycle_bbox=self.bicycle_bbox,
             search_bbox=self.search_bbox,
             bib_quad=self.bib_quad,
             bib_angle_deg=self.bib_angle_deg,
@@ -547,6 +574,7 @@ class ByteTrackTracker:
             track.mean, track.covariance = _KalmanBoxFilter.update(track.mean, track.covariance, meas)
 
         track.rider_bbox = rider_box
+        track.bicycle_bbox = det.bicycle_bbox
         track.bib_bbox = det.bbox
         track.confidence = float(det.confidence)
         track.frame_idx = int(frame_idx)
@@ -558,6 +586,12 @@ class ByteTrackTracker:
         track.bib_angle_deg = float(det.bib_angle_deg)
         track.bib_loc_source = str(det.bib_loc_source or "none")
         track.bottom_history.append((int(frame_idx), float(timestamp_s), float(rider_box.bottom_center[1])))
+        ax, ay = compute_crossing_anchor(
+            rider_box,
+            det.bicycle_bbox,
+            (float(track.mean[4]), float(track.mean[5])),
+        )
+        track.anchor_history.append((int(frame_idx), float(timestamp_s), float(ax), float(ay)))
 
         # Save real-observation anchor for future OCM/ORU/OCR steps.
         track.last_obs_meas = meas.copy()
@@ -597,6 +631,7 @@ class ByteTrackTracker:
         tid = self._next_id
         self._next_id += 1
         cx, cy = rider_box.center
+        ax, ay = compute_crossing_anchor(rider_box, det.bicycle_bbox, (0.0, 0.0))
         tr = _InternalTrack(
             track_id=tid,
             mean=mean,
@@ -616,6 +651,8 @@ class ByteTrackTracker:
             last_obs_frame=int(frame_idx),
             last_obs_ts_s=float(timestamp_s),
             bottom_history=[(int(frame_idx), float(timestamp_s), float(rider_box.bottom_center[1]))],
+            anchor_history=[(int(frame_idx), float(timestamp_s), float(ax), float(ay))],
+            bicycle_bbox=det.bicycle_bbox,
             search_bbox=det.search_bbox,
             bib_quad=det.bib_quad,
             bib_angle_deg=float(det.bib_angle_deg),

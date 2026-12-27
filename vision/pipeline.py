@@ -346,11 +346,22 @@ class BibCapturePipeline:
         self._track_gaps.clear()
         self._track_last_seen.clear()
 
-    def _update_track_sighting(self, track: Any, timestamp_s: float, frame_height: int) -> None:
+    def _update_track_sighting(
+        self,
+        track: Any,
+        timestamp_s: float,
+        frame_height: int,
+        frame_width: Optional[int] = None,
+    ) -> None:
         try:
-            self.consensus.update_track_sighting(track, timestamp_s, frame_height=frame_height)
+            self.consensus.update_track_sighting(
+                track, timestamp_s, frame_height=frame_height, frame_width=frame_width
+            )
         except TypeError:
-            self.consensus.update_track_sighting(track, timestamp_s)
+            try:
+                self.consensus.update_track_sighting(track, timestamp_s, frame_height=frame_height)
+            except TypeError:
+                self.consensus.update_track_sighting(track, timestamp_s)
 
     def _add_vote(
         self,
@@ -360,6 +371,7 @@ class BibCapturePipeline:
         timestamp_s: float,
         crop_bgr: np.ndarray,
         frame_height: int,
+        frame_width: Optional[int] = None,
     ) -> None:
         try:
             self.consensus.add_vote(
@@ -369,15 +381,26 @@ class BibCapturePipeline:
                 timestamp_s,
                 crop_bgr=crop_bgr,
                 frame_height=frame_height,
+                frame_width=frame_width,
             )
         except TypeError:
-            self.consensus.add_vote(
-                track,
-                ocr_res,
-                sharpness,
-                timestamp_s,
-                crop_bgr=crop_bgr,
-            )
+            try:
+                self.consensus.add_vote(
+                    track,
+                    ocr_res,
+                    sharpness,
+                    timestamp_s,
+                    crop_bgr=crop_bgr,
+                    frame_height=frame_height,
+                )
+            except TypeError:
+                self.consensus.add_vote(
+                    track,
+                    ocr_res,
+                    sharpness,
+                    timestamp_s,
+                    crop_bgr=crop_bgr,
+                )
 
     def process_frame(
         self,
@@ -482,7 +505,7 @@ class BibCapturePipeline:
             track.bib_angle_deg = float(loc.angle_deg)
             track.bib_loc_source = loc.source
 
-            self._update_track_sighting(track, timestamp_s, frame_h)
+            self._update_track_sighting(track, timestamp_s, frame_h, frame_width=frame_w)
 
             ocr_text: Optional[str] = None
             ocr_raw_text: Optional[str] = None
@@ -526,6 +549,7 @@ class BibCapturePipeline:
                         timestamp_s,
                         raw_crop.copy(),
                         frame_h,
+                        frame_width=frame_w,
                     )
 
                     # Trigger B: bib-driven stitch if strong bib matches a recently expired track.

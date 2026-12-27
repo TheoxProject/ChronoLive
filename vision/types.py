@@ -15,6 +15,8 @@ if TYPE_CHECKING:
 
 BibSide = Literal["auto", "left", "center", "right"]
 BibLocSource = Literal["none", "cv", "mem", "det"]
+CrossingDirection = Literal["any", "positive", "negative"]
+VALID_CROSSING_DIRECTIONS: tuple[CrossingDirection, ...] = ("any", "positive", "negative")
 ComputeDevice = Literal["auto", "cpu", "gpu"]
 VALID_COMPUTE_DEVICES: tuple[ComputeDevice, ...] = ("auto", "cpu", "gpu")
 
@@ -112,6 +114,7 @@ class Detection:
     class_id: int
     class_name: str
     rider_bbox: Optional[BBox] = None
+    bicycle_bbox: Optional[BBox] = None
     bib_localized: bool = False
     search_bbox: Optional[BBox] = None
     bib_quad: Optional[tuple[tuple[float, float], ...]] = None
@@ -135,6 +138,8 @@ class TrackState:
     time_since_update: int
     bib_localized: bool = False
     bottom_history: list[tuple[int, float, float]] = field(default_factory=list)
+    anchor_history: list[tuple[int, float, float, float]] = field(default_factory=list)
+    bicycle_bbox: Optional[BBox] = None
     search_bbox: Optional[BBox] = None
     bib_quad: Optional[tuple[tuple[float, float], ...]] = None
     bib_angle_deg: float = 0.0

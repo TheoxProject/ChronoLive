@@ -20,7 +20,7 @@ from config import COURSES_DIR, STATUT_ARRIVE, STATUT_PRET
 import database as db_module
 from models import Arrivee, Coureur, VisionDetection, VisionSettings
 from vision.availability import get_default_backends, get_default_device
-from vision.types import BibReadEvent, normalize_compute_device
+from vision.types import BibReadEvent, VALID_CROSSING_DIRECTIONS, normalize_compute_device
 
 CONFIRMATION_MODES: tuple[str, ...] = ("manual_only", "hybrid_auto", "auto_all")
 VALID_BIB_SIDES: tuple[str, ...] = ("auto", "left", "center", "right")
@@ -215,6 +215,8 @@ class CommissaireReviewEngine:
             "ocr_device": get_default_device(),
             "bib_side": "auto",
             "finish_line_y": None,
+            "finish_line": None,
+            "crossing_direction": "any",
             "confirmation_mode": "hybrid_auto",
             "auto_min_votes": 3,
             "auto_min_confidence": 0.80,
@@ -294,6 +296,15 @@ class CommissaireReviewEngine:
                         "UPDATE vision_settings SET ocr_device = device "
                         "WHERE device IS NOT NULL AND device != 'auto'"
                     )
+                if "finish_line_json" not in cols:
+                    conn.exec_driver_sql(
+                        "ALTER TABLE vision_settings ADD COLUMN finish_line_json TEXT"
+                    )
+                if "crossing_direction" not in cols:
+                    conn.exec_driver_sql(
+                        "ALTER TABLE vision_settings "
+                        "ADD COLUMN crossing_direction VARCHAR NOT NULL DEFAULT 'any'"
+                    )
         except Exception:
             pass
         return True
@@ -310,6 +321,25 @@ class CommissaireReviewEngine:
         base_dev = normalize_compute_device(getattr(row, "device", "auto"))
         det_dev = normalize_compute_device(getattr(row, "detector_device", None) or base_dev)
         ocr_dev = normalize_compute_device(getattr(row, "ocr_device", None) or base_dev)
+        finish_line = None
+        raw_fl = getattr(row, "finish_line_json", None)
+        if raw_fl:
+            try:
+                parsed_fl = json.loads(raw_fl)
+                if (
+                    isinstance(parsed_fl, list)
+                    and len(parsed_fl) == 2
+                    and all(isinstance(pt, list) and len(pt) == 2 for pt in parsed_fl)
+                ):
+                    finish_line = [
+                        [float(parsed_fl[0][0]), float(parsed_fl[0][1])],
+                        [float(parsed_fl[1][0]), float(parsed_fl[1][1])],
+                    ]
+            except (ValueError, TypeError):
+                finish_line = None
+        crossing_dir = str(getattr(row, "crossing_direction", "any") or "any").strip().lower()
+        if crossing_dir not in VALID_CROSSING_DIRECTIONS:
+            crossing_dir = "any"
         return {
             "detector_backend": row.detector_backend,
             "ocr_backend": row.ocr_backend,
@@ -318,6 +348,8 @@ class CommissaireReviewEngine:
             "ocr_device": ocr_dev,
             "bib_side": row.bib_side,
             "finish_line_y": float(row.finish_line_y) if row.finish_line_y is not None else None,
+            "finish_line": finish_line,
+            "crossing_direction": crossing_dir,
             "confirmation_mode": row.confirmation_mode,
             "auto_min_votes": int(row.auto_min_votes),
             "auto_min_confidence": float(row.auto_min_confidence),
@@ -407,6 +439,33 @@ class CommissaireReviewEngine:
                     validated["finish_line_y"] = None
                 else:
                     validated["finish_line_y"] = fval
+                    if "finish_line" not in updates:
+                        validated["finish_line"] = None
+        if "finish_line" in updates:
+            raw_fl = updates["finish_line"]
+            if raw_fl is None:
+                validated["finish_line"] = None
+            else:
+                if (
+                    not isinstance(raw_fl, (list, tuple))
+                    or len(raw_fl) != 2
+                    or not all(isinstance(pt, (list, tuple)) and len(pt) == 2 for pt in raw_fl)
+                ):
+                    raise ValueError("finish_line doit contenir 2 points [[x1, y1], [x2, y2]].")
+                x1 = max(0.0, min(1.0, float(raw_fl[0][0])))
+                y1 = max(0.0, min(1.0, float(raw_fl[0][1])))
+                x2 = max(0.0, min(1.0, float(raw_fl[1][0])))
+                y2 = max(0.0, min(1.0, float(raw_fl[1][1])))
+                if ((x2 - x1) ** 2 + (y2 - y1) ** 2) ** 0.5 < 0.03:
+                    raise ValueError("La ligne d'arrivée 2D est trop courte.")
+                validated["finish_line"] = [[x1, y1], [x2, y2]]
+                if "finish_line_y" not in updates:
+                    validated["finish_line_y"] = None
+        if "crossing_direction" in updates and updates["crossing_direction"] is not None:
+            cdir = str(updates["crossing_direction"]).strip().lower()
+            if cdir not in VALID_CROSSING_DIRECTIONS:
+                raise ValueError(f"Direction de franchissement invalide ({cdir}).")
+            validated["crossing_direction"] = cdir
         if "auto_min_votes" in updates and updates["auto_min_votes"] is not None:
             votes = int(updates["auto_min_votes"])
             if votes < 1 or votes > 50:
@@ -464,6 +523,8 @@ class CommissaireReviewEngine:
                     for key, value in validated.items():
                         if key == "roi_zone":
                             row.roi_zone_json = json.dumps(value) if value is not None else None
+                        elif key == "finish_line":
+                            row.finish_line_json = json.dumps(value) if value is not None else None
                         else:
                             setattr(row, key, value)
                     row.updated_at = datetime.now()
@@ -657,7 +718,11 @@ class CommissaireReviewEngine:
         has_start_list = len(roster) > 0
         if has_start_list and bib and bib not in roster:
             badges.append("UNLISTED_BIB")
-        if settings.get("finish_line_y") is not None and event.crossing_ts_s is None:
+        has_finish_line = (
+            settings.get("finish_line") is not None
+            or settings.get("finish_line_y") is not None
+        )
+        if has_finish_line and event.crossing_ts_s is None:
             badges.append("NO_LINE_CROSSING")
         if bib and self._is_in_duplicate_cooldown(
             bib,
@@ -1456,3 +1521,93 @@ class CommissaireReviewEngine:
                     session.close()
         self._bump()
         return int(removed)
+
+    def relock_timestamp(
+        self,
+        detection_id: int,
+        new_timestamp: datetime | str,
+        *,
+        frame_idx: Optional[int] = None,
+    ) -> dict[str, Any]:
+        """Atomically re-lock a detection's crossing timestamp (and linked Arrivee/Coureur if classified)."""
+        from core import get_event_bus  # noqa: PLC0415
+        from utils.temps import calculer_temps_centisecondes  # noqa: PLC0415
+
+        if isinstance(new_timestamp, str):
+            raw_ts = new_timestamp.strip()
+            if not raw_ts:
+                raise ValueError("Horodatage cible vide.")
+            try:
+                parsed_ts = datetime.fromisoformat(raw_ts)
+            except ValueError as exc:
+                raise ValueError(f"Format d'horodatage ISO invalide : {raw_ts}") from exc
+        elif isinstance(new_timestamp, datetime):
+            parsed_ts = new_timestamp
+        else:
+            raise ValueError("Type d'horodatage invalide.")
+
+        now = datetime.now()
+        updated_arrivee = False
+        roster = self.load_race_roster()
+
+        with self._lock:
+            if not self._ensure_tables():
+                rec = self._mem_by_id.get(int(detection_id))
+                if rec is None:
+                    raise KeyError(detection_id)
+                rec.locked_timestamp = parsed_ts
+                rec.timestamp_locked_by_crossing = True
+                if frame_idx is not None:
+                    rec.crossing_frame = int(frame_idx)
+                rec.updated_at = now
+                result = self._serialize_mem_row(rec, roster)
+            else:
+                session = db_module.Session()
+                try:
+                    row = session.query(VisionDetection).filter_by(id=int(detection_id)).first()
+                    if row is None:
+                        raise KeyError(detection_id)
+
+                    row.locked_timestamp = parsed_ts
+                    row.timestamp_locked_by_crossing = True
+                    if frame_idx is not None:
+                        row.crossing_frame = int(frame_idx)
+                    row.updated_at = now
+
+                    if row.arrivee_id is not None:
+                        arrivee = session.query(Arrivee).filter_by(id=row.arrivee_id).first()
+                        if arrivee is not None:
+                            arrivee.timestamp = parsed_ts
+                            updated_arrivee = True
+                            if arrivee.dossard_coureur is not None:
+                                coureur = (
+                                    session.query(Coureur)
+                                    .filter_by(dossard=arrivee.dossard_coureur)
+                                    .first()
+                                )
+                                if coureur is not None and coureur.heure_depart is not None:
+                                    coureur.heure_arrivee = parsed_ts.time()
+                                    coureur.temps_centisecondes = calculer_temps_centisecondes(
+                                        coureur.heure_depart,
+                                        parsed_ts,
+                                    )
+
+                    session.commit()
+                    if row.final_bib and row.decision in ("auto_accepted", "confirmed", "corrected"):
+                        self._record_accepted_bib(row.final_bib, row.id, parsed_ts)
+                    roster = self.load_race_roster()
+                    result = self._serialize_db_row(row, roster)
+                except Exception:
+                    session.rollback()
+                    raise
+                finally:
+                    session.close()
+
+        if updated_arrivee:
+            try:
+                get_event_bus().emit("ranking_updated")
+            except Exception:
+                pass
+
+        self._bump()
+        return result

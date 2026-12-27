@@ -21,7 +21,15 @@ from vision.sources import (
     RawFramePacket,
     normalize_buffer_mode,
 )
-from vision.types import BackendStatus, BibReadEvent, BibSide, ComputeDevice, normalize_compute_device
+from vision.types import (
+    BackendStatus,
+    BibReadEvent,
+    BibSide,
+    ComputeDevice,
+    CrossingDirection,
+    VALID_CROSSING_DIRECTIONS,
+    normalize_compute_device,
+)
 
 TrackEventCallback = Callable[..., None]
 
@@ -57,6 +65,8 @@ class VisionWorkerConfig:
     ocr_device: Optional[ComputeDevice] = None
     bib_side: BibSide = "auto"
     finish_line_y: Optional[float] = None
+    finish_line: Optional[tuple[tuple[float, float], tuple[float, float]]] = None
+    crossing_direction: CrossingDirection = "any"
     roi_zone: Optional[tuple[float, float, float, float]] = None
     start_list: Optional[set[str]] = None
     track_buffer: int = 15
@@ -317,6 +327,8 @@ class VisionWorker:
         *,
         bib_side: Optional[BibSide] = None,
         finish_line_y: Any = ...,
+        finish_line: Any = ...,
+        crossing_direction: Any = ...,
         roi_zone: Any = ...,
         start_list: Any = ...,
         show_bib_roi: Optional[bool] = None,
@@ -338,6 +350,29 @@ class VisionWorker:
                 if self._pipeline is not None and hasattr(self._pipeline.consensus, "set_finish_line_y"):
                     self._pipeline.consensus.set_finish_line_y(self.config.finish_line_y)
                 rerender = True
+            if finish_line is not ...:
+                self.config.finish_line = (
+                    (
+                        (float(finish_line[0][0]), float(finish_line[0][1])),
+                        (float(finish_line[1][0]), float(finish_line[1][1])),
+                    )
+                    if finish_line is not None
+                    else None
+                )
+                if self._pipeline is not None and hasattr(self._pipeline.consensus, "set_finish_line"):
+                    self._pipeline.consensus.set_finish_line(
+                        self.config.finish_line, self.config.crossing_direction
+                    )
+                rerender = True
+            if crossing_direction is not ... and crossing_direction is not None:
+                d = str(crossing_direction).strip().lower()
+                if d in VALID_CROSSING_DIRECTIONS:
+                    self.config.crossing_direction = d  # type: ignore[assignment]
+                    if self._pipeline is not None and hasattr(self._pipeline.consensus, "set_finish_line"):
+                        self._pipeline.consensus.set_finish_line(
+                            self.config.finish_line, self.config.crossing_direction
+                        )
+                    rerender = True
             if roi_zone is not ...:
                 self.config.roi_zone = tuple(roi_zone) if roi_zone is not None else None  # type: ignore[assignment]
                 if self._burst_gate is not None:
@@ -574,6 +609,8 @@ class VisionWorker:
         h, w = canvas.shape[:2]
         with self._lock:
             finish_line_y = self.config.finish_line_y
+            finish_line = self.config.finish_line
+            crossing_dir = self.config.crossing_direction
             roi = self.config.roi_zone
             show_bib_roi = self.config.show_bib_roi
 
@@ -582,14 +619,46 @@ class VisionWorker:
             rx2, ry2 = int(roi[2] * w), int(roi[3] * h)
             cv2.rectangle(canvas, (rx1, ry1), (rx2, ry2), (245, 158, 11), 2)
 
-        if finish_line_y is not None:
+        line_pts: Optional[tuple[tuple[int, int], tuple[int, int]]] = None
+        if finish_line is not None:
+            (fx1, fy1), (fx2, fy2) = finish_line
+            if max(fx1, fy1, fx2, fy2) <= 1.0:
+                p1 = (int(round(fx1 * w)), int(round(fy1 * h)))
+                p2 = (int(round(fx2 * w)), int(round(fy2 * h)))
+            else:
+                p1 = (int(round(fx1)), int(round(fy1)))
+                p2 = (int(round(fx2)), int(round(fy2)))
+            line_pts = (
+                (max(0, min(w - 1, p1[0])), max(0, min(h - 1, p1[1]))),
+                (max(0, min(w - 1, p2[0])), max(0, min(h - 1, p2[1]))),
+            )
+        elif finish_line_y is not None:
             line_px = int(round(finish_line_y * h)) if (0.0 < finish_line_y <= 1.0) else int(round(finish_line_y))
             line_px = max(0, min(h - 1, line_px))
-            cv2.line(canvas, (0, line_px), (w - 1, line_px), (11, 158, 245), 3)
+            line_pts = ((0, line_px), (w - 1, line_px))
+
+        if line_pts is not None:
+            p1, p2 = line_pts
+            cv2.line(canvas, p1, p2, (11, 158, 245), 3)
+            cv2.circle(canvas, p1, 5, (11, 158, 245), -1)
+            cv2.circle(canvas, p2, 5, (11, 158, 245), -1)
+            mx = (p1[0] + p2[0]) // 2
+            my = (p1[1] + p2[1]) // 2
+            if crossing_dir in ("positive", "negative"):
+                dx = float(p2[0] - p1[0])
+                dy = float(p2[1] - p1[1])
+                norm = float((dx * dx + dy * dy) ** 0.5)
+                if norm > 1.0:
+                    sign = 1.0 if crossing_dir == "positive" else -1.0
+                    nx = (-dy / norm) * sign
+                    ny = (dx / norm) * sign
+                    start_pt = (int(round(mx - nx * 16)), int(round(my - ny * 16)))
+                    end_pt = (int(round(mx + nx * 24)), int(round(my + ny * 24)))
+                    cv2.arrowedLine(canvas, start_pt, end_pt, (105, 190, 20), 3, tipLength=0.35)
             cv2.putText(
                 canvas,
                 "LIGNE D'ARRIVEE",
-                (14, max(22, line_px - 8)),
+                (max(12, min(w - 180, p1[0] + 8)), max(22, min(h - 12, p1[1] - 8))),
                 cv2.FONT_HERSHEY_SIMPLEX,
                 0.62,
                 (11, 158, 245),
@@ -732,6 +801,8 @@ class VisionWorker:
             consensus = TrackConsensus(
                 start_list=self.config.start_list,
                 finish_line_y=self.config.finish_line_y,
+                finish_line=self.config.finish_line,
+                crossing_direction=self.config.crossing_direction,
             )
             self._pipeline = BibCapturePipeline(
                 detector=self._detector,
@@ -959,6 +1030,13 @@ class VisionWorker:
                 "active_device": active_device_label,
                 "bib_side": self.config.bib_side,
                 "finish_line_y": self.config.finish_line_y,
+                "finish_line": (
+                    [[self.config.finish_line[0][0], self.config.finish_line[0][1]],
+                     [self.config.finish_line[1][0], self.config.finish_line[1][1]]]
+                    if self.config.finish_line is not None
+                    else None
+                ),
+                "crossing_direction": self.config.crossing_direction,
                 "roi_zone": list(self.config.roi_zone) if self.config.roi_zone is not None else None,
                 "show_bib_roi": self.config.show_bib_roi,
                 "stream_paused": self._stream_paused.is_set(),

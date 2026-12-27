@@ -421,12 +421,15 @@ class YOLOBibDetector(BibDetectorBackend):
         detections: list[Detection] = []
         for rider_box, conf in persons:
             has_bike = False
-            best_bike_iou = 0.0
+            best_bike_iou = -1.0
+            best_bike_box: Optional[BBox] = None
             for bike_box, _ in bicycles:
                 assoc, iou = _is_bicycle_associated(rider_box, bike_box)
                 if assoc:
                     has_bike = True
-                    best_bike_iou = max(best_bike_iou, iou)
+                    if iou > best_bike_iou or best_bike_box is None:
+                        best_bike_iou = iou
+                        best_bike_box = bike_box
 
             adj_conf = min(1.0, conf + 0.05) if has_bike else conf
             loc = localize_bib_in_torso(
@@ -441,6 +444,7 @@ class YOLOBibDetector(BibDetectorBackend):
                     class_id=_COCO_PERSON,
                     class_name="person",
                     rider_bbox=rider_box,
+                    bicycle_bbox=best_bike_box,
                     bib_localized=loc.localized,
                     search_bbox=loc.search_bbox,
                     bib_quad=loc.quad,
@@ -450,7 +454,7 @@ class YOLOBibDetector(BibDetectorBackend):
                     metadata={
                         "raw_confidence": float(conf),
                         "has_bicycle": has_bike,
-                        "bicycle_iou": float(best_bike_iou),
+                        "bicycle_iou": float(max(0.0, best_bike_iou)),
                         "detector": self.name,
                     },
                 )

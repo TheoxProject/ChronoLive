@@ -7,7 +7,14 @@ from pathlib import Path
 import re
 from typing import TYPE_CHECKING, Any, Literal, Optional
 
-from vision.types import BibReadEvent, OCRResult, TrackState, VoteSample
+from vision.types import (
+    BibReadEvent,
+    CrossingDirection,
+    OCRResult,
+    TrackState,
+    VALID_CROSSING_DIRECTIONS,
+    VoteSample,
+)
 
 if TYPE_CHECKING:
     import numpy as np
@@ -54,6 +61,7 @@ class _TrackRecord:
     first_seen_ts_s: float
     last_seen_ts_s: float
     last_bottom_y: Optional[float] = None
+    last_anchor_xy: Optional[tuple[float, float]] = None
     last_sighting_frame: Optional[int] = None
     last_sighting_ts_s: Optional[float] = None
     crossing_frame: Optional[int] = None
@@ -74,6 +82,8 @@ class TrackConsensus:
         min_agreement: float = 0.55,
         tentative_single_conf: float = 0.85,
         finish_line_y: Optional[float] = None,
+        finish_line: Optional[tuple[tuple[float, float], tuple[float, float]]] = None,
+        crossing_direction: CrossingDirection = "any",
         max_digits: int = 4,
         top_k_crops: int = 5,
     ) -> None:
@@ -83,6 +93,18 @@ class TrackConsensus:
         self.min_agreement = float(min_agreement)
         self.tentative_single_conf = float(tentative_single_conf)
         self.finish_line_y = float(finish_line_y) if finish_line_y is not None else None
+        self.finish_line: Optional[tuple[tuple[float, float], tuple[float, float]]] = (
+            (
+                (float(finish_line[0][0]), float(finish_line[0][1])),
+                (float(finish_line[1][0]), float(finish_line[1][1])),
+            )
+            if finish_line is not None
+            else None
+        )
+        direction_clean = str(crossing_direction or "any").strip().lower()
+        self.crossing_direction: CrossingDirection = (
+            direction_clean if direction_clean in VALID_CROSSING_DIRECTIONS else "any"  # type: ignore[assignment]
+        )
         self.max_digits = int(max_digits)
         self.top_k_crops = int(top_k_crops)
         self._records: dict[int, _TrackRecord] = {}
@@ -166,6 +188,25 @@ class TrackConsensus:
         """Hot-update the finish line Y coordinate (normalized 0..1 or pixels)."""
         self.finish_line_y = float(finish_line_y) if finish_line_y is not None else None
 
+    def set_finish_line(
+        self,
+        finish_line: Optional[tuple[tuple[float, float], tuple[float, float]]],
+        crossing_direction: Optional[CrossingDirection] = None,
+    ) -> None:
+        """Hot-update the 2D angled finish line segment and optional crossing direction."""
+        self.finish_line = (
+            (
+                (float(finish_line[0][0]), float(finish_line[0][1])),
+                (float(finish_line[1][0]), float(finish_line[1][1])),
+            )
+            if finish_line is not None
+            else None
+        )
+        if crossing_direction is not None:
+            d = str(crossing_direction).strip().lower()
+            if d in VALID_CROSSING_DIRECTIONS:
+                self.crossing_direction = d  # type: ignore[assignment]
+
     def has_track(self, track_id: int) -> bool:
         return self.resolve_track_id(track_id) in self._records
 
@@ -202,6 +243,35 @@ class TrackConsensus:
             return None
         return self.finish_line_y
 
+    def _resolve_line_segment(
+        self,
+        frame_width: Optional[int],
+        frame_height: Optional[int],
+    ) -> Optional[tuple[tuple[float, float], tuple[float, float]]]:
+        if self.finish_line is not None:
+            (x1, y1), (x2, y2) = self.finish_line
+            is_norm = (
+                0.0 <= x1 <= 1.0
+                and 0.0 <= y1 <= 1.0
+                and 0.0 <= x2 <= 1.0
+                and 0.0 <= y2 <= 1.0
+                and max(x1, y1, x2, y2) <= 1.0
+            )
+            if is_norm:
+                if frame_width is not None and frame_height is not None and frame_width > 1 and frame_height > 1:
+                    return (
+                        (x1 * float(frame_width), y1 * float(frame_height)),
+                        (x2 * float(frame_width), y2 * float(frame_height)),
+                    )
+                return None
+            return ((x1, y1), (x2, y2))
+
+        line_y = self._resolve_line_y(frame_height)
+        if line_y is None:
+            return None
+        w = float(frame_width) if (frame_width is not None and frame_width > 1) else 10000.0
+        return ((0.0, line_y), (w, line_y))
+
     @staticmethod
     def _interpolate_crossing(
         f0: int, t0: float, y0: float, f1: int, t1: float, y1: float, line_y: float
@@ -220,52 +290,137 @@ class TrackConsensus:
         cross_ts = float(t0 + alpha * (t1 - t0))
         return cross_frame, cross_ts
 
+    @staticmethod
+    def _interpolate_2d_crossing(
+        f0: int,
+        t0: float,
+        x0: float,
+        y0: float,
+        f1: int,
+        t1: float,
+        x1: float,
+        y1: float,
+        p1: tuple[float, float],
+        p2: tuple[float, float],
+        direction: CrossingDirection = "any",
+    ) -> Optional[tuple[int, float]]:
+        dx = float(p2[0] - p1[0])
+        dy = float(p2[1] - p1[1])
+        len2 = dx * dx + dy * dy
+        if len2 < 1e-6:
+            return None
+
+        # Signed perpendicular side relative to oriented segment P1 -> P2.
+        s0 = dx * (y0 - p1[1]) - dy * (x0 - p1[0])
+        s1 = dx * (y1 - p1[1]) - dy * (x1 - p1[0])
+
+        if direction == "positive":
+            if not (s0 < 0.0 and s1 >= 0.0):
+                return None
+        elif direction == "negative":
+            if not (s0 > 0.0 and s1 <= 0.0):
+                return None
+        else:
+            if s0 == 0.0 and s1 == 0.0:
+                u0 = ((x0 - p1[0]) * dx + (y0 - p1[1]) * dy) / len2
+                return (int(f0), float(t0)) if (-0.08 <= u0 <= 1.08) else None
+            if s0 * s1 > 0.0:
+                return None
+
+        denom = s1 - s0
+        alpha = 0.0 if abs(denom) < 1e-12 else max(0.0, min(1.0, -s0 / denom))
+        ix = x0 + alpha * (x1 - x0)
+        iy = y0 + alpha * (y1 - y0)
+        u = ((ix - p1[0]) * dx + (iy - p1[1]) * dy) / len2
+        if u < -0.08 or u > 1.08:
+            return None
+
+        cross_frame = int(round(f0 + alpha * (f1 - f0)))
+        cross_ts = float(t0 + alpha * (t1 - t0))
+        return cross_frame, cross_ts
+
     def update_track_sighting(
         self,
         track: TrackState,
         timestamp_s: float,
         frame_height: Optional[int] = None,
+        frame_width: Optional[int] = None,
     ) -> None:
-        """Update track first/last seen timestamps and interpolate finish-line crossing."""
+        """Update track first/last seen timestamps and interpolate 2D finish-line crossing."""
         rec = self._get_or_create_record(track, timestamp_s)
-        curr_y = float(track.rider_bbox.bottom_center[1])
+        curr_x, curr_y = (
+            (float(track.anchor_history[-1][2]), float(track.anchor_history[-1][3]))
+            if getattr(track, "anchor_history", None)
+            else (float(track.rider_bbox.bottom_center[0]), float(track.rider_bbox.bottom_center[1]))
+        )
         curr_frame = int(track.frame_idx)
         curr_ts = float(timestamp_s)
 
-        line_y = self._resolve_line_y(frame_height)
-        if rec.crossing_frame is None and line_y is not None:
-            # First check consecutive bottom_history entries if present
-            if len(track.bottom_history) >= 2:
-                for (f0, t0, y0), (f1, t1, y1) in zip(
-                    track.bottom_history[:-1], track.bottom_history[1:]
-                ):
-                    crossed = self._interpolate_crossing(
-                        int(f0), float(t0), float(y0), int(f1), float(t1), float(y1), line_y
+        seg = self._resolve_line_segment(frame_width, frame_height)
+        if rec.crossing_frame is None and seg is not None:
+            p1, p2 = seg
+            direction = self.crossing_direction
+            # Prefer full 2D anchor_history (bike leading edge / bottom-center) when present.
+            anchor_hist = getattr(track, "anchor_history", None) or []
+            if len(anchor_hist) >= 2:
+                for (f0, t0, x0, y0), (f1, t1, x1, y1) in zip(anchor_hist[:-1], anchor_hist[1:]):
+                    crossed = self._interpolate_2d_crossing(
+                        int(f0), float(t0), float(x0), float(y0),
+                        int(f1), float(t1), float(x1), float(y1),
+                        p1, p2, direction,
                     )
                     if crossed is not None:
                         rec.crossing_frame, rec.crossing_ts_s = crossed
                         break
-            # Fall back to last sighting -> current sighting pair
+            elif len(track.bottom_history) >= 2:
+                # Backward-compatible path for callers/tests populating only bottom_history.
+                for (f0, t0, y0), (f1, t1, y1) in zip(
+                    track.bottom_history[:-1], track.bottom_history[1:]
+                ):
+                    crossed = self._interpolate_2d_crossing(
+                        int(f0), float(t0), curr_x, float(y0),
+                        int(f1), float(t1), curr_x, float(y1),
+                        p1, p2, direction,
+                    )
+                    if crossed is not None:
+                        rec.crossing_frame, rec.crossing_ts_s = crossed
+                        break
+
+            # Fall back to last sighting -> current sighting pair.
             if (
                 rec.crossing_frame is None
-                and rec.last_bottom_y is not None
                 and rec.last_sighting_frame is not None
                 and rec.last_sighting_ts_s is not None
                 and curr_frame != rec.last_sighting_frame
             ):
-                crossed = self._interpolate_crossing(
-                    rec.last_sighting_frame,
-                    rec.last_sighting_ts_s,
-                    rec.last_bottom_y,
-                    curr_frame,
-                    curr_ts,
-                    curr_y,
-                    line_y,
+                prev_xy = (
+                    rec.last_anchor_xy
+                    if rec.last_anchor_xy is not None
+                    else (
+                        (curr_x, rec.last_bottom_y)
+                        if rec.last_bottom_y is not None
+                        else None
+                    )
                 )
-                if crossed is not None:
-                    rec.crossing_frame, rec.crossing_ts_s = crossed
+                if prev_xy is not None:
+                    crossed = self._interpolate_2d_crossing(
+                        rec.last_sighting_frame,
+                        rec.last_sighting_ts_s,
+                        prev_xy[0],
+                        prev_xy[1],
+                        curr_frame,
+                        curr_ts,
+                        curr_x,
+                        curr_y,
+                        p1,
+                        p2,
+                        direction,
+                    )
+                    if crossed is not None:
+                        rec.crossing_frame, rec.crossing_ts_s = crossed
 
         rec.last_bottom_y = curr_y
+        rec.last_anchor_xy = (curr_x, curr_y)
         rec.last_sighting_frame = curr_frame
         rec.last_sighting_ts_s = curr_ts
 
@@ -286,9 +441,12 @@ class TrackConsensus:
         timestamp_s: float,
         crop_bgr: Optional["np.ndarray"] = None,
         frame_height: Optional[int] = None,
+        frame_width: Optional[int] = None,
     ) -> Optional[VoteSample]:
         """Record an OCR observation for ``track`` if it yields 1..``max_digits`` digits."""
-        self.update_track_sighting(track, timestamp_s, frame_height=frame_height)
+        self.update_track_sighting(
+            track, timestamp_s, frame_height=frame_height, frame_width=frame_width
+        )
         rec = self._records[self.resolve_track_id(track.track_id)]
 
         cleaned = self._normalize_digits(ocr_result.text)

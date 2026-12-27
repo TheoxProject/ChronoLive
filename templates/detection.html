@@ -225,7 +225,8 @@
                             <input type="checkbox" id="chkShowBibRoi"> Zone dos
                         </label>
                         <button type="button" class="cl-det-btn" id="btnPauseStream" title="Figer le flux d'entrée pour déboguer (toutes sources)" disabled>Pause flux</button>
-                        <button type="button" class="cl-det-btn" id="btnSetFinishLine">Ligne Y</button>
+                        <button type="button" class="cl-det-btn" id="btnSetFinishLine" title="Tracer une ligne 2D inclinée (glisser) ou horizontale (clic)">Ligne 2D</button>
+                        <button type="button" class="cl-det-btn" id="btnCycleDirection" title="Filtrer le sens de franchissement">Sens : Tous</button>
                         <button type="button" class="cl-det-btn" id="btnClearFinishLine">Effacer ligne</button>
                         <button type="button" class="cl-det-btn" id="btnDrawRoi">ROI</button>
                         <button type="button" class="cl-det-btn" id="btnClearRoi">Effacer ROI</button>
@@ -388,6 +389,36 @@
     </div>
 </div>
 
+<!-- 60 FPS Frame-by-Frame Scrubber Modal (offline) -->
+<div id="scrubberModal" class="cl-modal-overlay" hidden role="dialog" aria-modal="true" aria-label="Scrubber photo-finish 60 FPS">
+    <div class="cl-modal cl-vis-lightbox" style="max-width: 820px; width: 95vw;">
+        <div class="cl-det-panel-head" style="width: 100%; margin-bottom: 0.5rem;">
+            <div>
+                <h3 class="cl-det-panel-title" id="scrubberTitle">Scrubber 60 FPS</h3>
+                <div class="cl-det-panel-sub cl-mono" id="scrubberInfo">Chargement du tampon circulaire…</div>
+            </div>
+            <button type="button" class="cl-det-btn" id="btnCloseScrubber">Fermer (Échap)</button>
+        </div>
+        <div style="position: relative; width: 100%; background: #0f172a; border-radius: 8px; overflow: hidden;">
+            <img id="scrubberImg" alt="Image 60 FPS" style="display: block; width: 100%; max-height: 55vh; object-fit: contain;">
+            <canvas id="scrubberCanvas" style="position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none;"></canvas>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; width: 100%; margin-top: 0.6rem;">
+            <button type="button" class="cl-det-btn cl-mono" id="btnScrubM5">◀◀ -5</button>
+            <button type="button" class="cl-det-btn cl-mono" id="btnScrubM1">◀ -16ms</button>
+            <input type="range" id="scrubberSlider" min="0" max="0" value="0" style="flex: 1; min-width: 140px;">
+            <button type="button" class="cl-det-btn cl-mono" id="btnScrubP1">+16ms ▶</button>
+            <button type="button" class="cl-det-btn cl-mono" id="btnScrubP5">+5 ▶▶</button>
+        </div>
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; width: 100%; margin-top: 0.5rem;">
+            <span class="cl-det-panel-sub">Flèches ← / → (±1 image) · Maj+←/→ (±5 images)</span>
+            <button type="button" class="cl-det-btn cl-det-btn--primary" id="btnRelockFrame">
+                Verrouiller l'horodatage sur cette image
+            </button>
+        </div>
+    </div>
+</div>
+
 <script>
 (function () {
     "use strict";
@@ -398,12 +429,17 @@
     let latestPayload = null;
     let selectedDetectionId = null;
     let finishLineDrawActive = false;
+    let finishLineDragStart = null;
+    let finishLineDragCurrent = null;
     let roiDrawActive = false;
     let roiDragStart = null;
     let roiDragCurrent = null;
     let currentFinishLineY = null;
+    let currentFinishLine = null;
+    let currentCrossingDirection = "any";
     let currentRoiZone = null;
     let rosterPreview = {};
+    let scrubberState = { open: false, detectionId: null, frames: [], index: 0 };
 
     function el(tag, className, text) {
         const node = document.createElement(tag);
@@ -581,17 +617,60 @@
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         const box = getImageDisplayRect();
 
-        if (currentFinishLineY !== null && currentFinishLineY > 0 && currentFinishLineY <= 1) {
+        function drawFinishLine2D(targetCtx, p1, p2, direction) {
+            targetCtx.save();
+            targetCtx.strokeStyle = "#f59e0b";
+            targetCtx.lineWidth = 2.8;
+            targetCtx.setLineDash([8, 4]);
+            targetCtx.beginPath();
+            targetCtx.moveTo(p1.x, p1.y);
+            targetCtx.lineTo(p2.x, p2.y);
+            targetCtx.stroke();
+            targetCtx.setLineDash([]);
+            targetCtx.fillStyle = "#f59e0b";
+            targetCtx.beginPath(); targetCtx.arc(p1.x, p1.y, 4.5, 0, Math.PI * 2); targetCtx.fill();
+            targetCtx.beginPath(); targetCtx.arc(p2.x, p2.y, 4.5, 0, Math.PI * 2); targetCtx.fill();
+
+            if (direction === "positive" || direction === "negative") {
+                const dx = p2.x - p1.x;
+                const dy = p2.y - p1.y;
+                const len = Math.hypot(dx, dy);
+                if (len > 4) {
+                    const sign = direction === "positive" ? 1 : -1;
+                    const nx = (-dy / len) * sign;
+                    const ny = (dx / len) * sign;
+                    const mx = (p1.x + p2.x) * 0.5;
+                    const my = (p1.y + p2.y) * 0.5;
+                    const sx = mx - nx * 14, sy = my - ny * 14;
+                    const ex = mx + nx * 22, ey = my + ny * 22;
+                    targetCtx.strokeStyle = "#10b981";
+                    targetCtx.fillStyle = "#10b981";
+                    targetCtx.lineWidth = 2.5;
+                    targetCtx.beginPath();
+                    targetCtx.moveTo(sx, sy);
+                    targetCtx.lineTo(ex, ey);
+                    targetCtx.stroke();
+                    const ang = Math.atan2(ey - sy, ex - sx);
+                    targetCtx.beginPath();
+                    targetCtx.moveTo(ex, ey);
+                    targetCtx.lineTo(ex - 9 * Math.cos(ang - 0.5), ey - 9 * Math.sin(ang - 0.5));
+                    targetCtx.lineTo(ex - 9 * Math.cos(ang + 0.5), ey - 9 * Math.sin(ang + 0.5));
+                    targetCtx.closePath();
+                    targetCtx.fill();
+                }
+            }
+            targetCtx.restore();
+        }
+
+        if (finishLineDragStart && finishLineDragCurrent) {
+            drawFinishLine2D(ctx, finishLineDragStart, finishLineDragCurrent, currentCrossingDirection);
+        } else if (Array.isArray(currentFinishLine) && currentFinishLine.length === 2) {
+            const p1 = { x: box.x + currentFinishLine[0][0] * box.w, y: box.y + currentFinishLine[0][1] * box.h };
+            const p2 = { x: box.x + currentFinishLine[1][0] * box.w, y: box.y + currentFinishLine[1][1] * box.h };
+            drawFinishLine2D(ctx, p1, p2, currentCrossingDirection);
+        } else if (currentFinishLineY !== null && currentFinishLineY > 0 && currentFinishLineY <= 1) {
             const ly = box.y + currentFinishLineY * box.h;
-            ctx.save();
-            ctx.strokeStyle = "#f59e0b";
-            ctx.lineWidth = 2.5;
-            ctx.setLineDash([8, 4]);
-            ctx.beginPath();
-            ctx.moveTo(box.x, ly);
-            ctx.lineTo(box.x + box.w, ly);
-            ctx.stroke();
-            ctx.restore();
+            drawFinishLine2D(ctx, { x: box.x, y: ly }, { x: box.x + box.w, y: ly }, currentCrossingDirection);
         }
 
         if (roiDragStart && roiDragCurrent) {
@@ -618,6 +697,103 @@
 
     function closeCropModal() {
         document.getElementById("cropModal").hidden = true;
+    }
+
+    function drawScrubberFinishLine() {
+        const img = document.getElementById("scrubberImg");
+        const canvas = document.getElementById("scrubberCanvas");
+        if (!img || !canvas) return;
+        const rect = img.getBoundingClientRect();
+        canvas.width = Math.max(1, Math.round(rect.width));
+        canvas.height = Math.max(1, Math.round(rect.height));
+        const ctx = canvas.getContext("2d");
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        const w = canvas.width, h = canvas.height;
+        let p1 = null, p2 = null;
+        if (Array.isArray(currentFinishLine) && currentFinishLine.length === 2) {
+            p1 = { x: currentFinishLine[0][0] * w, y: currentFinishLine[0][1] * h };
+            p2 = { x: currentFinishLine[1][0] * w, y: currentFinishLine[1][1] * h };
+        } else if (currentFinishLineY !== null && currentFinishLineY > 0 && currentFinishLineY <= 1) {
+            p1 = { x: 0, y: currentFinishLineY * h };
+            p2 = { x: w, y: currentFinishLineY * h };
+        }
+        if (p1 && p2) {
+            ctx.save();
+            ctx.strokeStyle = "#f59e0b";
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.stroke();
+            ctx.restore();
+        }
+    }
+
+    function renderScrubberFrame() {
+        const infoEl = document.getElementById("scrubberInfo");
+        const imgEl = document.getElementById("scrubberImg");
+        const slider = document.getElementById("scrubberSlider");
+        const btnRelock = document.getElementById("btnRelockFrame");
+        if (!scrubberState.frames.length) {
+            infoEl.textContent = "Aucune image disponible dans le tampon circulaire 60 FPS pour ce passage.";
+            imgEl.removeAttribute("src");
+            slider.max = "0";
+            slider.value = "0";
+            btnRelock.disabled = true;
+            return;
+        }
+        scrubberState.index = Math.max(0, Math.min(scrubberState.frames.length - 1, scrubberState.index));
+        const cur = scrubberState.frames[scrubberState.index];
+        slider.max = String(scrubberState.frames.length - 1);
+        slider.value = String(scrubberState.index);
+        btnRelock.disabled = false;
+        infoEl.textContent =
+            "Image #" + cur.frame_idx + " · " + cur.wall_time +
+            " (" + (scrubberState.index + 1) + "/" + scrubberState.frames.length + ")";
+        imgEl.onload = drawScrubberFinishLine;
+        imgEl.src = "/detection/ring/frame/" + cur.frame_idx + ".jpg";
+    }
+
+    async function openScrubberModal(det) {
+        const centerFrame = (det.crossing_frame !== null && det.crossing_frame !== undefined)
+            ? det.crossing_frame
+            : det.best_frame_idx;
+        scrubberState = { open: true, detectionId: det.id, frames: [], index: 0 };
+        document.getElementById("scrubberTitle").textContent =
+            "Scrubber 60 FPS · Track #" + det.track_id + (det.display_bib ? (" (#" + det.display_bib + ")") : "");
+        document.getElementById("scrubberInfo").textContent = "Chargement du tampon circulaire…";
+        document.getElementById("scrubberModal").hidden = false;
+        try {
+            const resp = await fetch("/detection/ring/window/" + encodeURIComponent(centerFrame) + "?radius=30");
+            const data = await resp.json();
+            scrubberState.frames = Array.isArray(data.frames) ? data.frames : [];
+            const matchIdx = scrubberState.frames.findIndex(function (f) { return f.frame_idx === centerFrame; });
+            scrubberState.index = matchIdx >= 0 ? matchIdx : Math.floor(scrubberState.frames.length / 2);
+            renderScrubberFrame();
+        } catch (err) {
+            document.getElementById("scrubberInfo").textContent = "Erreur chargement tampon : " + err.message;
+        }
+    }
+
+    function closeScrubberModal() {
+        scrubberState.open = false;
+        document.getElementById("scrubberModal").hidden = true;
+    }
+
+    function stepScrubber(delta) {
+        if (!scrubberState.open || !scrubberState.frames.length) return;
+        scrubberState.index = Math.max(0, Math.min(scrubberState.frames.length - 1, scrubberState.index + delta));
+        renderScrubberFrame();
+    }
+
+    async function relockCurrentScrubberFrame() {
+        if (!scrubberState.open || !scrubberState.frames.length || !scrubberState.detectionId) return;
+        const cur = scrubberState.frames[scrubberState.index];
+        await reviewAction("/detection/review/" + scrubberState.detectionId + "/relock_timestamp", {
+            timestamp_iso: cur.wall_iso,
+            frame_idx: cur.frame_idx
+        });
+        closeScrubberModal();
     }
 
     async function reviewAction(path, body) {
@@ -814,6 +990,13 @@
             reviewAction("/detection/review/" + focused.id + "/pending_arrival", {});
         });
 
+        const btnScrub = el("button", "cl-det-btn", "Scrubber 60 FPS");
+        btnScrub.type = "button";
+        btnScrub.title = "Inspecter image par image (±16 ms) et recalibrer l'horodatage";
+        btnScrub.addEventListener("click", function () {
+            openScrubberModal(focused);
+        });
+
         const btnDismiss = el("button", "cl-det-btn cl-det-btn--danger", "Ignorer (X)");
         btnDismiss.type = "button";
         btnDismiss.addEventListener("click", function () {
@@ -822,6 +1005,7 @@
 
         actionRow.appendChild(overrideInput);
         actionRow.appendChild(btnAccept);
+        actionRow.appendChild(btnScrub);
         actionRow.appendChild(btnPending);
         actionRow.appendChild(btnDismiss);
         card.appendChild(actionRow);
@@ -911,15 +1095,21 @@
             tdDec.appendChild(el("span", "cl-det-state-tag " + dl.cls, dl.text));
 
             const tdAct = document.createElement("td");
+            const scrubMiniBtn = el("button", "cl-det-btn cl-vis-btn-xs", "60fps");
+            scrubMiniBtn.type = "button";
+            scrubMiniBtn.title = "Ouvrir le scrubber 60 FPS";
+            scrubMiniBtn.addEventListener("click", function () {
+                openScrubberModal(d);
+            });
+            tdAct.appendChild(scrubMiniBtn);
             if (d.decision !== "pending_review") {
                 const revBtn = el("button", "cl-det-btn cl-vis-btn-xs", "Annuler");
                 revBtn.type = "button";
+                revBtn.style.marginLeft = "4px";
                 revBtn.addEventListener("click", function () {
                     reviewAction("/detection/review/" + d.id + "/revert", {});
                 });
                 tdAct.appendChild(revBtn);
-            } else {
-                tdAct.textContent = "—";
             }
 
             tr.appendChild(tdTime);
@@ -995,6 +1185,11 @@
 
         // Finish line & ROI
         currentFinishLineY = (typeof s.finish_line_y === "number") ? s.finish_line_y : null;
+        currentFinishLine = (Array.isArray(s.finish_line) && s.finish_line.length === 2) ? s.finish_line : null;
+        currentCrossingDirection = s.crossing_direction || "any";
+        const dirLabels = { any: "Sens : Tous", positive: "Sens : +", negative: "Sens : −" };
+        const dirBtn = document.getElementById("btnCycleDirection");
+        if (dirBtn) dirBtn.textContent = dirLabels[currentCrossingDirection] || "Sens : Tous";
         currentRoiZone = Array.isArray(s.roi_zone) ? s.roi_zone : null;
         drawOverlayCanvas();
 
@@ -1119,6 +1314,19 @@
     document.getElementById("cropModal").addEventListener("click", function (ev) {
         if (ev.target.id === "cropModal") closeCropModal();
     });
+    document.getElementById("btnCloseScrubber").addEventListener("click", closeScrubberModal);
+    document.getElementById("scrubberModal").addEventListener("click", function (ev) {
+        if (ev.target.id === "scrubberModal") closeScrubberModal();
+    });
+    document.getElementById("btnScrubM5").addEventListener("click", function () { stepScrubber(-5); });
+    document.getElementById("btnScrubM1").addEventListener("click", function () { stepScrubber(-1); });
+    document.getElementById("btnScrubP1").addEventListener("click", function () { stepScrubber(1); });
+    document.getElementById("btnScrubP5").addEventListener("click", function () { stepScrubber(5); });
+    document.getElementById("scrubberSlider").addEventListener("input", function (ev) {
+        scrubberState.index = Number(ev.target.value) || 0;
+        renderScrubberFrame();
+    });
+    document.getElementById("btnRelockFrame").addEventListener("click", relockCurrentScrubberFrame);
 
     document.querySelectorAll("[data-conf-mode]").forEach(function (btn) {
         btn.addEventListener("click", function () { setConfirmationMode(btn.dataset.confMode); });
@@ -1133,19 +1341,29 @@
         });
     });
 
-    // Finish-line Y and ROI canvas interaction
+    // Finish-line 2D and ROI canvas interaction
     const roiCanvas = document.getElementById("roiCanvas");
     document.getElementById("btnSetFinishLine").addEventListener("click", function () {
         finishLineDrawActive = !finishLineDrawActive;
+        finishLineDragStart = null;
+        finishLineDragCurrent = null;
         roiDrawActive = false;
         this.classList.toggle("cl-det-btn--active", finishLineDrawActive);
         document.getElementById("btnDrawRoi").classList.remove("cl-det-btn--active");
         roiCanvas.classList.toggle("drawing", finishLineDrawActive);
     });
+    document.getElementById("btnCycleDirection").addEventListener("click", function () {
+        const order = ["any", "positive", "negative"];
+        const next = order[(order.indexOf(currentCrossingDirection) + 1) % order.length];
+        currentCrossingDirection = next;
+        drawOverlayCanvas();
+        postJson("/detection/settings", { crossing_direction: next }).catch(function (e) { showError(e.message); });
+    });
     document.getElementById("btnClearFinishLine").addEventListener("click", function () {
         currentFinishLineY = null;
+        currentFinishLine = null;
         drawOverlayCanvas();
-        postJson("/detection/settings", { finish_line_y: null }).catch(function (e) { showError(e.message); });
+        postJson("/detection/settings", { finish_line_y: null, finish_line: null }).catch(function (e) { showError(e.message); });
     });
     document.getElementById("btnDrawRoi").addEventListener("click", function () {
         roiDrawActive = !roiDrawActive;
@@ -1164,14 +1382,9 @@
         const rect = roiCanvas.getBoundingClientRect();
         const pt = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
         if (finishLineDrawActive) {
-            const box = getImageDisplayRect();
-            const ny = Math.max(0.05, Math.min(0.95, (pt.y - box.y) / Math.max(1, box.h)));
-            currentFinishLineY = ny;
-            finishLineDrawActive = false;
-            document.getElementById("btnSetFinishLine").classList.remove("cl-det-btn--active");
-            roiCanvas.classList.remove("drawing");
+            finishLineDragStart = pt;
+            finishLineDragCurrent = pt;
             drawOverlayCanvas();
-            postJson("/detection/settings", { finish_line_y: ny }).catch(function (e) { showError(e.message); });
             return;
         }
         if (roiDrawActive) {
@@ -1181,12 +1394,47 @@
         }
     });
     roiCanvas.addEventListener("mousemove", function (ev) {
-        if (!roiDrawActive || !roiDragStart) return;
         const rect = roiCanvas.getBoundingClientRect();
-        roiDragCurrent = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+        const pt = { x: ev.clientX - rect.left, y: ev.clientY - rect.top };
+        if (finishLineDrawActive && finishLineDragStart) {
+            finishLineDragCurrent = pt;
+            drawOverlayCanvas();
+            return;
+        }
+        if (!roiDrawActive || !roiDragStart) return;
+        roiDragCurrent = pt;
         drawOverlayCanvas();
     });
     window.addEventListener("mouseup", function () {
+        if (finishLineDrawActive && finishLineDragStart && finishLineDragCurrent) {
+            const s = finishLineDragStart;
+            const e = finishLineDragCurrent;
+            finishLineDragStart = null;
+            finishLineDragCurrent = null;
+            finishLineDrawActive = false;
+            document.getElementById("btnSetFinishLine").classList.remove("cl-det-btn--active");
+            roiCanvas.classList.remove("drawing");
+            const box = getImageDisplayRect();
+            const nx1 = Math.max(0.01, Math.min(0.99, (s.x - box.x) / Math.max(1, box.w)));
+            const ny1 = Math.max(0.01, Math.min(0.99, (s.y - box.y) / Math.max(1, box.h)));
+            const nx2 = Math.max(0.01, Math.min(0.99, (e.x - box.x) / Math.max(1, box.w)));
+            const ny2 = Math.max(0.01, Math.min(0.99, (e.y - box.y) / Math.max(1, box.h)));
+            const dist = Math.hypot(nx2 - nx1, ny2 - ny1);
+            if (dist < 0.04) {
+                // Single click -> quick horizontal finish line at Y
+                currentFinishLine = null;
+                currentFinishLineY = ny1;
+                drawOverlayCanvas();
+                postJson("/detection/settings", { finish_line_y: ny1, finish_line: null }).catch(function (err) { showError(err.message); });
+            } else {
+                // Drag P1 -> P2 -> arbitrary 2D angled finish line
+                currentFinishLineY = null;
+                currentFinishLine = [[nx1, ny1], [nx2, ny2]];
+                drawOverlayCanvas();
+                postJson("/detection/settings", { finish_line: [[nx1, ny1], [nx2, ny2]], finish_line_y: null }).catch(function (err) { showError(err.message); });
+            }
+            return;
+        }
         if (!roiDrawActive || !roiDragStart || !roiDragCurrent) return;
         const s = roiDragStart;
         const e = roiDragCurrent;
@@ -1210,6 +1458,17 @@
     document.addEventListener("keydown", function (ev) {
         if (ev.key === "Escape") {
             closeCropModal();
+            closeScrubberModal();
+            return;
+        }
+        if (scrubberState.open) {
+            if (ev.key === "ArrowLeft") {
+                ev.preventDefault();
+                stepScrubber(ev.shiftKey ? -5 : -1);
+            } else if (ev.key === "ArrowRight") {
+                ev.preventDefault();
+                stepScrubber(ev.shiftKey ? 5 : 1);
+            }
             return;
         }
         if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "z") {
