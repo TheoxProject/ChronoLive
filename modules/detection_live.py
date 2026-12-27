@@ -109,6 +109,7 @@ class VisionService:
         replay_start_time: str = "",
         anchor_wall_dt: Optional[datetime] = None,
         show_bib_roi: bool = False,
+        buffer_mode: Optional[str] = None,
         # Optional dependency injection for offline tests
         detector: Any = None,
         ocr_engine: Any = None,
@@ -176,6 +177,7 @@ class VisionService:
             enable_text_det_fallback=bool(settings.get("enable_text_det_fallback", True)),
             camera_host=CAMERA_HOST,
             camera_port=CAMERA_PORT,
+            buffer_mode=(buffer_mode or "motion_lossless"),  # type: ignore[arg-type]
         )
 
         worker = VisionWorker(
@@ -196,6 +198,7 @@ class VisionService:
                 "pace_video": bool(pace_video),
                 "replay_start_time": replay_start_time,
                 "show_bib_roi": bool(show_bib_roi),
+                "buffer_mode": buffer_mode,
             }
 
         worker.start()
@@ -260,6 +263,14 @@ class VisionService:
                 "bib_loc_stats": {},
                 "active_tracks": [],
                 "playback": {},
+                "buffer_mode": "motion_lossless",
+                "burst_state": "idle",
+                "burst_lag_s": 0.0,
+                "protocol_version": "—",
+                "clock_sync_synced": False,
+                "clock_sync_rtt_ms": None,
+                "ring_buffer_frames": 0,
+                "ring_buffer_mb": 0.0,
                 "last_error": "",
             }
         )
@@ -438,6 +449,44 @@ def detection_crop_image(session_id: str, track_id: int, index: int):
     )
 
 
+@detection_live_bp.route("/detection/ring/frame/<int:frame_idx>.jpg")
+def detection_ring_frame(frame_idx: int):
+    """Serve a buffered 60 FPS raw frame JPEG from the rolling ring buffer (private port only)."""
+    worker = _service.get_worker()
+    if worker is None or not hasattr(worker, "get_ring_frame_jpeg"):
+        return ("Image hors tampon", 404)
+    jpeg = worker.get_ring_frame_jpeg(frame_idx)
+    if jpeg is None:
+        return ("Image introuvable dans le tampon circulaire", 404)
+    return Response(
+        jpeg,
+        mimetype="image/jpeg",
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+@detection_live_bp.route("/detection/ring/window/<int:center_frame_idx>")
+def detection_ring_window(center_frame_idx: int):
+    """Return chronological metadata for buffered scrub frames around ``center_frame_idx``."""
+    worker = _service.get_worker()
+    raw_radius = request.args.get("radius", "30")
+    try:
+        radius = max(1, min(300, int(raw_radius)))
+    except ValueError:
+        return jsonify({"ok": False, "error": "Paramètre radius invalide."}), 400
+    frames = (
+        worker.get_ring_window(center_frame_idx, radius=radius)
+        if (worker is not None and hasattr(worker, "get_ring_window"))
+        else []
+    )
+    return jsonify({
+        "ok": True,
+        "center_frame_idx": int(center_frame_idx),
+        "radius": radius,
+        "frames": frames,
+    })
+
+
 @detection_live_bp.route("/detection/worker/start", methods=["POST"])
 def detection_worker_start():
     """Start the background VisionWorker for live camera or MP4 replay."""
@@ -456,6 +505,7 @@ def detection_worker_start():
             pace_video=bool(body.get("pace_video", True)),
             replay_start_time=str(body.get("replay_start_time", "")),
             show_bib_roi=bool(body.get("show_bib_roi", False)),
+            buffer_mode=body.get("buffer_mode"),
         )
     except (FileNotFoundError, ValueError) as exc:
         return jsonify({"ok": False, "error": str(exc)}), 400
@@ -482,6 +532,7 @@ def detection_worker_restart():
             "loop_video",
             "replay_start_time",
             "show_bib_roi",
+            "buffer_mode",
         )
         if key in body
     }

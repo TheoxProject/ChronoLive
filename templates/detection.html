@@ -177,7 +177,7 @@
 
         <!-- Android S24 Setup Guide -->
         <div class="cl-det-guide" id="phoneGuide">
-            <div class="cl-det-guide-title">Connexion du téléphone caméra (Samsung S24 Camera2) — Protocole binaire CL</div>
+            <div class="cl-det-guide-title">Connexion du téléphone caméra (Samsung S24 Camera2) — Protocoles CL / CL2 (60 FPS + sync RTT)</div>
             <div class="cl-det-guide-grid">
                 <div>
                     <div><strong>Option A — USB filaire (recommandé en course)</strong></div>
@@ -367,8 +367,8 @@
                 <div class="cl-det-metric-val cl-mono" id="metE2e">0.0 / 0.0 ms</div>
             </div>
             <div class="cl-det-metric">
-                <div class="cl-det-metric-label">File / Pertes</div>
-                <div class="cl-det-metric-val cl-mono" id="metQueue">0/4 · 0 pert.</div>
+                <div class="cl-det-metric-label">Tampon rafale / Pertes</div>
+                <div class="cl-det-metric-val cl-mono" id="metQueue">0/1800 · 0 pert.</div>
             </div>
             <div class="cl-det-metric">
                 <div class="cl-det-metric-label">Warmup / OCR</div>
@@ -945,7 +945,22 @@
         const statusText = document.getElementById("workerStatusText");
         if (w.state === "running") {
             dot.className = "cl-det-dot " + (w.camera_connected ? "green pulse" : "amber pulse");
-            statusText.textContent = w.camera_connected ? "En ligne · Source active" : "En ligne · Attente flux";
+            let liveLabel = w.camera_connected ? "En ligne" : "En ligne · Attente flux";
+            if (w.camera_connected) {
+                if (w.burst_state === "burst") {
+                    liveLabel += " · Rafale 60 fps";
+                } else if (w.burst_state === "draining") {
+                    liveLabel += " · Rattrapage +" + Number(w.burst_lag_s || 0).toFixed(1) + "s";
+                } else {
+                    liveLabel += " · Veille 10 fps";
+                }
+                if (w.protocol_version === "CL2") {
+                    liveLabel += w.clock_sync_synced && w.clock_sync_rtt_ms !== null
+                        ? (" · CL2 ±" + Number(w.clock_sync_rtt_ms).toFixed(1) + " ms")
+                        : " · CL2";
+                }
+            }
+            statusText.textContent = liveLabel;
         } else if (w.state === "starting") {
             dot.className = "cl-det-dot amber pulse";
             statusText.textContent = "Chargement & warmup…";
@@ -1046,8 +1061,13 @@
             Number(w.ocr_p50_ms || 0).toFixed(1) + " / " + Number(w.ocr_p95_ms || 0).toFixed(1) + " ms";
         document.getElementById("metE2e").textContent =
             Number(w.e2e_p50_ms || 0).toFixed(1) + " / " + Number(w.e2e_p95_ms || 0).toFixed(1) + " ms";
+        const qMb = Number(w.queue_mb || 0);
+        const ringN = Number(w.ring_buffer_frames || 0);
         document.getElementById("metQueue").textContent =
-            (w.queue_depth || 0) + "/" + (w.queue_maxsize || 4) + " · " + (w.frames_dropped || 0) + " pert.";
+            (w.queue_depth || 0) + "/" + (w.queue_maxsize || 1800) +
+            (qMb > 0 ? (" (" + qMb.toFixed(1) + " Mo)") : "") +
+            " · " + (w.frames_dropped || 0) + " pert." +
+            (ringN > 0 ? (" · Anneau " + ringN) : "");
         document.getElementById("metWarmup").textContent =
             (w.warmup_ms ? (Number(w.warmup_ms).toFixed(0) + " ms") : "—") + " · " + (w.ocr_calls || 0) + " appels";
     }

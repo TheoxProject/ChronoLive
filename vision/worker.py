@@ -4,13 +4,23 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 import threading
 import time
 from typing import Any, Callable, Optional
 import uuid
 
-from vision.sources import AndroidWebSocketSource, BoundedDropOldestQueue, OpenCVFrameSource
+from vision.sources import (
+    AndroidWebSocketSource,
+    BoundedDropOldestQueue,
+    BufferMode,
+    FrameRingBuffer,
+    LosslessBurstQueue,
+    MotionBurstGate,
+    OpenCVFrameSource,
+    RawFramePacket,
+    normalize_buffer_mode,
+)
 from vision.types import BackendStatus, BibReadEvent, BibSide, ComputeDevice, normalize_compute_device
 
 TrackEventCallback = Callable[..., None]
@@ -58,10 +68,17 @@ class VisionWorkerConfig:
     enable_text_det_fallback: bool = True
     camera_host: str = "0.0.0.0"
     camera_port: int = 8765
+    buffer_mode: BufferMode = "motion_lossless"
+    burst_max_frames: int = 1800
+    burst_max_mb: int = 256
+    ring_buffer_enabled: bool = True
+    ring_max_frames: int = 1800
+    ring_max_mb: int = 256
 
     def __post_init__(self) -> None:
         if not self.session_id:
             self.session_id = f"sess_{datetime.now().strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+        self.buffer_mode = normalize_buffer_mode(self.buffer_mode)
         base_dev = normalize_compute_device(self.device) if self.device is not None else "auto"
         self.detector_device = (
             normalize_compute_device(self.detector_device)
@@ -108,7 +125,27 @@ class VisionWorker:
         self._stream_paused = threading.Event()
         self._thread: Optional[threading.Thread] = None
 
-        self.frame_queue = BoundedDropOldestQueue(maxsize=config.queue_maxsize)
+        if config.buffer_mode == "drop_oldest":
+            self.frame_queue: Any = BoundedDropOldestQueue(maxsize=config.queue_maxsize)
+            self._burst_gate: Optional[MotionBurstGate] = None
+        else:
+            self.frame_queue = LosslessBurstQueue(
+                max_frames=config.burst_max_frames,
+                max_bytes=max(1, int(config.burst_max_mb)) * 1024 * 1024,
+            )
+            self._burst_gate = MotionBurstGate(
+                mode=config.buffer_mode,
+                roi_zone=config.roi_zone,
+            )
+
+        self._ring_buffer: Optional[FrameRingBuffer] = (
+            FrameRingBuffer(
+                max_frames=config.ring_max_frames,
+                max_bytes=max(1, int(config.ring_max_mb)) * 1024 * 1024,
+            )
+            if config.ring_buffer_enabled
+            else None
+        )
         self._frame_source: Any = None
         self._pipeline: Any = None
         self._detector: Any = None
@@ -139,6 +176,9 @@ class VisionWorker:
         self._latest_tracks: list[dict[str, Any]] = []
         self._latest_frame_seq: int = 0
         self._anchor_wall_dt: datetime = config.anchor_wall_dt or datetime.now()
+        self._last_frame_wall_dt: Optional[datetime] = None
+        self._last_protocol: str = "opencv"
+        self._last_ts_synced: bool = False
 
     @property
     def state(self) -> str:
@@ -300,6 +340,8 @@ class VisionWorker:
                 rerender = True
             if roi_zone is not ...:
                 self.config.roi_zone = tuple(roi_zone) if roi_zone is not None else None  # type: ignore[assignment]
+                if self._burst_gate is not None:
+                    self._burst_gate.set_roi_zone(self.config.roi_zone)
                 rerender = True
             if start_list is not ...:
                 self.config.start_list = set(start_list) if start_list is not None else None
@@ -436,6 +478,8 @@ class VisionWorker:
                 host=self.config.camera_host,
                 port=self.config.camera_port,
                 anchor_wall_dt=self.config.anchor_wall_dt,
+                burst_gate=self._burst_gate,
+                ring_buffer=self._ring_buffer,
             )
         return OpenCVFrameSource(
             self.frame_queue,
@@ -444,7 +488,21 @@ class VisionWorker:
             loop=self.config.loop_video,
             pace_realtime=self.config.pace_video,
             anchor_wall_dt=self.config.anchor_wall_dt,
+            burst_gate=self._burst_gate,
+            ring_buffer=self._ring_buffer,
         )
+
+    def get_ring_frame_jpeg(self, frame_idx: int) -> Optional[bytes]:
+        """Return upright JPEG bytes for a buffered ring frame (for 60 FPS scrubbing)."""
+        if self._ring_buffer is None:
+            return None
+        return self._ring_buffer.get_jpeg(frame_idx)
+
+    def get_ring_window(self, center_frame_idx: int, radius: int = 30) -> list[dict[str, Any]]:
+        """Return chronological frame metadata around ``center_frame_idx``."""
+        if self._ring_buffer is None:
+            return []
+        return self._ring_buffer.get_window(center_frame_idx, radius=radius)
 
     def _emit_track_event(self, track_id: int, *, is_final: bool) -> None:
         if self._on_track_event is None or self._pipeline is None:
@@ -703,15 +761,29 @@ class VisionWorker:
                         time.sleep(0.05)
                     continue
 
-                env = self.frame_queue.get(timeout=0.2)
-                if env is None:
+                raw_item = self.frame_queue.get(timeout=0.2)
+                if raw_item is None:
                     if self.frame_queue.is_eof and self.frame_queue.qsize == 0:
                         eof_completed = True
                         break
                     continue
 
-                if hasattr(self._frame_source, "anchor_wall_dt"):
+                if isinstance(raw_item, RawFramePacket):
+                    env = raw_item.to_frame_envelope()
+                    if env is None:
+                        continue
+                else:
+                    env = raw_item
+
+                if getattr(env, "ts_synced", False):
+                    # Anchor consensus timestamps directly onto synchronized CL2 hardware wall clock.
+                    self._anchor_wall_dt = env.wall_dt - timedelta(seconds=float(env.timestamp_s))
+                elif hasattr(self._frame_source, "anchor_wall_dt"):
                     self._anchor_wall_dt = self._frame_source.anchor_wall_dt
+
+                self._last_frame_wall_dt = env.wall_dt
+                self._last_protocol = str(getattr(env, "protocol", "opencv") or "opencv")
+                self._last_ts_synced = bool(getattr(env, "ts_synced", False))
 
                 rec = self._pipeline.process_frame(env.frame_bgr, env.frame_idx, env.timestamp_s)
 
@@ -742,6 +814,9 @@ class VisionWorker:
 
                 for expired_tid in rec.get("expired_track_ids", []):
                     self._emit_track_event(int(expired_tid), is_final=True)
+
+                if self._burst_gate is not None:
+                    self._burst_gate.notify_active_tracks(len(active_cards), timestamp_s=env.timestamp_s)
 
                 annotated = self._render_annotated_frame(env.frame_bgr, rec["tracks"])
 
@@ -919,7 +994,42 @@ class VisionWorker:
                 ),
                 "queue_depth": self.frame_queue.qsize,
                 "queue_maxsize": self.frame_queue.maxsize,
+                "queue_mb": round(float(getattr(self.frame_queue, "bytes_used", 0)) / (1024.0 * 1024.0), 2),
                 "frames_dropped": self.frame_queue.dropped_count,
+                "overflow_dropped": int(getattr(self.frame_queue, "overflow_dropped_count", self.frame_queue.dropped_count)),
+                "buffer_mode": self.config.buffer_mode,
+                "burst_state": (
+                    self._burst_gate.current_state(self.frame_queue.qsize)
+                    if self._burst_gate is not None
+                    else "idle"
+                ),
+                "burst_lag_s": (
+                    round(max(0.0, (datetime.now() - self._last_frame_wall_dt).total_seconds()), 2)
+                    if (
+                        self._last_frame_wall_dt is not None
+                        and self.frame_queue.qsize > 0
+                        and self.config.source_type != "video"
+                    )
+                    else (
+                        round(
+                            float(self.frame_queue.qsize) / max(1.0, float(src_snap.get("video_fps", 24.0) or 24.0)),
+                            2,
+                        )
+                        if (self.config.source_type == "video" and self.frame_queue.qsize > 0)
+                        else 0.0
+                    )
+                ),
+                "protocol_version": str(src_snap.get("protocol_version") or self._last_protocol),
+                "clock_sync_synced": bool(
+                    (src_snap.get("clock_sync") or {}).get("synced", self._last_ts_synced)
+                ),
+                "clock_sync_rtt_ms": (src_snap.get("clock_sync") or {}).get("rtt_ms"),
+                "ring_buffer_frames": (
+                    int(self._ring_buffer.stats()["frames"]) if self._ring_buffer is not None else 0
+                ),
+                "ring_buffer_mb": (
+                    float(self._ring_buffer.stats()["bytes_mb"]) if self._ring_buffer is not None else 0.0
+                ),
                 "resolution": (
                     f"{self._resolution[0]} × {self._resolution[1]}"
                     if self._resolution[0] > 0 and self._resolution[1] > 0
