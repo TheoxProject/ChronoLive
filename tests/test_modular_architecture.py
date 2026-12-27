@@ -130,7 +130,7 @@ class ModularArchitectureTestCase(unittest.TestCase):
     def test_disable_classement_live_keeps_core_working(self) -> None:
         self._init_temp_race_db(with_ready_rider=True)
         flask_app = chronolive_app.create_app(
-            disabled_modules={"classement_live"},
+            disabled_modules={"classement_live", "detection_live"},
             state_file=None,
         )
         registry = flask_app.extensions["chronolive_registry"]
@@ -296,7 +296,7 @@ class ModularArchitectureTestCase(unittest.TestCase):
         self.assertNotIn("disabled", mode_switch_match.group(0))
         self.assertRegex(
             chrono_html,
-            r'<div[^>]*id="modeStatus"[^>]*class="mode-status"[^>]*>\s*● Mode manuel actif\s*</div>',
+            r'<div[^>]*id="modeStatus"[^>]*class="mode-status"[^>]*>\s*● Mode (?:manuel|automatique) actif',
         )
 
     def test_dual_port_isolation_preserved(self) -> None:
@@ -544,39 +544,21 @@ class ModularArchitectureTestCase(unittest.TestCase):
     def test_control_board_planned_auto_slot_updates_when_auto_module_loaded(self) -> None:
         private_url = f"http://127.0.0.1:{PORT_PRIVE}"
 
-        app_default = chronolive_app.create_app(disabled_modules=(), state_file=None)
-        default_data = app_default.test_client().get("/controle/data", base_url=private_url).get_json()
-        planned_names = [s["name"] for s in default_data["snapshot"]["planned_slots"]]
-        self.assertIn("chronometrage_auto", planned_names)
-
-        auto_mod_name = "_test_auto_slot_module"
-        auto_bp = Blueprint("chronometrage_auto_slot", __name__)
-
-        @auto_bp.route("/chrono_auto_slot")
-        def auto_slot_view():
-            return "OK", 200
-
-        auto_module = types.ModuleType(auto_mod_name)
-        auto_module.MODULE_SPEC = ModuleSpec(
-            name="chronometrage_auto",
-            blueprint=auto_bp,
-            required=False,
-            nav_label="Chrono Auto",
-            nav_endpoint="chronometrage_auto_slot.auto_slot_view",
-            capabilities=frozenset({"auto_timing"}),
-        )
-        sys.modules[auto_mod_name] = auto_module
-        self.addCleanup(sys.modules.pop, auto_mod_name, None)
-
-        app_with_auto = chronolive_app.create_app(
-            disabled_modules=(),
-            extra_optional_paths=(auto_mod_name,),
+        # With detection_live disabled, the planned auto_timing slot is shown.
+        app_no_auto = chronolive_app.create_app(
+            disabled_modules={"detection_live"},
             state_file=None,
         )
-        auto_data = app_with_auto.test_client().get("/controle/data", base_url=private_url).get_json()
-        self.assertEqual(auto_data["snapshot"]["planned_slots"], [])
-        optional_names = [m["name"] for m in auto_data["snapshot"]["optional_modules"]]
-        self.assertIn("chronometrage_auto", optional_names)
+        no_auto_data = app_no_auto.test_client().get("/controle/data", base_url=private_url).get_json()
+        planned_names = [s["name"] for s in no_auto_data["snapshot"]["planned_slots"]]
+        self.assertIn("chronometrage_auto", planned_names)
+
+        # By default, detection_live provides auto_timing so planned_slots is empty.
+        app_default = chronolive_app.create_app(disabled_modules=(), state_file=None)
+        default_data = app_default.test_client().get("/controle/data", base_url=private_url).get_json()
+        self.assertEqual(default_data["snapshot"]["planned_slots"], [])
+        optional_names = [m["name"] for m in default_data["snapshot"]["optional_modules"]]
+        self.assertIn("detection_live", optional_names)
 
     def test_standby_private_module_stays_403_on_public_port(self) -> None:
         self._init_temp_race_db(with_ready_rider=False)
@@ -674,14 +656,15 @@ class ModularArchitectureTestCase(unittest.TestCase):
         pre_page = client.get("/detection", base_url=private_url)
         self.assertEqual(pre_page.status_code, 200)
         pre_html = pre_page.get_data(as_text=True)
-        self.assertIn("Suivi Détection", pre_html)
+        self.assertIn("Détection", pre_html)
         self.assertIn("Hors course", pre_html)
         self.assertIn("chronolive.css", pre_html)
         self.assertIn("cl-det-workspace", pre_html)
         self.assertIn('id="videoStage"', pre_html)
         self.assertIn('id="roiCanvas"', pre_html)
         self.assertIn('id="activeTracksList"', pre_html)
-        self.assertIn('id="historyTableBody"', pre_html)
+        self.assertIn('id="reviewQueuePanel"', pre_html)
+        self.assertIn('id="auditTableBody"', pre_html)
         self.assertIn('id="phoneGuide"', pre_html)
         self.assertNotIn("https://", pre_html)
         self.assertNotIn("innerHTML", pre_html)
@@ -694,7 +677,7 @@ class ModularArchitectureTestCase(unittest.TestCase):
         for path in ("/detection", "/detection/data", "/detection/stream/annotated"):
             self.assertEqual(client.get(path, base_url=public_url).status_code, 403)
         self.assertEqual(
-            client.post("/detection/config", json={}, base_url=public_url).status_code,
+            client.post("/detection/settings", json={}, base_url=public_url).status_code,
             403,
         )
         self.assertEqual(
@@ -723,6 +706,7 @@ class ModularArchitectureTestCase(unittest.TestCase):
         )
         self.assertEqual(off_resp.status_code, 200)
         self.assertEqual(off_resp.get_json()["result"]["state"], "standby")
+        self.assertFalse(flask_app.extensions["chronolive_registry"].has_capability("auto_timing"))
 
         # Home page hides pre-race shortcut and /detection returns 503 standby page.
         home_html = client.get("/", base_url=private_url).get_data(as_text=True)
@@ -734,30 +718,18 @@ class ModularArchitectureTestCase(unittest.TestCase):
         self.assertEqual(client.get("/detection", base_url=public_url).status_code, 403)
 
         # Core Flask app + detection_live must never pull ML/CV dependencies.
-        forbidden = {"ultralytics", "easyocr", "openvino", "rapidocr_onnxruntime", "cv2"}
+        # Note: openpyxl opportunistically imports numpy if installed in the venv.
+        forbidden = {"ultralytics", "rfdetr", "torch", "easyocr", "openvino", "onnxruntime", "rapidocr", "rapidocr_onnxruntime", "cv2", "scipy"}
         self.assertEqual(forbidden & set(sys.modules.keys()), set())
 
     def test_detection_live_roster_enrichment_is_read_only(self) -> None:
         import modules.detection_live as detection_live
 
         self._init_temp_race_db(with_ready_rider=True)
-        roster = detection_live._load_race_roster()
+        roster = detection_live._service.review.load_race_roster()
         self.assertIn("42", roster)
 
-        enriched = detection_live._enrich_tracks(
-            [
-                {"track_id": 1, "bib_number": "42", "bib_stable": True},
-                {"track_id": 2, "bib_number": "999", "bib_stable": False},
-            ],
-            roster,
-        )
-        self.assertTrue(enriched[0]["in_roster"])
-        self.assertEqual(enriched[0]["rider_name"], "Jean DUPONT")
-        self.assertEqual(enriched[0]["rider_category"], "Open")
-        self.assertFalse(enriched[1]["in_roster"])
-        self.assertIsNone(enriched[1]["rider_name"])
-
-        # Step 1 monitoring must never create Arrivee rows or modify rider status.
+        # Loading roster must never create Arrivee rows or modify rider status.
         session = database.Session()
         try:
             self.assertEqual(session.query(Arrivee).count(), 0)
@@ -1327,179 +1299,51 @@ class ModularArchitectureTestCase(unittest.TestCase):
         finally:
             stream_resp.close()
 
-    def test_detection_model_discovery_presets_and_validation(self) -> None:
-        import modules.detection_live as detection_live
+    def test_detection_vision_availability_and_settings_validation(self) -> None:
+        from vision.availability import get_default_backends, probe_vision_environment
 
-        with tempfile.TemporaryDirectory() as tmp:
-            models_dir = Path(tmp)
-            ov_dir = models_dir / "yolo26s_openvino_model"
-            ov_dir.mkdir()
-            (ov_dir / "yolo26s.xml").write_text("<net/>", encoding="utf-8")
-
-            ignored_dir = models_dir / "empty_dir"
-            ignored_dir.mkdir()
-
-            (models_dir / "yolo26m.pt").write_bytes(b"pt")
-            (models_dir / "yolo26a.onnx").write_bytes(b"onnx")
-            (models_dir / "notes.txt").write_text("ignore", encoding="utf-8")
-
-            discovered = detection_live._discover_yolo_models(models_dir)
-            self.assertEqual(
-                [item["id"] for item in discovered],
-                ["yolo26s_openvino_model", "yolo26m.pt", "yolo26a.onnx"],
-            )
-            self.assertEqual(discovered[0]["label"], "yolo26s · OpenVINO")
-            self.assertEqual(discovered[1]["label"], "yolo26m · PyTorch (.pt)")
-            self.assertEqual(discovered[2]["label"], "yolo26a · ONNX (.onnx)")
-
-            self.assertEqual(
-                detection_live._validate_yolo_model_choice("yolo26m.pt", discovered),
-                "yolo26m.pt",
-            )
-            for bad_choice in ("../secret.pt", "sub/yolo26m.pt", "missing.pt"):
-                with self.assertRaises(ValueError):
-                    detection_live._validate_yolo_model_choice(bad_choice, discovered)
-
-        # Unified OCR presets and legacy compatibility.
-        self.assertEqual(
-            detection_live._parse_ocr_preset("auto"),
-            ("auto", "auto", "tiny"),
-        )
-        self.assertEqual(
-            detection_live._parse_ocr_preset("rapidocr:tiny"),
-            ("rapidocr:tiny", "rapidocr", "tiny"),
-        )
-        self.assertEqual(
-            detection_live._parse_ocr_preset("rapidocr:mobile"),
-            ("rapidocr:mobile", "rapidocr", "mobile"),
-        )
-        self.assertEqual(
-            detection_live._parse_ocr_preset("rapidocr:small"),
-            ("rapidocr:small", "rapidocr", "small"),
-        )
-        self.assertEqual(
-            detection_live._parse_ocr_preset("easyocr"),
-            ("easyocr", "easyocr", "tiny"),
-        )
-        self.assertEqual(
-            detection_live._parse_ocr_preset(ocr_engine="rapidocr", ocr_model_profile="small"),
-            ("rapidocr:small", "rapidocr", "small"),
-        )
-
-    def test_detection_selectors_ui_restart_isolation_and_worker_args(self) -> None:
-        import modules.detection_live as detection_live
+        env = probe_vision_environment()
+        self.assertIn(env["status"], ("available", "unavailable"))
+        det_names = [d["name"] for d in env["detectors"]]
+        ocr_names = [o["name"] for o in env["ocr_engines"]]
+        self.assertIn("yolo26n_openvino", det_names)
+        self.assertIn("rfdetr_nano", det_names)
+        self.assertIn("rapidocr_openvino", ocr_names)
+        self.assertIn("parseq_tiny", ocr_names)
+        self.assertNotIn("easyocr", ocr_names)
+        default_det, default_ocr = get_default_backends()
+        self.assertIn(default_det, det_names)
+        self.assertIn(default_ocr, ocr_names)
 
         flask_app = chronolive_app.create_app(disabled_modules=(), state_file=None)
         client = flask_app.test_client()
         private_url = f"http://127.0.0.1:{PORT_PRIVE}"
         public_url = f"http://127.0.0.1:{PORT_PUBLIC}"
 
-        # Public port strictly blocks the new restart route.
         self.assertEqual(
             client.post("/detection/worker/restart", json={}, base_url=public_url).status_code,
             403,
         )
+        resp = client.get("/detection", base_url=private_url)
+        self.assertEqual(resp.status_code, 200)
+        html = resp.get_data(as_text=True)
+        self.assertIn('id="detectorSelect"', html)
+        self.assertIn('id="ocrSelect"', html)
+        self.assertIn('id="bibSideSelect"', html)
+        self.assertIn('value="yolo26n_openvino"', html)
+        self.assertIn('value="rfdetr_nano"', html)
+        self.assertIn('value="rapidocr_openvino"', html)
+        self.assertIn('value="parseq_tiny"', html)
+        self.assertNotIn("easyocr", html.lower())
+        self.assertNotIn("innerHTML", html)
+        self.assertNotIn("https://", html)
 
-        # /detection renders YOLO selector and unified OCR presets without innerHTML or https://.
-        fake_models = [
-            {
-                "id": "yolo26s_openvino_model",
-                "name": "yolo26s",
-                "format": "openvino",
-                "label": "yolo26s · OpenVINO",
-                "short_label": "yolo26s (OpenVINO)",
-            },
-            {
-                "id": "yolo26m.pt",
-                "name": "yolo26m",
-                "format": "pt",
-                "label": "yolo26m · PyTorch (.pt)",
-                "short_label": "yolo26m (.pt)",
-            },
-        ]
-        with patch.object(detection_live, "_discover_yolo_models", return_value=fake_models):
-            resp = client.get("/detection", base_url=private_url)
-            self.assertEqual(resp.status_code, 200)
-            html = resp.get_data(as_text=True)
-            self.assertIn('id="yoloModelSelect"', html)
-            self.assertIn('value="yolo26s_openvino_model"', html)
-            self.assertIn("yolo26s · OpenVINO", html)
-            self.assertIn('value="yolo26m.pt"', html)
-            self.assertIn('value="rapidocr:mobile"', html)
-            self.assertIn('value="rapidocr:small"', html)
-            self.assertNotIn("innerHTML", html)
-            self.assertNotIn("https://", html)
-
-            # Worker start and restart forward --model, --ocr-engine, --ocr-model-profile
-            # and preserve source/filter on restart.
-            manager = detection_live.DetectionWorkerManager()
-            spawned_cmds: list[list[str]] = []
-
-            class FakeProc:
-                def __init__(self, pid: int) -> None:
-                    self.pid = pid
-                    self.stdout = iter([])
-                    self._terminated = False
-
-                def poll(self) -> int | None:
-                    return 0 if self._terminated else None
-
-                def terminate(self) -> None:
-                    self._terminated = True
-
-                def wait(self, timeout: float | None = None) -> int:
-                    self._terminated = True
-                    return 0
-
-            def fake_popen(cmd, **_kwargs):
-                spawned_cmds.append(list(cmd))
-                return FakeProc(pid=1000 + len(spawned_cmds))
-
-            with patch.object(detection_live.subprocess, "Popen", side_effect=fake_popen):
-                start_res = manager.start(
-                    source_type="camera",
-                    filter_mode="all_persons",
-                    yolo_model="yolo26s_openvino_model",
-                    ocr_preset="rapidocr:mobile",
-                )
-                self.assertTrue(start_res["ok"])
-                self.assertIn("--model", spawned_cmds[0])
-                self.assertEqual(
-                    spawned_cmds[0][spawned_cmds[0].index("--model") + 1],
-                    "yolo26s_openvino_model",
-                )
-                self.assertEqual(
-                    spawned_cmds[0][spawned_cmds[0].index("--ocr-engine") + 1],
-                    "rapidocr",
-                )
-                self.assertEqual(
-                    spawned_cmds[0][spawned_cmds[0].index("--ocr-model-profile") + 1],
-                    "mobile",
-                )
-
-                restart_res = manager.restart(
-                    yolo_model="yolo26m.pt",
-                    ocr_preset="easyocr",
-                )
-                self.assertTrue(restart_res["ok"])
-                self.assertEqual(len(spawned_cmds), 2)
-                self.assertEqual(
-                    spawned_cmds[1][spawned_cmds[1].index("--filter-mode") + 1],
-                    "all_persons",
-                )
-                self.assertEqual(
-                    spawned_cmds[1][spawned_cmds[1].index("--source") + 1],
-                    "camera",
-                )
-                self.assertEqual(
-                    spawned_cmds[1][spawned_cmds[1].index("--model") + 1],
-                    "yolo26m.pt",
-                )
-                self.assertEqual(
-                    spawned_cmds[1][spawned_cmds[1].index("--ocr-engine") + 1],
-                    "easyocr",
-                )
-                manager.stop()
+        bad_mode = client.post(
+            "/detection/settings",
+            json={"confirmation_mode": "invalid_mode"},
+            base_url=private_url,
+        )
+        self.assertEqual(bad_mode.status_code, 400)
 
 
 if __name__ == "__main__":

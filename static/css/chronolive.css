@@ -6205,3 +6205,339 @@ tr.is-new-arrival td:first-child {
     width: 100%;
   }
 }
+
+/* ============================================================
+   Vision & Commissaire Review Cockpit
+   ============================================================ */
+
+.cl-vis-control-row-secondary {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--cl-border);
+}
+
+.cl-vis-time-input {
+  width: 98px;
+}
+
+.cl-vis-drawer {
+  margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: var(--cl-radius-sm);
+  border: 1px solid var(--cl-border);
+  background: var(--cl-surface-muted);
+}
+
+.cl-vis-drawer-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+
+.cl-vis-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--cl-ink-secondary);
+  font-weight: 600;
+}
+
+.cl-vis-check-tall {
+  min-height: 36px;
+}
+
+.cl-vis-drawer-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.cl-vis-left-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.cl-vis-unavail-note {
+  display: inline-block;
+  margin-top: 6px;
+  color: var(--cl-danger);
+  font-weight: 600;
+}
+
+.cl-vis-active-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--cl-radius-sm);
+  border: 1px solid var(--cl-border);
+  background: var(--cl-surface-muted);
+}
+
+.cl-vis-active-chip.confirmed {
+  border-color: var(--cl-today-border);
+  background: var(--cl-today-soft);
+}
+
+.cl-vis-active-chip.provisional {
+  border-color: var(--cl-accent-border);
+  background: var(--cl-accent-soft);
+}
+
+.cl-vis-chip-bib {
+  font-weight: 700;
+  color: var(--cl-ink);
+}
+
+.cl-vis-pending-pill {
+  background: var(--cl-accent-soft);
+  color: var(--cl-accent-hover);
+  border: 1px solid var(--cl-accent-border);
+}
+
+.cl-vis-review-stage {
+  margin-top: 8px;
+}
+
+.cl-vis-review-card {
+  border: 1.5px solid var(--cl-accent-border);
+  background: #fffdf7;
+  border-radius: var(--cl-radius-md);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.cl-vis-review-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.cl-vis-time-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.cl-vis-locked-time {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--cl-ink);
+  letter-spacing: -0.02em;
+}
+
+.cl-vis-lock-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--cl-accent-hover);
+}
+
+.cl-vis-bib-wrap {
+  text-align: right;
+}
+
+.cl-vis-raw-bib {
+  display: block;
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--cl-ink);
+}
+
+.cl-vis-badges-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cl-vis-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  border: 1px solid transparent;
+}
+
+.cl-vis-badge--warn {
+  background: var(--cl-accent-soft);
+  color: var(--cl-accent-hover);
+  border-color: var(--cl-accent-border);
+}
+
+.cl-vis-badge--danger {
+  background: var(--cl-danger-soft);
+  color: var(--cl-danger);
+  border-color: var(--cl-danger-border);
+}
+
+.cl-vis-crop-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(74px, 1fr));
+  gap: 6px;
+}
+
+.cl-vis-crop-btn {
+  padding: 0;
+  border: 1px solid var(--cl-border-strong);
+  border-radius: 6px;
+  overflow: hidden;
+  background: #111827;
+  height: 54px;
+}
+
+.cl-vis-crop-btn:hover {
+  border-color: var(--cl-accent);
+}
+
+.cl-vis-crop-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cl-vis-chips-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.cl-vis-cand-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 10px;
+  border-radius: var(--cl-radius-sm);
+  border: 1px solid var(--cl-border-strong);
+  background: var(--cl-surface);
+  color: var(--cl-ink);
+  font-size: 12px;
+}
+
+.cl-vis-cand-chip.is-eligible {
+  border-color: var(--cl-today-border);
+  background: var(--cl-today-soft);
+}
+
+.cl-vis-cand-chip:hover {
+  border-color: var(--cl-accent);
+}
+
+.cl-vis-chip-key {
+  font-size: 10px;
+  padding: 1px 5px;
+}
+
+.cl-vis-chip-name {
+  color: var(--cl-ink-secondary);
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cl-vis-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.cl-vis-override-input {
+  width: 120px;
+}
+
+.cl-vis-lookup-hint {
+  font-size: 11.5px;
+  color: var(--cl-ink-secondary);
+  min-height: 14px;
+}
+
+.cl-vis-queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.cl-vis-queue-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  text-align: left;
+  padding: 6px 10px;
+  border-radius: var(--cl-radius-sm);
+  border: 1px solid var(--cl-border);
+  background: var(--cl-surface);
+  font-size: 12px;
+}
+
+.cl-vis-queue-item:hover {
+  border-color: var(--cl-accent);
+  background: var(--cl-accent-soft);
+}
+
+.cl-vis-hotkey-bar {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--cl-border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 11px;
+  color: var(--cl-ink-muted);
+}
+
+.cl-vis-btn-xs {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+
+.cl-vis-mini-clickable {
+  cursor: pointer;
+}
+
+.cl-vis-lightbox {
+  max-width: 560px;
+  width: 92vw;
+  gap: 12px;
+}
+
+.cl-vis-lightbox-img {
+  width: 100%;
+  max-height: 62vh;
+  object-fit: contain;
+  border-radius: var(--cl-radius-sm);
+  background: #111827;
+}
+
+.cl-vis-chrono-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--cl-accent-soft);
+  border: 1px solid var(--cl-accent-border);
+  color: var(--cl-accent-hover);
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.cl-vis-chrono-badge:hover {
+  background: #fef3c7;
+}

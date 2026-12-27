@@ -64,8 +64,10 @@
                 id="modeSelector"
                 class="mode-selector"
                 data-auto-available="{{ 'true' if auto_timing_available else 'false' }}"
+                data-auto-active="{{ 'true' if auto_timing_active else 'false' }}"
+                data-confirmation-mode="{{ vision_confirmation_mode }}"
             >
-                <span id="modeManualLabel" class="mode-label active">Manuel</span>
+                <span id="modeManualLabel" class="mode-label{% if not auto_timing_active %} active{% endif %}">Manuel</span>
                 <label
                     class="mode-switch{% if not auto_timing_available %} disabled{% endif %}"
                     {% if not auto_timing_available %}title="Mode automatique non disponible (module non chargé)"{% endif %}
@@ -74,12 +76,13 @@
                         type="checkbox"
                         id="modeSwitch"
                         {% if not auto_timing_available %}disabled{% endif %}
+                        {% if auto_timing_available and auto_timing_active %}checked{% endif %}
                     >
                     <span class="mode-slider"></span>
                 </label>
                 <span
                     id="modeAutoLabel"
-                    class="mode-label{% if not auto_timing_available %} disabled{% endif %}"
+                    class="mode-label{% if auto_timing_active %} active{% endif %}{% if not auto_timing_available %} disabled{% endif %}"
                     {% if not auto_timing_available %}title="Mode automatique non disponible (module non chargé)"{% endif %}
                 >Auto</span>
             </div>
@@ -89,11 +92,26 @@
                 class="mode-status{% if not auto_timing_available %} unavailable{% endif %}"
             >
                 {% if auto_timing_available %}
-                ● Mode manuel actif
+                    {% if auto_timing_active %}
+                    ● Mode automatique actif ({{ vision_confirmation_mode }})
+                    {% else %}
+                    ● Mode manuel actif
+                    {% endif %}
                 {% else %}
                 ● Mode manuel actif (mode auto non disponible)
                 {% endif %}
             </div>
+            {% if auto_timing_available %}
+            <a
+                id="visionReviewLink"
+                class="cl-vis-chrono-badge{% if vision_pending_review == 0 %} cl-hidden{% endif %}"
+                href="{{ url_for('detection_live.detection_page') }}"
+                target="_blank"
+                rel="noopener noreferrer"
+            >
+                <span id="visionPendingCount">{{ vision_pending_review }}</span> passage{{ 's' if vision_pending_review > 1 else '' }} à valider ↗
+            </a>
+            {% endif %}
         </div>
 
         <div id="clock" class="cl-chrono-clock">
@@ -777,10 +795,64 @@ function isAnyModalOpen() {
     return !missedModal.hidden || Boolean(document.getElementById("errorModal"));
 }
 
-// Wire timing mode switch.
+// Wire timing mode switch to live vision confirmation_mode without blocking manual timing.
 if (modeSwitch) {
-    modeSwitch.addEventListener("change", updateTimingMode);
+    modeSwitch.addEventListener("change", async () => {
+        updateTimingMode();
+        const autoAvailable = modeSelector && modeSelector.dataset.autoAvailable === "true";
+        if (!autoAvailable) {
+            return;
+        }
+        const targetMode = modeSwitch.checked
+            ? (modeSelector.dataset.confirmationMode && modeSelector.dataset.confirmationMode !== "manual_only"
+                ? modeSelector.dataset.confirmationMode
+                : "hybrid_auto")
+            : "manual_only";
+        try {
+            const resp = await fetch("/detection/settings", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ confirmation_mode: targetMode }),
+            });
+            if (resp.ok) {
+                const payload = await resp.json();
+                modeSelector.dataset.autoActive = payload.auto_timing_active ? "true" : "false";
+                if (payload.settings && payload.settings.confirmation_mode) {
+                    modeSelector.dataset.confirmationMode = payload.settings.confirmation_mode;
+                }
+            }
+        } catch (_err) {
+            // Keep manual timing uninterrupted if vision API is offline.
+        }
+    });
     updateTimingMode();
+}
+
+// Light background poll for pending commissaire review count when auto timing module is loaded.
+if (modeSelector && modeSelector.dataset.autoAvailable === "true") {
+    const reviewLink = document.getElementById("visionReviewLink");
+    const pendingCountEl = document.getElementById("visionPendingCount");
+    const pollVisionStatus = async () => {
+        try {
+            const resp = await fetch("/detection/data", { cache: "no-store" });
+            if (!resp.ok) return;
+            const data = await resp.json();
+            const count = Number(data.pending_review_count || 0);
+            if (reviewLink && pendingCountEl) {
+                pendingCountEl.textContent = String(count);
+                reviewLink.classList.toggle("cl-hidden", count === 0);
+            }
+            if (data.settings && data.settings.confirmation_mode) {
+                modeSelector.dataset.confirmationMode = data.settings.confirmation_mode;
+                const isAuto = data.settings.confirmation_mode !== "manual_only";
+                if (modeSwitch && modeSwitch.checked !== isAuto) {
+                    modeSwitch.checked = isAuto;
+                    updateTimingMode();
+                }
+            }
+        } catch (_err) {}
+    };
+    setInterval(pollVisionStatus, 3000);
 }
 
 // Wire delete confirmation without inline handlers.

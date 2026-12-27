@@ -35,6 +35,7 @@ class ModuleSpec:
     capabilities: frozenset[str] = frozenset()
     on_register: Callable[[Flask, EventBus], None] | None = None
     get_status: Callable[[], dict[str, Any]] | None = None
+    on_disable: Callable[[], None] | None = None
     display_name: str | None = None
     description: str = ""
     icon: str = "module"
@@ -329,11 +330,23 @@ class ModuleRegistry:
 
             if enabled:
                 self._standby.discard(name)
+                on_disable_cb = None
             else:
                 self._standby.add(name)
+                on_disable_cb = spec.on_disable
 
             self._save_persisted_disabled()
             current_enabled = self.is_enabled(name)
+
+        if on_disable_cb is not None:
+            try:
+                on_disable_cb()
+            except Exception:
+                logger.warning(
+                    "on_disable callback failed for module '%s'.",
+                    name,
+                    exc_info=True,
+                )
 
         return {
             "name": name,

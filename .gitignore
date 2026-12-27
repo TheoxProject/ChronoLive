@@ -189,7 +189,14 @@ cython_debug/
 *.pt
 *.onnx
 *_openvino_model/
+.ov_cache/
 detection/models/
+vision/models/
+weights/
+
+# ChronoLive — captures visuelles de course (non versionnées)
+courses/vision_crops/
+courses/vision_dataset/
 
 # ChronoLive — fichiers locaux / diagnostics
 kernel.errors.txt
